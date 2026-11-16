@@ -322,6 +322,9 @@ func (s *Service) assess(car Car) (vehicles.Assessment, vehicles.Fuel, Car, erro
 	if !known {
 		return vehicles.Assessment{}, "", Car{}, fmt.Errorf("%w: %q is not a fuel this app can price", ErrInvalid, car.Fuel)
 	}
+	if err := inStoredRange(car); err != nil {
+		return vehicles.Assessment{}, "", Car{}, err
+	}
 
 	assessed, err := vehicles.Assess(vehicles.Car{
 		Make: car.Make, Model: car.Model, Fuel: fuel,

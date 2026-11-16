@@ -94,6 +94,9 @@ func (s *Service) Upsert(ctx context.Context, userID uuid.UUID, car Car) (Profil
 	if !known {
 		return Profile{}, fmt.Errorf("%w: %q is not a fuel this app can price", ErrInvalid, car.Fuel)
 	}
+	if err := inStoredRange(car); err != nil {
+		return Profile{}, err
+	}
 
 	assessed, err := vehicles.Assess(vehicles.Car{
 		Make: car.Make, Model: car.Model, Fuel: fuel,
@@ -183,4 +186,17 @@ func nullableCO2(g int) *int {
 		return nil
 	}
 	return &g
+}
+
+// inStoredRange refuses the figures the database CHECKs would refuse, so the
+// driver hears which field is wrong (400) instead of "could not be saved" (500).
+// The bounds mirror migrations 00009 and 00021 (QA 2026-11-15 F1).
+func inStoredRange(car Car) error {
+	if car.EngineCC != 0 && (car.EngineCC < 500 || car.EngineCC > 8000) {
+		return fmt.Errorf("%w: engine_cc must be between 500 and 8000 cc", ErrInvalid)
+	}
+	if car.CO2GramsPerKm != 0 && (car.CO2GramsPerKm < 20 || car.CO2GramsPerKm > 600) {
+		return fmt.Errorf("%w: co2_g_km must be between 20 and 600 g/km", ErrInvalid)
+	}
+	return nil
 }
