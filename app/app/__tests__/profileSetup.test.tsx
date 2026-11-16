@@ -156,6 +156,21 @@ describe('the age gate on the profile screen', () => {
     expect(error.props.children).toBe('Η εφαρμογή είναι για ενήλικες. Πρέπει να είσαι 18 ετών.');
   });
 
+  // QA 2026-11-15 F8: a date the server cannot accept (1899) is not an age
+  // limit, and «you have to be 18» told a 127-year-old they were too young.
+  it('says the date is wrong, not that the user is too young, for an invalid date', async () => {
+    const { ApiError } = jest.requireActual('../../src/api/client');
+    (api.completeSignup as jest.Mock).mockRejectedValue(new ApiError(400, 'invalid_birth_date', 'nope'));
+
+    render(<ProfileSetupScreen />);
+    await fillNameAndTown();
+    fireEvent.changeText(screen.getByTestId('dob-input'), '01/01/1899');
+    fireEvent.press(screen.getByTestId('profile-submit'));
+
+    const error = await screen.findByTestId('profile-error');
+    expect(error.props.children).toBe('Αυτή η ημερομηνία γέννησης δεν είναι σωστή. Γράψε τη σαν ΗΗ/ΜΜ/ΕΕΕΕ.');
+  });
+
   // Caught in the app as well, so somebody plainly too young is told before a
   // round trip rather than after one. The server is still the one that decides.
   it('will not submit a date that is under eighteen', async () => {

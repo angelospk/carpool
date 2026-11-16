@@ -63,7 +63,10 @@ export default function ProfileSetupScreen() {
         setError(t('auth.signupExpired'));
       } else if (e instanceof ApiError && e.code === 'unknown_place') {
         setError(t('auth.unknownPlace'));
-      } else if (e instanceof ApiError && (e.code === 'underage' || e.code === 'invalid_birth_date')) {
+      } else if (e instanceof ApiError && e.code === 'invalid_birth_date') {
+        // Not a date the server accepts (1899, say): that is not an age limit.
+        setError(t('auth.birthDateInvalid'));
+      } else if (e instanceof ApiError && e.code === 'underage') {
         // The server is the one that decides, and it can refuse a date this
         // screen was happy with — a clock skewed by a day, or an older build.
         setError(t('auth.underage'));

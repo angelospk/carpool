@@ -46,6 +46,7 @@
     "birthDate": "Date of birth",
     "birthDatePlaceholder": "DD/MM/YYYY",
     "birthDateHint": "Needed to confirm you are an adult. It is never shown to anyone.",
+    "birthDateInvalid": "That date of birth is not right. Type it as DD/MM/YYYY.",
     "underage": "This app is for adults. You have to be 18.",
     "tagline": "Shared rides, shared costs.",
     "otpSentTo": "Sent to {{phone}}.",
