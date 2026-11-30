@@ -49,7 +49,7 @@ tunnel never needs them, so there is no range list to refresh). Since
 accepts only established traffic, ICMP, loopback and port 22; everything else
 gets `REJECT`. The previous file is `/etc/iptables/rules.v4.bak-20261013`.
 
-Check from outside: `curl -m 8 http://79.76.114.184/` must fail to connect.
+Check from outside: `curl -m 8 http://92.5.41.191/` must fail to connect.
 A new public site goes through the tunnel (`/etc/cloudflared/config.yml`), never
 through a new INPUT rule.
 

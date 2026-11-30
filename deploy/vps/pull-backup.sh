@@ -15,7 +15,7 @@ chmod 700 "$DIR"
 out="$DIR/carpool-$(date +%Y%m%d-%H%M).dump"
 tmp="$out.part"
 ssh -i "$KEY" -o IdentitiesOnly=yes -o UserKnownHostsFile="$HOSTS" -o StrictHostKeyChecking=yes \
-  deploy@79.76.114.184 backup >"$tmp"
+  deploy@92.5.41.191 backup >"$tmp"
 
 # A custom-format dump starts with PGDMP. Anything else is an error message
 # or a truncated stream, and must not push a good dump out of the 30 kept.
