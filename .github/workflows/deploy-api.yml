@@ -69,7 +69,12 @@ jobs:
           npm run check
 
       - name: Build image
-        run: docker build -t "carpool-api:${GITHUB_SHA}" .
+        env:
+          # Repository variable, not a secret: Expo inlines it into the public web bundle.
+          EXPO_PUBLIC_MAP_TILES_URL: ${{ vars.EXPO_PUBLIC_MAP_TILES_URL }}
+        run: |
+          docker build -t "carpool-api:${GITHUB_SHA}" \
+            --build-arg EXPO_PUBLIC_MAP_TILES_URL="${EXPO_PUBLIC_MAP_TILES_URL}" .
 
       - name: Ship to the VM
         env:

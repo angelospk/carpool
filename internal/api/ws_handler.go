@@ -40,12 +40,17 @@ func (d Deps) handleTripSocket(w http.ResponseWriter, r *http.Request) {
 	sub, unsubscribe := d.Hub.Subscribe(occurrenceID)
 	defer unsubscribe()
 
-	ctx := r.Context()
+	// The upgrade hijacks the connection, so r.Context() is not cancelled when
+	// the client goes away. The read loop is what notices, and it cancels ctx so
+	// the loop below stops waiting on the Hub.
+	ctx, cancelCtx := context.WithCancel(r.Context())
+	defer cancelCtx()
 
 	// Reading serves two purposes: it surfaces client disconnects promptly, and
 	// it lets the library answer pings. Inbound frames are ignored — messages
 	// are posted over REST so they are persisted before they are published.
 	go func() {
+		defer cancelCtx()
 		for {
 			if _, _, err := conn.Read(ctx); err != nil {
 				return

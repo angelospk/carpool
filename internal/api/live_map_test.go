@@ -122,3 +122,35 @@ func TestTheLiveMapIsForSignedInPeople(t *testing.T) {
 func containsFold(s, sub string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
 }
+
+// A drive the driver has ended is no longer on the road, whatever the clock
+// says about when it was due to arrive.
+func TestTheLiveMapDropsADriveThatHasEnded(t *testing.T) {
+	h := newHarness(t)
+	_, _, tripID, _ := bookedTrip(t, h, "+306900001211", "+306900001212")
+	viewer, _ := h.signUp("+306900001213", "Θεατής")
+
+	now := h.clock.Now()
+	h.mustExec(`UPDATE trip_occurrences
+	               SET depart_earliest = $2, depart_latest = $3
+	             WHERE id = $1::uuid`, tripID, now.Add(-10*time.Minute), now.Add(20*time.Minute))
+
+	count := func() int {
+		t.Helper()
+		rec := h.do(http.MethodGet, "/v1/live/map", nil, viewer)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		var got liveMap
+		h.decode(rec, &got)
+		return len(got.Trips)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("the trip underway is not on the map: %d trips", n)
+	}
+
+	h.mustExec(`UPDATE trip_occurrences SET drive_ended_at = $2 WHERE id = $1::uuid`, tripID, now.Add(-time.Minute))
+	if n := count(); n != 0 {
+		t.Errorf("a drive that ended is still on the map: %d trips", n)
+	}
+}

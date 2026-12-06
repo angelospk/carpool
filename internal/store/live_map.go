@@ -29,7 +29,8 @@ type LiveMapTrip struct {
 const liveMapLimit = 200
 
 // LiveMap lists the public trips underway at now: departed and not yet due to
-// have arrived. A route offered to one group stays that group's business.
+// have arrived, and not ended by its driver. A route offered to one group stays
+// that group's business.
 func LiveMap(ctx context.Context, pool *pgxpool.Pool, now time.Time) ([]LiveMapTrip, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT o.seats_free,
@@ -44,6 +45,7 @@ func LiveMap(ctx context.Context, pool *pgxpool.Pool, now time.Time) ([]LiveMapT
 		  FROM trip_occurrences o
 		  JOIN route_templates t ON t.id = o.template_id
 		 WHERE o.status IN ('scheduled', 'started')
+		   AND o.drive_ended_at IS NULL
 		   AND t.group_id IS NULL
 		   AND ST_Length(o.route_geom::geography) > 2500
 		   AND o.depart_earliest <= $1
