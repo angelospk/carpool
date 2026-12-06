@@ -104,3 +104,31 @@ func TestOnlyThePassengerCanRepeatTheirRide(t *testing.T) {
 		t.Fatal("the driver repeated their passenger's ride")
 	}
 }
+
+// The repeat request names the passenger's own ends, not the driver's. A
+// passenger who rode Σουφλί → Διδυμότειχο on a car going further must not see
+// the driver's towns on their request.
+func TestAgainKeepsThePassengersOwnLabels(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.nextWeek(t)
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE ride_requests SET origin_label = 'Pickup town', destination_label = 'Dropoff town'
+		WHERE id = $1`, f.requestID); err != nil {
+		t.Fatalf("labelling the original request: %v", err)
+	}
+	bookingID := f.completedBooking(t)
+
+	requestID, _, err := f.matcher().Again(ctx, bookingID, f.passengerID)
+	if err != nil {
+		t.Fatalf("Again: %v", err)
+	}
+
+	var from, to *string
+	must(t, f.pool.QueryRow(ctx,
+		`SELECT origin_label, destination_label FROM ride_requests WHERE id = $1`, requestID).Scan(&from, &to),
+		"reading the repeat request")
+	if from == nil || *from != "Pickup town" || to == nil || *to != "Dropoff town" {
+		t.Errorf("labels = %v / %v, want the passenger's Pickup town / Dropoff town (the driver's are A / B)", from, to)
+	}
+}
