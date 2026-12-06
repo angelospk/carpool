@@ -17,6 +17,37 @@ type SessionState = {
   setMe: (me: Me) => void;
 };
 
+const RETRY_ME_MS = 15_000;
+
+function isRejection(e: unknown) {
+  return e instanceof ApiError && (e.status === 401 || e.status === 403);
+}
+
+// Fetches /me again after a launch without a usable network. Stops as soon as
+// the epoch moves (sign-out, or a sign-in as somebody else).
+async function retryMe(
+  startedAt: number,
+  set: (s: Partial<SessionState>) => void,
+): Promise<void> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_ME_MS));
+    if (tokenEpoch() !== startedAt) return;
+    try {
+      const me = await api.me();
+      if (tokenEpoch() !== startedAt) return;
+      set({ status: 'signedIn', me });
+      return;
+    } catch (e) {
+      if (tokenEpoch() !== startedAt) return;
+      if (isRejection(e)) {
+        await clearTokens();
+        set({ status: 'signedOut', me: null });
+        return;
+      }
+    }
+  }
+}
+
 export const useSession = create<SessionState>((set) => ({
   status: 'loading',
   me: null,
@@ -44,9 +75,12 @@ export const useSession = create<SessionState>((set) => ({
       // Only an authentication failure means the session is dead. Being offline
       // at launch, or a server having a bad minute, must not delete a perfectly
       // good refresh token and force the user to sign in again.
-      const rejected = e instanceof ApiError && (e.status === 401 || e.status === 403);
-      if (!rejected) {
-        set({ status: 'signedOut', me: null });
+      if (!isRejection(e)) {
+        // Still signed in: the router sends a signedOut user to the login
+        // screen, which is wrong for somebody who simply has no signal. The
+        // profile is fetched again in the background until it arrives.
+        set({ status: 'signedIn', me: null });
+        void retryMe(startedAt, set);
         return;
       }
       await clearTokens();
