@@ -8,6 +8,7 @@ import { ApiError } from '../api/client';
 import { Button, Card } from './ui';
 import { colors, radius, space, type } from '../design/tokens';
 import { athensDay, seatPrice } from '../design/format';
+import { useSession } from '../state/session';
 
 /**
  * The rides already taken, each with one button.
@@ -22,7 +23,14 @@ export function PastTrips() {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
 
-  const past = useQuery({ queryKey: ['trips', 'past'], queryFn: () => api.pastTrips() });
+  // Mounted in the tab list before the session has settled; without the guard
+  // the request goes out with no token and comes back 401 (see Suggestions).
+  const signedIn = useSession((s) => s.status === 'signedIn');
+  const past = useQuery({
+    queryKey: ['trips', 'past'],
+    queryFn: () => api.pastTrips(),
+    enabled: signedIn,
+  });
 
   const again = useMutation({
     mutationFn: (bookingId: string) => api.again(bookingId),

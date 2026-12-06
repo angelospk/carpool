@@ -6,6 +6,10 @@ import { LiveMapCard } from '../LiveMapCard';
 import { api } from '../../api/endpoints';
 
 jest.mock('../../api/endpoints', () => ({ api: { liveMap: jest.fn() } }));
+let mockStatus = 'signedIn';
+jest.mock('../../state/session', () => ({
+  useSession: (select: (s: unknown) => unknown) => select({ status: mockStatus }),
+}));
 jest.mock('../../map/Map', () => ({
   Map: ({ lines, testID }: { lines?: string[]; testID?: string }) => {
     const { Text } = require('react-native');
@@ -18,7 +22,10 @@ function wrap(node: ReactNode) {
   return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
 }
 
-afterEach(() => jest.clearAllMocks());
+afterEach(() => {
+  jest.clearAllMocks();
+  mockStatus = 'signedIn';
+});
 
 // What is on the road now: the line each car takes and where it goes, with
 // nobody's name on it.
@@ -51,4 +58,14 @@ test('draws nothing when nobody is on the road', async () => {
   await waitFor(() => expect(client.getQueryState(['live-map'])?.status).toBe('success'));
   expect(screen.queryByTestId('live-map')).toBeNull();
   expect(screen.queryByTestId('live-map-map')).toBeNull();
+});
+
+// The card mounts in the tab list before the session has settled; a request
+// sent then carries no token and comes back 401.
+test('asks for nothing until the session has settled', async () => {
+  mockStatus = 'loading';
+  render(wrap(<LiveMapCard />));
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(api.liveMap).not.toHaveBeenCalled();
 });

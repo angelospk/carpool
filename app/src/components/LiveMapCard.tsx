@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/endpoints';
 import { Map } from '../map/Map';
 import { Card } from './ui';
+import { useSession } from '../state/session';
 import { colors, space, type } from '../design/tokens';
 
 // The middle of Evros, at a zoom that shows it from Αλεξανδρούπολη to Ορμένιο.
@@ -19,9 +20,12 @@ const ROWS = 5;
 
 export function LiveMapCard() {
   const { t } = useTranslation();
+  // Mounted before the session has settled; see Suggestions for the 401 this avoids.
+  const signedIn = useSession((s) => s.status === 'signedIn');
   const live = useQuery({
     queryKey: ['live-map'],
     queryFn: () => api.liveMap(),
+    enabled: signedIn,
     // A car on the road is there for half an hour or so; a minute is fresh.
     refetchInterval: 60_000,
   });

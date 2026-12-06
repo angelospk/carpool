@@ -11,9 +11,13 @@
 // so an entry can never be stale.
 
 import { currentBaseUrl, refreshOnce } from './client';
-import { getTokens } from '../state/tokens';
+import { getTokens, onTokensCleared } from '../state/tokens';
 
 const cache = new Map<string, Promise<string | null>>();
+
+// Pictures fetched with one account's token are not for the next account on
+// this device.
+onTokensCleared(() => cache.clear());
 
 // Bounded because this holds decoded images. Far more than a pilot's worth of
 // distinct faces, and small enough that it cannot quietly become the largest

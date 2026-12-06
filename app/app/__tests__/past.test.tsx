@@ -9,6 +9,9 @@ import { api, type PastTrip } from '../../src/api/endpoints';
 jest.mock('../../src/api/endpoints', () => ({
   api: { pastTrips: jest.fn(), again: jest.fn() },
 }));
+jest.mock('../../src/state/session', () => ({
+  useSession: (select: (s: unknown) => unknown) => select({ status: 'signedIn' }),
+}));
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({
