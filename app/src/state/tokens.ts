@@ -91,14 +91,22 @@ export function onTokensCleared(listener: () => void | Promise<void>): () => voi
   return () => void cleared.delete(listener);
 }
 
-/** Clears credentials and advances the epoch, invalidating any in-flight write. */
-export function clearTokens(): Promise<void> {
+/**
+ * Clears credentials and advances the epoch, invalidating any in-flight write.
+ *
+ * With `expectedEpoch`, the clear is refused when the credentials have changed
+ * since the caller looked: a late answer about an old token must not take the
+ * new one with it. Returns whether it cleared.
+ */
+export function clearTokens(expectedEpoch?: number): Promise<boolean> {
   return serialize(async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== epoch) return false;
     epoch += 1;
     cached = null;
     await storage.deleteItemAsync(KEY);
     // One failing listener must not stop the others, nor the clearing.
     await Promise.all([...cleared].map((l) => Promise.resolve().then(l).catch(() => undefined)));
+    return true;
   });
 }
 

@@ -123,7 +123,10 @@ func (d Deps) handleGetPhoto(w http.ResponseWriter, r *http.Request) {
 
 	etag := `"` + hex.EncodeToString(sum) + `"`
 	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// Behind the session, so no cache keeps it: a browser that held a face for a
+	// day would show it to whoever opens the page after a logout. The ETag still
+	// answers a conditional request; it just never stands in for the session.
+	w.Header().Set("Cache-Control", "no-store")
 	// The content type is the server's, from what it decoded. nosniff stops a
 	// browser deciding for itself that these bytes are something executable.
 	w.Header().Set("Content-Type", contentType)

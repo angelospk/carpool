@@ -105,6 +105,32 @@ func TestAnUnchangedPhotoIsNotSentTwice(t *testing.T) {
 	}
 }
 
+// A photo is behind the session. A browser that kept it for a day would show it
+// to whoever opens the page next on the same profile after logout.
+func TestAPhotoIsNeverKeptByABrowserCache(t *testing.T) {
+	h := newHarness(t)
+	token, _ := h.signUp("+306900000803", "Γιώργος")
+	var me struct {
+		ID string `json:"id"`
+	}
+	h.decode(h.do(http.MethodGet, "/v1/me", nil, token), &me)
+	h.upload(http.MethodPut, "/v1/me/photo", aJPEG(t, 200, 200), token)
+
+	first := h.do(http.MethodGet, "/v1/users/"+me.ID+"/photo", nil, token)
+	if cc := first.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", cc)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/users/"+me.ID+"/photo", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("If-None-Match", first.Header().Get("ETag"))
+	rec := httptest.NewRecorder()
+	h.router.ServeHTTP(rec, req)
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("304 Cache-Control = %q, want no-store", cc)
+	}
+}
+
 func TestReplacingAPhotoChangesItsAddress(t *testing.T) {
 	// Otherwise a cache keeps serving the picture somebody just took down.
 	h := newHarness(t)

@@ -62,6 +62,17 @@ describe('the style', () => {
     delete process.env.EXPO_PUBLIC_MAP_ATTRIBUTION;
   });
 
+  // The build passes the variable on even when nobody set it, and an empty
+  // credit would drop the one OSM's licence requires.
+  it('an empty attribution falls back to the OpenStreetMap credit', () => {
+    process.env.EXPO_PUBLIC_MAP_ATTRIBUTION = '  ';
+
+    const { attribution } = require('../tiles') as typeof import('../tiles');
+
+    expect(attribution()).toBe('© OpenStreetMap contributors');
+    delete process.env.EXPO_PUBLIC_MAP_ATTRIBUTION;
+  });
+
   // The one URL that must never be a default: OSM's policy asks applications
   // not to use their tile servers, and an app that shipped pointing there would
   // be freeloading on a charity's bandwidth until it was blocked.

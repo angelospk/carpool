@@ -10,7 +10,7 @@ jest.mock('../../src/api/endpoints', () => ({
   api: { pastTrips: jest.fn(), again: jest.fn() },
 }));
 jest.mock('../../src/state/session', () => ({
-  useSession: (select: (s: unknown) => unknown) => select({ status: 'signedIn' }),
+  useSession: (select: (s: unknown) => unknown) => select({ status: 'signedIn', me: { id: 'u1' } }),
 }));
 
 function wrap(node: ReactNode) {

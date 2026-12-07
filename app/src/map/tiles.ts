@@ -27,7 +27,9 @@ export function tileURL() {
 }
 
 export function attribution() {
-  return process.env.EXPO_PUBLIC_MAP_ATTRIBUTION ?? '© OpenStreetMap contributors';
+  // Empty counts as unset: a build passes the variable on whether or not
+  // anybody set it, and a map with no credit breaks OSM's licence.
+  return (process.env.EXPO_PUBLIC_MAP_ATTRIBUTION ?? '').trim() || '© OpenStreetMap contributors';
 }
 
 /** Whether a map can be drawn at all. */

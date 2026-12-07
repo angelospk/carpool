@@ -40,8 +40,7 @@ async function retryMe(
     } catch (e) {
       if (tokenEpoch() !== startedAt) return;
       if (isRejection(e)) {
-        await clearTokens();
-        set({ status: 'signedOut', me: null });
+        if (await clearTokens(startedAt)) set({ status: 'signedOut', me: null });
         return;
       }
     }
@@ -83,8 +82,7 @@ export const useSession = create<SessionState>((set) => ({
         void retryMe(startedAt, set);
         return;
       }
-      await clearTokens();
-      set({ status: 'signedOut', me: null });
+      if (await clearTokens(startedAt)) set({ status: 'signedOut', me: null });
     }
   },
 

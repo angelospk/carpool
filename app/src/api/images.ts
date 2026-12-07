@@ -59,6 +59,9 @@ async function load(path: string): Promise<string | null> {
     if (!tokens?.accessToken) return null;
     return await fetch(`${currentBaseUrl()}${path}`, {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      // The server sends no-store; this also skips what a browser stored back
+      // when it was allowed to keep a photo for a day.
+      cache: 'no-store',
     });
   };
 

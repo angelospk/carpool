@@ -18,8 +18,11 @@ COPY app/ ./
 # default: the key belongs to whoever deploys. Empty means every map shows its
 # fallback. Expo inlines it into the bundle, so it is public once served.
 ARG EXPO_PUBLIC_MAP_TILES_URL=""
+# The provider's credit that goes with it. Empty means the OpenStreetMap credit.
+ARG EXPO_PUBLIC_MAP_ATTRIBUTION=""
 RUN EXPO_WEB_BASE_URL=/app EXPO_PUBLIC_API_URL=https://carpool.haroldpoi.dev \
       EXPO_PUBLIC_MAP_TILES_URL="${EXPO_PUBLIC_MAP_TILES_URL}" \
+      EXPO_PUBLIC_MAP_ATTRIBUTION="${EXPO_PUBLIC_MAP_ATTRIBUTION}" \
       npx expo export --platform web --output-dir /out/web
 
 FROM golang:1.25-bookworm AS build

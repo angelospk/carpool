@@ -60,9 +60,6 @@ export function currentBaseUrl() {
   return baseUrl;
 }
 
-// A single in-flight refresh, shared by every request that gets a 401.
-let refreshing: Promise<boolean> | null = null;
-
 /** Called when the server tells us the session is over, so the UI can follow. */
 let onSessionEnded: (() => void) | null = null;
 
@@ -95,21 +92,27 @@ export function newAttemptId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-async function refreshTokens(): Promise<boolean> {
+// 'unavailable' is a refresh that could not be completed for a reason that says
+// nothing about the token (no network, a 5xx, a rate limit): the credentials are
+// still good, the caller just cannot be served now. 'ended' is everything else
+// that is not a success: no token, the server's rejection, a stale result.
+type Refresh = 'ok' | 'unavailable' | 'ended';
+
+async function refreshTokens(): Promise<Refresh> {
   // Captured before the round trip. If the user signs out or signs in as
   // someone else meanwhile, the write below is refused rather than resurrecting
   // a dead session or clobbering the new one.
   const startedAt = tokenEpoch();
 
   const tokens = await getTokens();
-  if (!tokens?.refreshToken) return false;
+  if (!tokens?.refreshToken) return 'ended';
 
   // Durable before the request, so a retry after a crash presents the same id.
   // An id already on disk belongs to an attempt that never completed; reusing it
   // is the whole point.
   const attemptId = tokens.refreshAttemptId ?? newAttemptId();
   if (!tokens.refreshAttemptId) {
-    if (!(await setTokens({ ...tokens, refreshAttemptId: attemptId }, startedAt))) return false;
+    if (!(await setTokens({ ...tokens, refreshAttemptId: attemptId }, startedAt))) return 'ended';
   }
 
   let res: Response;
@@ -121,49 +124,58 @@ async function refreshTokens(): Promise<boolean> {
     });
   } catch {
     // A transport failure says nothing about the token. Keep it.
-    return false;
+    return 'unavailable';
   }
 
   // Only an explicit rejection means the token is spent or revoked. A 500, a
   // 503 or a rate limit says nothing about validity, and discarding the token
   // there would sign the user out over a server hiccup.
   if (res.status === 401 || res.status === 403) {
-    await clearTokens();
-    onSessionEnded?.();
-    return false;
+    // Only while these are still the credentials the request was made with: a
+    // late answer about an old token must not clear a newer sign-in, nor tell
+    // the UI that session is over.
+    if (await clearTokens(startedAt)) onSessionEnded?.();
+    return 'ended';
   }
   if (res.status === 400) {
     // The server would not take this attempt id. Keeping it would repeat the
     // same rejected request forever, so drop it and let the next refresh mint a
     // new one. The token itself is untouched: a 400 says nothing about it.
     await setTokens({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }, startedAt);
-    return false;
+    return 'unavailable';
   }
-  if (!res.ok) return false;
+  if (!res.ok) return 'unavailable';
 
   let body: { access_token?: string; refresh_token?: string };
   try {
     body = await res.json();
   } catch {
-    return false;
+    return 'unavailable';
   }
-  if (!body.access_token || !body.refresh_token) return false;
+  if (!body.access_token || !body.refresh_token) return 'unavailable';
 
-  return setTokens(
+  const stored = await setTokens(
     { accessToken: body.access_token, refreshToken: body.refresh_token },
     startedAt,
   );
+  return stored ? 'ok' : 'ended';
 }
 
-/** Ensures at most one refresh runs at a time, whatever else is in flight. */
-/** Shared by every caller so a screen full of expired requests refreshes once. */
-export function refreshOnce(): Promise<boolean> {
+// A single in-flight refresh, shared by every request that gets a 401.
+let refreshing: Promise<Refresh> | null = null;
+
+function refreshOutcome(): Promise<Refresh> {
   if (!refreshing) {
     refreshing = refreshTokens().finally(() => {
       refreshing = null;
     });
   }
   return refreshing;
+}
+
+/** Shared by every caller so a screen full of expired requests refreshes once. */
+export async function refreshOnce(): Promise<boolean> {
+  return (await refreshOutcome()) === 'ok';
 }
 
 /** Sends raw bytes rather than JSON, for the one endpoint that takes an image. */
@@ -228,8 +240,13 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   let res = await send();
 
   if (res.status === 401 && !options.anonymous) {
-    if (await refreshOnce()) {
+    const refreshed = await refreshOutcome();
+    if (refreshed === 'ok') {
       res = await send();
+    } else if (refreshed === 'unavailable') {
+      // The access token is expired and a new one could not be had. Handing the
+      // caller the original 401 would tell it the session is over; it is not.
+      throw new NetworkError(new Error('the session could not be refreshed'));
     }
   }
 

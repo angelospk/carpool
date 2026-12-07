@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { api, type PastTrip } from '../api/endpoints';
 import { ApiError } from '../api/client';
 import { Button, Card } from './ui';
 import { colors, radius, space, type } from '../design/tokens';
 import { athensDay, seatPrice } from '../design/format';
-import { useSession } from '../state/session';
+import { usePastTrips } from '../state/usePastTrips';
 
 /**
  * The rides already taken, each with one button.
@@ -23,14 +23,9 @@ export function PastTrips() {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Mounted in the tab list before the session has settled; without the guard
-  // the request goes out with no token and comes back 401 (see Suggestions).
-  const signedIn = useSession((s) => s.status === 'signedIn');
-  const past = useQuery({
-    queryKey: ['trips', 'past'],
-    queryFn: () => api.pastTrips(),
-    enabled: signedIn,
-  });
+  // Mounted in the tab list before the session has settled; the hook holds
+  // the request back until the account is known (see usePastTrips).
+  const past = usePastTrips();
 
   const again = useMutation({
     mutationFn: (bookingId: string) => api.again(bookingId),

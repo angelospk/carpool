@@ -12,6 +12,7 @@ import { SeatOffers } from '../../src/components/SeatOffers';
 import { WeekendPlans, useWeekendPlans } from '../../src/components/WeekendPlans';
 import { DrivingPrompt } from '../../src/components/DrivingPrompt';
 import { useSession } from '../../src/state/session';
+import { usePastTrips } from '../../src/state/usePastTrips';
 import {
   AsyncState,
   Avatar,
@@ -45,11 +46,7 @@ export default function HomeScreen() {
   // extra request. It is asked at all because an empty upcoming list must not
   // hide the history — someone with nothing booked is exactly who wants to
   // repeat a ride.
-  const past = useQuery({
-    queryKey: ['trips', 'past'],
-    queryFn: () => api.pastTrips(),
-    enabled: signedIn,
-  });
+  const past = usePastTrips();
 
   const trips = useQuery({
     queryKey: ['trips', 'upcoming'],

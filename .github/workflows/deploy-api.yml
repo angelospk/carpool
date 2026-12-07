@@ -72,9 +72,11 @@ jobs:
         env:
           # Repository variable, not a secret: Expo inlines it into the public web bundle.
           EXPO_PUBLIC_MAP_TILES_URL: ${{ vars.EXPO_PUBLIC_MAP_TILES_URL }}
+          EXPO_PUBLIC_MAP_ATTRIBUTION: ${{ vars.EXPO_PUBLIC_MAP_ATTRIBUTION }}
         run: |
           docker build -t "carpool-api:${GITHUB_SHA}" \
-            --build-arg EXPO_PUBLIC_MAP_TILES_URL="${EXPO_PUBLIC_MAP_TILES_URL}" .
+            --build-arg EXPO_PUBLIC_MAP_TILES_URL="${EXPO_PUBLIC_MAP_TILES_URL}" \
+            --build-arg EXPO_PUBLIC_MAP_ATTRIBUTION="${EXPO_PUBLIC_MAP_ATTRIBUTION}" .
 
       - name: Ship to the VM
         env:

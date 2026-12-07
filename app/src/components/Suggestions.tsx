@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 
 import { api } from '../api/endpoints';
 import { useSession } from '../state/session';
+import { usePastTrips } from '../state/usePastTrips';
 import { Card } from './ui';
 import { suggestRoutes } from '../design/suggestions';
 import { colors, space, type } from '../design/tokens';
@@ -34,11 +35,7 @@ export function Suggestions() {
   // Sharing the cache key is not sharing the `enabled` flag.
   const signedIn = useSession((s) => s.status === 'signedIn');
 
-  const past = useQuery({
-    queryKey: ['trips', 'past'],
-    queryFn: () => api.pastTrips(),
-    enabled: signedIn,
-  });
+  const past = usePastTrips();
   const upcoming = useQuery({
     queryKey: ['trips', 'upcoming'],
     queryFn: () => api.upcomingTrips(),

@@ -86,7 +86,7 @@ func TestTheChatSocketReleasesItsSubscriptionWhenTheClientDisconnects(t *testing
 	waitFor := func(want int) int {
 		deadline := time.Now().Add(3 * time.Second)
 		for {
-			n := hub.Subscribers(occ)
+			n := hub.SubscriberCount(occ)
 			if n == want || time.Now().After(deadline) {
 				return n
 			}

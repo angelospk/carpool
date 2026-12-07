@@ -93,16 +93,22 @@ function AuthGate() {
   // reinstall and on restore to a new phone, the retention rule retires one
   // that has gone two years without a delivery, and somebody who turned
   // notifications on in Settings after refusing never tells the app.
-  usePushRegistration(status === 'signedIn');
+  //
+  // Signed in offline, the status is known before the profile is. A token can
+  // not be registered without the network, and the profile arriving is the one
+  // event that says it is back, so registration waits for the account.
+  const account = useSession((s) => s.me?.id);
+  usePushRegistration(status === 'signedIn' && !!account);
   // And a tap on one opens what it is about, not the front page.
   useNotificationTaps(status === 'signedIn');
   // Detection belongs to the account that turned it on: somebody else signed
   // in has not agreed to it. Credentials being cleared is handled where the
   // background task lives (src/drive/tracking), so it also runs when no
   // screen is mounted.
-  const account = useSession((s) => s.me?.id);
+  // Not while the account is unknown (signed in offline): nobody has been
+  // shown to be somebody else, and forgetting would delete the consent.
   useEffect(() => {
-    if (status === 'signedIn') void forgetOtherAccounts(account);
+    if (status === 'signedIn' && account) void forgetOtherAccounts(account);
   }, [status, account]);
 
   // The buttons an offer on a drive carries, in the language in use.

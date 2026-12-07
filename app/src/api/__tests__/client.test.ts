@@ -1,5 +1,11 @@
-import { ApiError, NetworkError, configure, request } from '../client';
-import { clearTokens, getTokens, resetTokenCache, setTokens } from '../../state/tokens';
+import { ApiError, NetworkError, configure, request, setSessionEndedHandler } from '../client';
+import {
+  bumpTokenEpoch,
+  clearTokens,
+  getTokens,
+  resetTokenCache,
+  setTokens,
+} from '../../state/tokens';
 
 const json = (status: number, body: unknown) =>
   Promise.resolve(
@@ -132,7 +138,8 @@ test('a server error during refresh keeps the refresh token', async () => {
       : json(401, { error: { code: 'unauthorized' } }),
   ) as unknown as typeof fetch;
 
-  await expect(request('/v1/me')).rejects.toBeInstanceOf(ApiError);
+  // Not the original 401: that would tell the caller the session is dead.
+  await expect(request('/v1/me')).rejects.toBeInstanceOf(NetworkError);
 
   expect(await getTokens()).not.toBeNull();
 });
@@ -146,7 +153,7 @@ test('a rate-limited refresh keeps the refresh token', async () => {
       : json(401, { error: { code: 'unauthorized' } }),
   ) as unknown as typeof fetch;
 
-  await expect(request('/v1/me')).rejects.toBeInstanceOf(ApiError);
+  await expect(request('/v1/me')).rejects.toBeInstanceOf(NetworkError);
 
   expect(await getTokens()).not.toBeNull();
 });
@@ -256,4 +263,52 @@ test('a 400 discards the attempt id instead of retrying it forever', async () =>
   const stored = await getTokens();
   expect(stored?.refreshToken).toBe('refresh-1');
   expect(stored?.refreshAttemptId).toBeUndefined();
+});
+
+// An expired access token plus a refresh endpoint that cannot be reached is not
+// a dead session. The caller must not be handed the original 401.
+test('a refresh that cannot be reached is not reported as a rejected request', async () => {
+  await setTokens({ accessToken: 'stale', refreshToken: 'refresh-1' });
+
+  global.fetch = jest.fn((url: string) =>
+    String(url).endsWith('/v1/auth/refresh')
+      ? Promise.reject(new TypeError('offline'))
+      : json(401, { error: { code: 'unauthorized' } }),
+  ) as unknown as typeof fetch;
+
+  await expect(request('/v1/me')).rejects.toBeInstanceOf(NetworkError);
+  expect(await getTokens()).not.toBeNull();
+});
+
+// A rejection that arrives after somebody else signed in belongs to the old
+// credentials. It must not clear the new ones, nor tell the UI the session is over.
+test('a late refresh rejection does not clear credentials from a newer epoch', async () => {
+  await setTokens({ accessToken: 'stale', refreshToken: 'old-refresh' });
+  const ended = jest.fn();
+  setSessionEndedHandler(ended);
+
+  let releaseRefresh: () => void = () => {};
+  const refreshGate = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  global.fetch = jest.fn(async (url: string) => {
+    if (String(url).endsWith('/v1/auth/refresh')) {
+      await refreshGate;
+      return (await json(401, { error: { code: 'invalid_token' } })) as Response;
+    }
+    return (await json(401, { error: { code: 'unauthorized' } })) as Response;
+  }) as unknown as typeof fetch;
+
+  const inFlight = request('/v1/me').catch(() => undefined);
+  // Let the refresh start, then another account signs in.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  bumpTokenEpoch();
+  await setTokens({ accessToken: 'new-access', refreshToken: 'new-refresh' });
+
+  releaseRefresh();
+  await inFlight;
+  setSessionEndedHandler(null);
+
+  expect(await getTokens()).toEqual({ accessToken: 'new-access', refreshToken: 'new-refresh' });
+  expect(ended).not.toHaveBeenCalled();
 });

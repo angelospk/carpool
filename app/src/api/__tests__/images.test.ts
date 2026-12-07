@@ -52,3 +52,12 @@ test('signing out empties the photo cache', async () => {
 
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
+
+// The server says no-store, but a browser may already hold the picture from the
+// days it was allowed to keep it; the request itself must go to the server.
+test('a photo is fetched past the HTTP cache', async () => {
+  await setTokens({ accessToken: 'a', refreshToken: 'r' });
+  await photoSource('/v1/users/u9/photo');
+
+  expect(fetchMock.mock.calls[0][1]).toMatchObject({ cache: 'no-store' });
+});

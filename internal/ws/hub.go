@@ -55,13 +55,6 @@ func (h *Hub) Subscribe(topic uuid.UUID) (*Subscriber, func()) {
 	return s, func() { h.unsubscribe(s) }
 }
 
-// Subscribers reports how many clients are registered for a topic.
-func (h *Hub) Subscribers(topic uuid.UUID) int {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return len(h.subs[topic])
-}
-
 func (h *Hub) unsubscribe(s *Subscriber) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
