@@ -8,9 +8,25 @@ const makeConfig = require('../../app.config.js');
 
 const base = () => ({ name: 'carpool', android: { package: 'gr.carpool.app' }, extra: { apiUrl: 'x' } });
 
+// The tests set these themselves. A CI runner that builds the app carries the
+// real ones in its environment, so each test starts without them and the
+// runner's values are put back afterwards.
+const VARS = ['EAS_PROJECT_ID', 'GOOGLE_SERVICES_JSON'] as const;
+let saved: Partial<Record<(typeof VARS)[number], string | undefined>> = {};
+
+beforeEach(() => {
+  saved = {};
+  for (const k of VARS) {
+    saved[k] = process.env[k];
+    delete process.env[k];
+  }
+});
+
 afterEach(() => {
-  delete process.env.EAS_PROJECT_ID;
-  delete process.env.GOOGLE_SERVICES_JSON;
+  for (const k of VARS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
 });
 
 test('without either, the config is what app.json says', () => {
