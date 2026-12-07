@@ -74,16 +74,19 @@ func (s *Service) Again(
 	// The window brackets that departure rather than being asked of the
 	// passenger: they tapped a trip, not a time. The labels are the passenger's
 	// own, from the request that made the booking; the template's name the
-	// driver's ends. A booking with no request (a standing arrangement) has
-	// none, and the column allows that.
+	// driver's ends. A booking with no request (a standing arrangement) falls
+	// back to the template's, as before: readers scan labels as strings.
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO ride_requests
 		(passenger_id, origin, destination, origin_label, destination_label,
 		 window_start, window_end, seats, kind, target_occurrence_id, status)
 		SELECT b.passenger_id, b.pickup_point, b.dropoff_point,
-		       rr.origin_label, rr.destination_label,
+		       COALESCE(rr.origin_label, t.origin_label),
+		       COALESCE(rr.destination_label, t.destination_label),
 		       $2, $3, b.seats, 'targeted', $4, 'open'
 		FROM bookings b
+		JOIN trip_occurrences o ON o.id = b.occurrence_id
+		JOIN route_templates  t ON t.id = o.template_id
 		LEFT JOIN ride_requests rr ON rr.id = b.request_id
 		WHERE b.id = $1
 		RETURNING id`,

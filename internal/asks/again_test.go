@@ -132,3 +132,33 @@ func TestAgainKeepsThePassengersOwnLabels(t *testing.T) {
 		t.Errorf("labels = %v / %v, want the passenger's Pickup town / Dropoff town (the driver's are A / B)", from, to)
 	}
 }
+
+func TestAgainWithoutAnOriginalRequestUsesTheTemplatesLabels(t *testing.T) {
+	// A standing arrangement books without a request: the repeat must still
+	// carry labels, because readers scan them as strings.
+	f := newFixture(t)
+	ctx := context.Background()
+	f.nextWeek(t)
+	bookingID := f.completedBooking(t)
+	// An arrangement booking has no request (bookings_one_provenance); the
+	// constraint is dropped in this throwaway database to stand one in.
+	if _, err := f.pool.Exec(ctx, `ALTER TABLE bookings DROP CONSTRAINT bookings_one_provenance`); err != nil {
+		t.Fatalf("dropping the provenance check: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE bookings SET request_id = NULL WHERE id = $1`, bookingID); err != nil {
+		t.Fatalf("detaching the request: %v", err)
+	}
+
+	requestID, _, err := f.matcher().Again(ctx, bookingID, f.passengerID)
+	if err != nil {
+		t.Fatalf("Again: %v", err)
+	}
+
+	var from, to *string
+	must(t, f.pool.QueryRow(ctx,
+		`SELECT origin_label, destination_label FROM ride_requests WHERE id = $1`, requestID).Scan(&from, &to),
+		"reading the repeat request")
+	if from == nil || *from != "A" || to == nil || *to != "B" {
+		t.Errorf("labels = %v / %v, want the template's A / B", from, to)
+	}
+}
