@@ -2,6 +2,7 @@ import { Alert, Modal, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ConfirmHost, choose, confirm } from '../confirm';
+import { Button } from '../ui';
 
 // In a browser the question is asked in the app's own dialog. The browser's
 // confirm has only OK and Cancel, so a choice between two things took two
@@ -73,6 +74,33 @@ test('Escape or back is the same as no', () => {
 
   expect(onConfirm).not.toHaveBeenCalled();
   expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+});
+
+// A press can reach a button whose question has already been replaced (or
+// answered: a second click before the dialog is gone). That press must not act
+// on the old question, and must not close the new one.
+test('a press on a replaced question does nothing and leaves the new one open', () => {
+  render(<ConfirmHost />);
+  const first = ask();
+  const stale = screen.UNSAFE_getAllByType(Button)[0].props.onPress as () => void;
+
+  const second = ask();
+  act(() => stale());
+
+  expect(first).not.toHaveBeenCalled();
+  expect(second).not.toHaveBeenCalled();
+  expect(screen.getByTestId('confirm-dialog')).toBeTruthy();
+});
+
+test('a second press on yes acts only once', () => {
+  render(<ConfirmHost />);
+  const onConfirm = ask();
+  const yes = screen.UNSAFE_getAllByType(Button)[0].props.onPress as () => void;
+
+  act(() => yes());
+  act(() => yes());
+
+  expect(onConfirm).toHaveBeenCalledTimes(1);
 });
 
 test('a choice of two is one dialog with both, and either can be taken', () => {

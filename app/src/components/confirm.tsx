@@ -85,9 +85,14 @@ export function choose(opts: {
  * Draws the question confirm and choose ask in a browser. Escape (and the back
  * button, were it ever shown on a phone) closes it as a no. The dialog takes
  * focus when it opens, so a keyboard starts inside it, and the modal keeps it
- * there until it closes.
+ * there until it closes. No open animation: react-native-web turns on Escape
+ * and the focus trap only once the modal has finished opening.
+ *
+ * A question belongs to the screen that asked it. A new `route` (the browser's
+ * Back, say) or the host going away drops it as a no, so it can never be
+ * answered over a screen it is not about.
  */
-export function ConfirmHost() {
+export function ConfirmHost({ route }: { route?: string }) {
   const q = useQuestion((s) => s.open);
   const card = useRef<View>(null);
 
@@ -95,31 +100,38 @@ export function ConfirmHost() {
     if (q && Platform.OS === 'web') (card.current as unknown as { focus?: () => void } | null)?.focus?.();
   }, [q]);
 
+  useEffect(() => () => useQuestion.setState({ open: null }), [route]);
+
   const close = () => useQuestion.setState({ open: null });
-  const answer = (c: Choice) => {
+  // Only the question on screen can be answered. A press that arrives for one
+  // already answered or replaced (a double click, a newer question) does
+  // nothing.
+  const answer = (asked: Question, c: Choice) => {
+    if (useQuestion.getState().open !== asked) return;
     close();
     c.onPress?.();
   };
 
   return (
-    <Modal visible={!!q} transparent animationType="fade" onRequestClose={close}>
+    <Modal
+      visible={!!q}
+      transparent
+      onRequestClose={close}
+      aria-labelledby={TITLE_ID}
+      aria-describedby={MESSAGE_ID}
+    >
       {q ? (
         <View style={styles.scrim}>
-          <View
-            ref={card}
-            testID="confirm-dialog"
-            tabIndex={-1}
-            aria-label={q.title}
-            accessibilityViewIsModal
-            style={styles.card}
-          >
-            <Text accessibilityRole="header" style={styles.title}>
+          <View ref={card} testID="confirm-dialog" tabIndex={-1} accessibilityViewIsModal style={styles.card}>
+            <Text nativeID={TITLE_ID} accessibilityRole="header" style={styles.title}>
               {q.title}
             </Text>
-            <Text style={styles.message}>{q.message}</Text>
+            <Text nativeID={MESSAGE_ID} style={styles.message}>
+              {q.message}
+            </Text>
             <View style={styles.choices}>
               {q.choices.map((c, i) => (
-                <Button key={i} label={c.label} variant={c.variant} onPress={() => answer(c)} />
+                <Button key={i} label={c.label} variant={c.variant} onPress={() => answer(q, c)} />
               ))}
             </View>
           </View>
@@ -128,6 +140,10 @@ export function ConfirmHost() {
     </Modal>
   );
 }
+
+// The host is mounted once, so fixed ids are unique on the page.
+const TITLE_ID = 'confirm-title';
+const MESSAGE_ID = 'confirm-message';
 
 const styles = StyleSheet.create({
   // The one place a tint covers the screen: a question that has to be answered

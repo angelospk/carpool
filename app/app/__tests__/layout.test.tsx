@@ -8,7 +8,7 @@ import { useSession } from '../../src/state/session';
 jest.mock('expo-router', () => {
   const Stack = ({ children }: { children?: unknown }) => children ?? null;
   Stack.Screen = () => null;
-  return { Stack, useRouter: () => ({ replace: jest.fn() }), useSegments: () => ['(tabs)'] };
+  return { Stack, useRouter: () => ({ replace: jest.fn() }), useSegments: () => ['(tabs)'], usePathname: () => '/' };
 });
 jest.mock('@expo-google-fonts/commissioner', () => ({
   useFonts: () => [true, null],

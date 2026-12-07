@@ -6,7 +6,7 @@ import {
   Commissioner_800ExtraBold,
   Commissioner_900Black,
 } from '@expo-google-fonts/commissioner';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -50,6 +50,7 @@ export default function RootLayout() {
   // Commissioner, one file per weight (see src/design/tokens.ts). Rendering is
   // held only until the files load or fail: a font that will not load leaves
   // the system face, never a blank app.
+  const pathname = usePathname();
   const [fontsLoaded, fontError] = useFonts({
     Commissioner_400Regular,
     Commissioner_600SemiBold,
@@ -62,7 +63,7 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <AuthGate />
       {/* Where confirm() and choose() ask their question in a browser. */}
-      <ConfirmHost />
+      <ConfirmHost route={pathname} />
     </QueryClientProvider>
   );
 }
