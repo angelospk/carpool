@@ -14,22 +14,7 @@ function onWeb() {
 }
 
 describe('confirm', () => {
-  // Alert.alert does nothing in a browser, which left four buttons dead there.
-  it('asks the browser on the web and acts only on yes', () => {
-    onWeb();
-    const act = jest.fn();
-    const ask = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-    (globalThis as { window?: unknown }).window = { confirm: ask };
-    const alert = jest.spyOn(Alert, 'alert');
-
-    const opts = { title: 'T', message: 'M', confirmLabel: 'OK', cancelLabel: 'No', onConfirm: act };
-    confirm(opts);
-    expect(act).not.toHaveBeenCalled();
-    confirm(opts);
-    expect(act).toHaveBeenCalledTimes(1);
-    expect(alert).not.toHaveBeenCalled();
-  });
-
+  // The browser asks in the app's own dialog: see ConfirmHost.test.tsx.
   it('uses the native dialog on a phone', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     confirm({ title: 'T', message: 'M', confirmLabel: 'OK', cancelLabel: 'No', onConfirm: jest.fn() });

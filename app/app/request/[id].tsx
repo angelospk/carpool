@@ -266,12 +266,10 @@ export default function RequestScreen() {
                       cancelLabel: t('request.keep'),
                       first: {
                         label: t('request.cancelThisDay'),
-                        web: t('request.cancelThisDayWeb'),
                         onPress: () => cancel.mutate(false),
                       },
                       second: {
                         label: t('request.cancelAllDays'),
-                        web: t('request.cancelAllDaysWeb'),
                         onPress: () => cancel.mutate(true),
                       },
                     })

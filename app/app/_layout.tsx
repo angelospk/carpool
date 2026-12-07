@@ -28,6 +28,7 @@ import { forgetOtherAccounts } from '../src/drive/detection';
 import { restoreLanguage } from '../src/i18n/language';
 import '../src/i18n';
 import { AppHeader } from '../src/components/AppHeader';
+import { ConfirmHost } from '../src/components/confirm';
 import { colors } from '../src/design/tokens';
 
 // See src/api/baseUrl.ts. On a device this is configuration; on web the API is
@@ -60,6 +61,8 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthGate />
+      {/* Where confirm() and choose() ask their question in a browser. */}
+      <ConfirmHost />
     </QueryClientProvider>
   );
 }

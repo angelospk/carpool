@@ -386,8 +386,6 @@
     "cancelWhich": "You asked for this trip on {{count}} days. Which do we cancel?",
     "cancelAllDays": "Every day",
     "cancelThisDay": "Only this one",
-    "cancelAllDaysWeb": "Cancel every day? (Cancel: we ask about this one only)",
-    "cancelThisDayWeb": "Cancel only this day?",
     "keep": "Keep it",
     "closed": "This request is no longer open.",
     "leaveOk": "You can close the app. We will notify you as soon as a driver accepts.",
