@@ -101,6 +101,14 @@ export function ConfirmHost({ route }: { route?: string }) {
   }, [q]);
 
   useEffect(() => () => useQuestion.setState({ open: null }), [route]);
+  // Back/Forward between two history entries of the same path keeps `route`:
+  // the question still belongs to the entry that asked it.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window?.addEventListener !== 'function') return;
+    const drop = () => useQuestion.setState({ open: null });
+    window.addEventListener('popstate', drop);
+    return () => window.removeEventListener('popstate', drop);
+  }, []);
 
   const close = () => useQuestion.setState({ open: null });
   // Only the question on screen can be answered. A press that arrives for one

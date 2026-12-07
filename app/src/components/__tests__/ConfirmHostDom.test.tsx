@@ -126,6 +126,17 @@ test('a question still open when the route changes is dropped as a no', async ()
   expect(onConfirm).not.toHaveBeenCalled();
 });
 
+test('browser Back on the same path drops an open question as a no', async () => {
+  const onConfirm = await ask();
+  expect(shown()).toBe(true);
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+  expect(shown()).toBe(false);
+  expect(onConfirm).not.toHaveBeenCalled();
+});
+
 test('a question still open when the host goes away does not come back with it', async () => {
   const onConfirm = await ask();
   expect(shown()).toBe(true);
