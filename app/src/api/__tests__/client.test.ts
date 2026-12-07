@@ -3,6 +3,7 @@ import {
   bumpTokenEpoch,
   clearTokens,
   getTokens,
+  onTokensCleared,
   resetTokenCache,
   setTokens,
 } from '../../state/tokens';
@@ -138,8 +139,9 @@ test('a server error during refresh keeps the refresh token', async () => {
       : json(401, { error: { code: 'unauthorized' } }),
   ) as unknown as typeof fetch;
 
-  // Not the original 401: that would tell the caller the session is dead.
-  await expect(request('/v1/me')).rejects.toBeInstanceOf(NetworkError);
+  // Not the original 401 (that would tell the caller the session is dead), but
+  // the refresh endpoint's own status and code.
+  await expect(request('/v1/me')).rejects.toMatchObject({ status: 503, code: 'unavailable' });
 
   expect(await getTokens()).not.toBeNull();
 });
@@ -153,7 +155,9 @@ test('a rate-limited refresh keeps the refresh token', async () => {
       : json(401, { error: { code: 'unauthorized' } }),
   ) as unknown as typeof fetch;
 
-  await expect(request('/v1/me')).rejects.toBeInstanceOf(NetworkError);
+  const err = await request('/v1/me').catch((e) => e);
+  expect(err).toBeInstanceOf(ApiError);
+  expect(err).toMatchObject({ status: 429, code: 'rate_limited' });
 
   expect(await getTokens()).not.toBeNull();
 });
@@ -310,5 +314,27 @@ test('a late refresh rejection does not clear credentials from a newer epoch', a
   setSessionEndedHandler(null);
 
   expect(await getTokens()).toEqual({ accessToken: 'new-access', refreshToken: 'new-refresh' });
+  expect(ended).not.toHaveBeenCalled();
+});
+
+// A sign-in that lands while the rejected session is still being cleaned up
+// (the clear listeners are awaited) owns the UI: no "session ended" for it.
+test('no session-ended callback when a sign-in lands during the clean-up', async () => {
+  await setTokens({ accessToken: 'stale', refreshToken: 'old-refresh' });
+  const ended = jest.fn();
+  setSessionEndedHandler(ended);
+  const stop = onTokensCleared(async () => {
+    bumpTokenEpoch();
+  });
+  global.fetch = jest.fn((url: string) =>
+    String(url).endsWith('/v1/auth/refresh')
+      ? json(401, { error: { code: 'invalid_token' } })
+      : json(401, { error: { code: 'unauthorized' } }),
+  ) as unknown as typeof fetch;
+
+  await request('/v1/me').catch(() => undefined);
+  stop();
+  setSessionEndedHandler(null);
+
   expect(ended).not.toHaveBeenCalled();
 });

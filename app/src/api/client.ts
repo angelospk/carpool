@@ -96,7 +96,9 @@ export function newAttemptId(): string {
 // nothing about the token (no network, a 5xx, a rate limit): the credentials are
 // still good, the caller just cannot be served now. 'ended' is everything else
 // that is not a success: no token, the server's rejection, a stale result.
-type Refresh = 'ok' | 'unavailable' | 'ended';
+// An ApiError is the server's own answer (a 5xx, a rate limit) that also says
+// nothing about the token: the caller gets its status and code, not a 401.
+type Refresh = 'ok' | 'unavailable' | 'ended' | ApiError;
 
 async function refreshTokens(): Promise<Refresh> {
   // Captured before the round trip. If the user signs out or signs in as
@@ -134,7 +136,9 @@ async function refreshTokens(): Promise<Refresh> {
     // Only while these are still the credentials the request was made with: a
     // late answer about an old token must not clear a newer sign-in, nor tell
     // the UI that session is over.
-    if (await clearTokens(startedAt)) onSessionEnded?.();
+    // A sign-in during the clean-up (clearTokens awaits its listeners) moves the
+    // epoch past ours: the UI then belongs to that session.
+    if ((await clearTokens(startedAt)) && tokenEpoch() === startedAt + 1) onSessionEnded?.();
     return 'ended';
   }
   if (res.status === 400) {
@@ -144,7 +148,10 @@ async function refreshTokens(): Promise<Refresh> {
     await setTokens({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }, startedAt);
     return 'unavailable';
   }
-  if (!res.ok) return 'unavailable';
+  if (!res.ok) {
+    const err = (await res.text().then(safeParse, () => undefined))?.error;
+    return new ApiError(res.status, err?.code ?? 'unknown', err?.message ?? res.statusText, err);
+  }
 
   let body: { access_token?: string; refresh_token?: string };
   try {
@@ -243,6 +250,8 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
     const refreshed = await refreshOutcome();
     if (refreshed === 'ok') {
       res = await send();
+    } else if (refreshed instanceof ApiError) {
+      throw refreshed;
     } else if (refreshed === 'unavailable') {
       // The access token is expired and a new one could not be had. Handing the
       // caller the original 401 would tell it the session is over; it is not.
