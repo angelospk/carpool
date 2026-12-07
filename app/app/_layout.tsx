@@ -7,12 +7,13 @@ import {
   Commissioner_900Black,
 } from '@expo-google-fonts/commissioner';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Constants from 'expo-constants';
 
 import { configure } from '../src/api/client';
+import { queryClient } from '../src/api/queryClient';
 import { resolveBaseUrl } from '../src/api/baseUrl';
 import { takeReturn } from '../src/state/returnTo';
 import { useSession } from '../src/state/session';
@@ -43,18 +44,6 @@ configure(
     extraApiUrl: Constants.expoConfig?.extra?.apiUrl as string | undefined,
   }),
 );
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Reconcile on focus: push notifications only say "something changed",
-      // so the app refetches rather than trusting a payload.
-      refetchOnWindowFocus: true,
-      staleTime: 30_000,
-      retry: 2,
-    },
-  },
-});
 
 export default function RootLayout() {
   // Commissioner, one file per weight (see src/design/tokens.ts). Rendering is
