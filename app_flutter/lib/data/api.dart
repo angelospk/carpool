@@ -114,6 +114,11 @@ class Api {
   String? _attemptToken;
   String? _attemptId;
 
+  /// Bumped when one session ends here or another begins. An answer to a
+  /// request sent under an older session is about somebody who is gone: it
+  /// must not refresh, replay under, or end the session now on this phone.
+  int _session = 0;
+
   // ---------------------------------------------------------------- plumbing
 
   Future<http.Response> _send(
@@ -164,17 +169,18 @@ class Api {
     Object? body,
     bool anonymous = false,
   }) async {
+    final session = _session;
     var response = await _send(method, path, body, anonymous);
     if (response.statusCode == 401 && !anonymous) {
+      if (session != _session) throw _over;
       final refreshed = await _refreshOnce();
-      if (!refreshed) {
-        throw const ApiException(401, 'unauthorized', 'the session is over');
-      }
+      if (!refreshed || session != _session) throw _over;
       response = await _send(method, path, body, anonymous);
       if (response.statusCode == 401) {
+        if (session != _session) throw _over;
         await tokens.clear();
         onSessionEnded?.call();
-        throw const ApiException(401, 'unauthorized', 'the session is over');
+        throw _over;
       }
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -182,6 +188,8 @@ class Api {
     }
     return _decode(response);
   }
+
+  static const _over = ApiException(401, 'unauthorized', 'the session is over');
 
   /// A map body, or an empty map when the server sent nothing.
   Map<String, dynamic> _map(Object? body) {
@@ -212,9 +220,12 @@ class Api {
 
   /// Forgets the session on this phone.
   ///
-  /// The local session goes first; telling the server is best effort.
+  /// The local session goes first; telling the server is best effort. A
+  /// refresh still on the wire is not waited for: its answer lands on a
+  /// session that has moved on, and is dropped.
   Future<void> signOut() async {
-    await _settled();
+    _session++;
+    _refreshing = null;
     final stored = await tokens.read();
     await tokens.clear();
     if (stored == null || stored.refresh.isEmpty) return;
@@ -247,6 +258,7 @@ class Api {
   /// other than 401/403, an unreadable answer) is thrown as what it was, with
   /// the tokens kept.
   Future<bool> _refreshTokens() async {
+    final session = _session;
     final stored = await tokens.read();
     if (stored == null || stored.refresh.isEmpty) return false;
     if (_attemptToken != stored.refresh) {
@@ -261,7 +273,7 @@ class Api {
     );
     // Signed out, or into another account, while this was on the wire: the
     // answer is about a session that no longer exists here.
-    if ((await tokens.read())?.refresh != stored.refresh) return false;
+    if ((await tokens.read())?.refresh != stored.refresh || session != _session) return false;
     if (response.statusCode == 401 || response.statusCode == 403) {
       await tokens.clear();
       onSessionEnded?.call();
@@ -273,11 +285,14 @@ class Api {
     final body = _map(_decode(response));
     final access = body['access_token'];
     final refresh = body['refresh_token'];
-    if (access is! String || refresh is! String) {
+    if (access is! String || refresh is! String || access.isEmpty || refresh.isEmpty) {
       throw const ApiException(502, 'unavailable', 'the refresh answer was unreadable');
     }
     _attemptToken = null;
     _attemptId = null;
+    // No await between this check and the write: a sign-out after it clears
+    // the store after the write, never before.
+    if (session != _session) return false;
     await tokens.write(access, refresh);
     return true;
   }
@@ -314,6 +329,7 @@ class Api {
     final result = VerifyResult.fromJson(body);
     if (result.accessToken != null && result.refreshToken != null) {
       await _settled();
+      _session++;
       await tokens.write(result.accessToken!, result.refreshToken!);
     }
     return result;
@@ -342,6 +358,7 @@ class Api {
     final refresh = body['refresh_token'];
     if (access is String && refresh is String) {
       await _settled();
+      _session++;
       await tokens.write(access, refresh);
     }
   }

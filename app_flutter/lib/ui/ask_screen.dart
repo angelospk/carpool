@@ -41,6 +41,10 @@ class _AskScreenState extends State<AskScreen> {
   /// Why the ask is over, once a refusal closed it.
   String? _closedText;
 
+  /// The ask was over before it could be shown (a stale notification): a
+  /// retry would only say so again.
+  bool _overOnLoad = false;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +76,7 @@ class _AskScreenState extends State<AskScreen> {
       if (!mounted) return;
       setState(() {
         _error = failureText(e);
+        _overOnLoad = _closing.contains(e.code);
         _loading = false;
       });
     } catch (_) {
@@ -200,8 +205,10 @@ class _AskScreenState extends State<AskScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Ink.muted)),
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: _load, child: const Text('Ξανά')),
+            if (!_overOnLoad) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(onPressed: _load, child: const Text('Ξανά')),
+            ],
           ],
         ),
       ),

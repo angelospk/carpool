@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:carpool/data/api.dart';
@@ -17,6 +18,7 @@ void main() {
     test('forgets the tokens here and ends the session at the server', () async {
       final seen = <String>[];
       Object? logoutBody;
+      Object? tokensWhenTold = 'unset';
       final tokens = MemoryTokenStore(access: 'a1', refresh: 'r1');
       final api = Api(
         baseUrl: 'http://api',
@@ -25,8 +27,7 @@ void main() {
           seen.add('${req.method} ${req.url.path}');
           if (req.url.path == '/v1/auth/logout') {
             logoutBody = jsonDecode(req.body);
-            // The local session is already gone when the server hears of it.
-            expect(await tokens.read(), isNull);
+            tokensWhenTold = await tokens.read();
           }
           return http.Response('', 204);
         }),
@@ -35,6 +36,25 @@ void main() {
       expect(await tokens.read(), isNull);
       expect(seen, ['POST /v1/auth/logout']);
       expect(logoutBody, {'refresh_token': 'r1'});
+      // The local session is already gone when the server hears of it.
+      expect(tokensWhenTold, isNull);
+    });
+
+    test('does not wait on a refresh that never answers', () async {
+      final tokens = MemoryTokenStore(access: 'old', refresh: 'r1');
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        client: MockClient((req) async {
+          if (req.url.path == '/v1/auth/refresh') return Completer<http.Response>().future;
+          if (req.url.path == '/v1/auth/logout') return http.Response('', 204);
+          return json({}, 401);
+        }),
+      );
+      unawaited(api.me().then((_) {}, onError: (_) {}));
+      await Future<void>.delayed(Duration.zero);
+      await api.signOut().timeout(const Duration(seconds: 1));
+      expect(await tokens.read(), isNull);
     });
 
     test('still signs out here when the server cannot be told', () async {
@@ -65,6 +85,39 @@ void main() {
       );
       await api.signOut();
       expect(seen, isEmpty);
+    });
+  });
+
+  group('one account\'s late answer', () {
+    test('a 401 for the account signed out does not refresh, replay on, or end the next one', () async {
+      final answer = Completer<http.Response>();
+      final seen = <String>[];
+      var ended = false;
+      final tokens = MemoryTokenStore(access: 'a-A', refresh: 'r-A');
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        onSessionEnded: () => ended = true,
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? ''}');
+          if (req.url.path == '/v1/trips/occ1/confirm') return answer.future;
+          if (req.url.path == '/v1/auth/otp/verify') {
+            return json({'access_token': 'a-B', 'refresh_token': 'r-B'});
+          }
+          return http.Response('', 204);
+        }),
+      );
+      final call = api.confirmTrip('occ1').then<Object?>((_) => null, onError: (Object e) => e);
+      await Future<void>.delayed(Duration.zero);
+      await api.signOut();
+      await api.verifyOtp('+30690', '123456');
+      answer.complete(json({}, 401));
+      final error = await call;
+      expect(error, isA<ApiException>().having((e) => e.status, 'status', 401));
+      expect(seen.where((s) => s.startsWith('POST /v1/auth/refresh')), isEmpty);
+      expect(seen.where((s) => s.contains('Bearer a-B') && s.contains('confirm')), isEmpty);
+      expect(ended, isFalse);
+      expect(await tokens.read(), (access: 'a-B', refresh: 'r-B'));
     });
   });
 
@@ -115,6 +168,16 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.status, 'status', 502)),
       );
       expect(await tokens.read(), isNotNull);
+    });
+
+    test('an answer with empty tokens is unreadable, and the session is kept', () async {
+      final tokens = MemoryTokenStore(access: 'old', refresh: 'r1');
+      final api = build(tokens, () => json({'access_token': '', 'refresh_token': ''}), () {});
+      await expectLater(
+        api.me(),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 502)),
+      );
+      expect(await tokens.read(), (access: 'old', refresh: 'r1'));
     });
 
     test('no network reads as no network, with the session kept', () async {

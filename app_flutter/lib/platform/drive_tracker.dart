@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../core/geo.dart';
 import '../data/api.dart';
+import '../data/models.dart';
 
 /// Where the drive's trip id survives the process. Android kills the app (and
 /// the foreground service with it) now and then; the next launch reads the id
@@ -108,47 +109,113 @@ class DriveTracker {
   /// Public so tests can swap it.
   static DriveMemory memory = SecureDriveMemory();
 
+  /// Whether sampling may start: asks for When In Use if it was never asked.
+  /// Swappable, because a test has no location platform.
+  static Future<bool> Function() permit = _askPermission;
+
+  /// The fixes, as the operating system delivers them. Swappable for tests.
+  static Stream<Position> Function() positions = _positionStream;
+
+  /// Memory reads and writes run one at a time, in the order asked: a stop's
+  /// read-and-forget must not interleave with a start's write.
+  static Future<void> _memoryQueue = Future<void>.value();
+
+  static Future<T> _serial<T>(Future<T> Function() op) {
+    final next = _memoryQueue.then((_) => op());
+    _memoryQueue = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
   /// After a relaunch: shares again for the drive the last process was in the
-  /// middle of. If the server already closed that trip, start's own 404/409
-  /// handling ends it.
+  /// middle of, once the server says it is still this account's drive. The
+  /// phone may have been handed to somebody who has a seat on that trip.
   static Future<void> resume(
     Api api, {
     Future<void> Function(Api api, String tripId)? start,
   }) async {
-    final id = await memory.read();
-    if (id == null || isSharing(id)) return;
+    final generation = _generation;
+    final id = await _serial(memory.read);
+    if (id == null || isSharing(id) || generation != _generation) return;
+    TripDetail trip;
+    try {
+      trip = await api.trip(id);
+    } on ApiException catch (error) {
+      // Gone, or not ours: nothing to pick up, now or on a later launch. A
+      // session that ended is cleared by the sign-out path, not here.
+      if (error.status == 403 || error.status == 404) await _forget(generation);
+      return;
+    } catch (error) {
+      // Offline: the next launch tries again.
+      debugPrint('the remembered drive could not be checked: $error');
+      return;
+    }
+    if (generation != _generation) return;
+    final driving = trip.role == TripRole.driver &&
+        trip.driveSetAt != null &&
+        trip.driveEndedAt == null;
+    if (!driving) {
+      await _forget(generation);
+      return;
+    }
     await (start ?? DriveTracker.start)(api, id);
   }
 
+  static Future<void> _forget(int generation) => _serial(() async {
+        if (generation == _generation) await memory.clear();
+      });
+
   static Future<void> start(Api api, String tripId) async {
+    // The stop below bumps the generation once; any other stop meanwhile
+    // (a sign-out) shows up as a second bump.
+    final generation = _generation + 1;
     // Another drive left running ends at the server; the same one, picked up
     // after a relaunch, must not flash «stopped» to its passengers.
     await stop(api, null, sameDrive: tripId);
-    final generation = _generation;
+    if (generation != _generation) return;
 
-    LocationPermission permission;
+    bool allowed;
     try {
-      permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
+      allowed = await permit();
     } catch (error) {
       debugPrint('the drive cannot start: no location permission ($error)');
-      return;
+      allowed = false;
     }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
+    if (!allowed) {
       debugPrint('the drive cannot start: location permission was refused');
+      await _forget(generation);
       return;
     }
     if (generation != _generation) return;
 
     // Before sampling starts, so a kill at any later moment is remembered.
-    await memory.write(tripId);
+    // Inside the queue, so a stop asked for meanwhile forgets it after.
+    final wrote = await _serial(() async {
+      if (generation != _generation) return false;
+      await memory.write(tripId);
+      return true;
+    });
+    // No await from here to the subscription: a stop cannot slip in between.
+    if (!wrote || generation != _generation) return;
     _tripId = tripId;
     _lastSent = null;
     _lastSentAt = null;
+    _subscription = positions().listen(
+      (position) => _send(api, tripId, position),
+      onError: (Object error) => debugPrint('a position could not be read: $error'),
+      cancelOnError: false,
+    );
+  }
 
+  static Future<bool> _askPermission() async {
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    return permission != LocationPermission.denied &&
+        permission != LocationPermission.deniedForever;
+  }
+
+  static Stream<Position> _positionStream() {
     // Android keeps the fixes coming through a foreground service. iOS has no
     // service to describe: it wants the activity type and the indicator.
     final settings = Platform.isIOS
@@ -172,30 +239,30 @@ class DriveTracker {
               setOngoing: true,
             ),
           );
-
-    _subscription = Geolocator.getPositionStream(locationSettings: settings).listen(
-      (position) => _send(api, tripId, position),
-      onError: (Object error) => debugPrint('a position could not be read: $error'),
-      cancelOnError: false,
-    );
+    return Geolocator.getPositionStream(locationSettings: settings);
   }
 
   /// Stops sampling and tells the server, which lets the passengers see the
   /// car stop sharing rather than wait on a stale fix.
   ///
-  /// [sameDrive] is the trip about to start again: it is stopped here only.
+  /// [sameDrive] is the trip about to start again: it is stopped here only,
+  /// and stays remembered, so a kill before it restarts does not lose it.
   static Future<void> stop(Api api, String? tripId, {String? sameDrive}) async {
     _generation++;
     final current = _tripId;
     _tripId = null;
     _lastSent = null;
     _lastSentAt = null;
-    await _subscription?.cancel();
+    final subscription = _subscription;
     _subscription = null;
+    await subscription?.cancel();
     // Right after a relaunch nothing is active here, but the last process may
     // have left a drive on the server: its remembered id says which.
-    final remembered = await memory.read();
-    await memory.clear();
+    final remembered = await _serial(() async {
+      final id = await memory.read();
+      if (id == null || id != sameDrive) await memory.clear();
+      return id;
+    });
     final id = tripId ?? current ?? remembered;
     if (id == null || id == sameDrive) return;
     try {
@@ -211,6 +278,7 @@ class DriveTracker {
 
   static Future<void> _send(Api api, String tripId, Position position) async {
     if (_tripId != tripId) return;
+    final generation = _generation;
 
     final point = LatLon(position.latitude, position.longitude);
     final now = DateTime.now();
@@ -236,7 +304,9 @@ class DriveTracker {
       // the trip called off, or its window closed because nobody said «Τέλος».
       // Then sampling stops here too, rather than running until the battery
       // notices. A dropped connection is not that, and changes nothing.
-      if (error.status == 404 || error.status == 409) {
+      // An answer about a drive that has since been stopped or restarted
+      // says nothing about the one running now.
+      if ((error.status == 404 || error.status == 409) && generation == _generation) {
         debugPrint('the drive is over at the server (${error.status})');
         await stop(api, null);
       }

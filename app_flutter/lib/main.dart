@@ -158,14 +158,20 @@ class _CarpoolAppState extends State<CarpoolApp> {
   /// A yes lands on the trip it made, in place of the answered ask: Back goes
   /// home, not to a question that is over.
   void _openAsk(String id) {
-    carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
+    late final MaterialPageRoute<void> route;
+    route = MaterialPageRoute<void>(
       builder: (_) => AskScreen(
         api: _api,
         askId: id,
-        onAccepted: (tripId) =>
-            carpoolNavigatorKey.currentState?.pushReplacement(_tripRoute(tripId)),
+        // This ask's own route, not whatever a notification pushed on top
+        // while the yes was on the wire.
+        onAccepted: (tripId) {
+          if (!route.isActive) return;
+          carpoolNavigatorKey.currentState?.replace(oldRoute: route, newRoute: _tripRoute(tripId));
+        },
       ),
-    ));
+    );
+    carpoolNavigatorKey.currentState?.push(route);
   }
 
   void _openRequest(String id) {

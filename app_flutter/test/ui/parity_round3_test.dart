@@ -88,6 +88,23 @@ void main() {
       });
     }
 
+    testWidgets('an ask that is over when opened says so, with no retry', (tester) async {
+      await bigPhone(tester);
+      final f = fakeApi({'GET /v1/asks/a1': const Fail(410, 'ask_expired')});
+      await tester.pumpWidget(app(AskScreen(api: f.api, askId: 'a1', mapBuilder: fakeMap)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Η ερώτηση έληξε.'), findsOneWidget);
+      expect(find.text('Ξανά'), findsNothing);
+    });
+
+    testWidgets('an ask that failed to load for another reason can be retried', (tester) async {
+      await bigPhone(tester);
+      final f = fakeApi({'GET /v1/asks/a1': const Fail(500, 'internal')});
+      await tester.pumpWidget(app(AskScreen(api: f.api, askId: 'a1', mapBuilder: fakeMap)));
+      await tester.pumpAndSettle();
+      expect(find.text('Ξανά'), findsOneWidget);
+    });
+
     testWidgets('a yes that failed for another reason can be tried again', (tester) async {
       await bigPhone(tester);
       final f = fakeApi({
