@@ -44,6 +44,7 @@ String failureText(Object error) {
       case 'bad_departure':
         return 'Η αναχώρηση πρέπει να είναι μέσα στο επόμενο τέταρτο.';
       case 'drive_departed':
+      case 'trip_departed':
       case 'departed':
         return 'Η διαδρομή έχει ήδη ξεκινήσει';
       case 'trip_not_running':
@@ -56,6 +57,18 @@ String failureText(Object error) {
         return 'Η ερώτηση έκλεισε: την απάντησες ή την πήρε άλλος οδηγός.';
       case 'not_found':
         return 'Δεν βρέθηκε. Ίσως ακυρώθηκε.';
+      case 'no_seats':
+        return 'Δεν υπάρχουν ελεύθερες θέσεις';
+      case 'party_cap':
+        return 'Το αυτοκίνητο έχει ήδη δύο παρέες επιβατών. Ψάχνουμε άλλον οδηγό γι\' αυτόν τον επιβάτη.';
+      case 'itinerary_changed':
+        return 'Η διαδρομή άλλαξε και αυτός ο επιβάτης δεν χωράει πια. Ψάχνουμε άλλον οδηγό γι\' αυτόν.';
+      case 'no_luggage_room':
+        return 'Δεν υπάρχει χώρος για τις αποσκευές του. Ψάχνουμε άλλον οδηγό γι\' αυτόν.';
+      case 'not_yours':
+        return 'Το αίτημα απαντήθηκε ήδη';
+      case 'nothing_to_repeat':
+        return 'Δεν υπάρχει επόμενη διαδρομή με ελεύθερη θέση';
       case 'outside_country':
         return 'Το σημείο είναι εκτός Ελλάδας.';
       case 'outside_service_area':

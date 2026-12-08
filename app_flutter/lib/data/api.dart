@@ -211,9 +211,24 @@ class Api {
   }
 
   /// Forgets the session on this phone.
+  ///
+  /// The local session goes first; telling the server is best effort.
   Future<void> signOut() async {
     await _settled();
+    final stored = await tokens.read();
     await tokens.clear();
+    if (stored == null || stored.refresh.isEmpty) return;
+    try {
+      await _client
+          .post(
+            Uri.parse('$_base/v1/auth/logout'),
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+            body: jsonEncode({'refresh_token': stored.refresh}),
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // The server could not be told; the session is gone here all the same.
+    }
   }
 
   Future<bool> _refreshOnce() {
@@ -223,11 +238,14 @@ class Api {
     _refreshing = fresh;
     fresh.whenComplete(() {
       if (_refreshing == fresh) _refreshing = null;
-    });
+    }).ignore();
     return fresh;
   }
 
-  /// Rotates the tokens. Only an explicit refusal ends the session.
+  /// Rotates the tokens: true when they rotated, false when the session is
+  /// over. Anything that does not end the session (a network error, a refusal
+  /// other than 401/403, an unreadable answer) is thrown as what it was, with
+  /// the tokens kept.
   Future<bool> _refreshTokens() async {
     final stored = await tokens.read();
     if (stored == null || stored.refresh.isEmpty) return false;
@@ -236,16 +254,11 @@ class Api {
       _attemptId = _newAttemptId();
     }
     final attemptId = _attemptId!;
-    http.Response response;
-    try {
-      response = await _client.post(
-        Uri.parse('$_base/v1/auth/refresh'),
-        headers: const {'content-type': 'application/json; charset=utf-8'},
-        body: jsonEncode({'refresh_token': stored.refresh, 'attempt_id': attemptId}),
-      );
-    } catch (_) {
-      return false;
-    }
+    final response = await _client.post(
+      Uri.parse('$_base/v1/auth/refresh'),
+      headers: const {'content-type': 'application/json; charset=utf-8'},
+      body: jsonEncode({'refresh_token': stored.refresh, 'attempt_id': attemptId}),
+    );
     // Signed out, or into another account, while this was on the wire: the
     // answer is about a session that no longer exists here.
     if ((await tokens.read())?.refresh != stored.refresh) return false;
@@ -254,11 +267,15 @@ class Api {
       onSessionEnded?.call();
       return false;
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) return false;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _exception(response);
+    }
     final body = _map(_decode(response));
     final access = body['access_token'];
     final refresh = body['refresh_token'];
-    if (access is! String || refresh is! String) return false;
+    if (access is! String || refresh is! String) {
+      throw const ApiException(502, 'unavailable', 'the refresh answer was unreadable');
+    }
     _attemptToken = null;
     _attemptId = null;
     await tokens.write(access, refresh);

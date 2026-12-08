@@ -72,6 +72,9 @@ class _CarpoolAppState extends State<CarpoolApp> {
     setState(() => _signedIn = tokens != null);
     if (_signedIn == true) {
       Push.register(_api);
+      // A drive the system killed the app during goes on sharing; one the
+      // server already closed stops at its first refused position.
+      DriveTracker.resume(_api);
       _openPendingRoute();
     }
   }
@@ -139,20 +142,29 @@ class _CarpoolAppState extends State<CarpoolApp> {
     navigator.popUntil((r) => r.isFirst);
   }
 
+  MaterialPageRoute<void> _tripRoute(String id) => MaterialPageRoute<void>(
+        builder: (_) => TripScreen(
+          api: _api,
+          tripId: id,
+          onStartDrive: _startDrive,
+          onEndDrive: (trip) => DriveTracker.stop(_api, trip.id),
+        ),
+      );
+
   void _openTrip(String id) {
-    carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => TripScreen(
-        api: _api,
-        tripId: id,
-        onStartDrive: _startDrive,
-        onEndDrive: (trip) => DriveTracker.stop(_api, trip.id),
-      ),
-    ));
+    carpoolNavigatorKey.currentState?.push(_tripRoute(id));
   }
 
+  /// A yes lands on the trip it made, in place of the answered ask: Back goes
+  /// home, not to a question that is over.
   void _openAsk(String id) {
     carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => AskScreen(api: _api, askId: id),
+      builder: (_) => AskScreen(
+        api: _api,
+        askId: id,
+        onAccepted: (tripId) =>
+            carpoolNavigatorKey.currentState?.pushReplacement(_tripRoute(tripId)),
+      ),
     ));
   }
 

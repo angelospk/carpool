@@ -44,6 +44,22 @@ void main() {
     expect(started, isEmpty);
   });
 
+  // Geolocator has no platform in a test, so start stops at the permission
+  // check; what matters is what it told the server before that.
+  test('picking up the same drive again does not tell the server it stopped', () async {
+    await memory.write('occ1');
+    final f = fakeApi({'DELETE /v1/trips/occ1/position': const NoContent()});
+    await DriveTracker.start(f.api, 'occ1');
+    expect(f.calls, isNot(contains('DELETE /v1/trips/occ1/position')));
+  });
+
+  test('starting another drive ends the remembered one at the server', () async {
+    await memory.write('occ1');
+    final f = fakeApi({'DELETE /v1/trips/occ1/position': const NoContent()});
+    await DriveTracker.start(f.api, 'occ2');
+    expect(f.calls, contains('DELETE /v1/trips/occ1/position'));
+  });
+
   test('a stop that cannot reach the server still forgets the drive', () async {
     await memory.write('occ1');
     final f = fakeApi({'DELETE /v1/trips/occ1/position': const Fail(500, 'internal')});

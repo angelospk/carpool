@@ -16,11 +16,16 @@ class AskScreen extends StatefulWidget {
     required this.api,
     required this.askId,
     this.mapBuilder = carpoolMap,
+    this.onAccepted,
   });
 
   final Api api;
   final String askId;
   final MapBuilder mapBuilder;
+
+  /// Called with the trip's id after a yes, so the caller can open the trip.
+  /// Without it the screen thanks the driver and closes.
+  final void Function(String occurrenceId)? onAccepted;
 
   @override
   State<AskScreen> createState() => _AskScreenState();
@@ -32,6 +37,9 @@ class _AskScreenState extends State<AskScreen> {
   bool _loading = true;
   String? _error;
   bool _busy = false;
+
+  /// Why the ask is over, once a refusal closed it.
+  String? _closedText;
 
   @override
   void initState() {
@@ -91,6 +99,34 @@ class _AskScreenState extends State<AskScreen> {
     return MapSpec(lines: lines, pins: pins);
   }
 
+  /// Refusals that mean the ask is over: another yes or no cannot change them,
+  /// so the buttons go and the reason stays on the panel.
+  static const _closing = {
+    'ask_expired',
+    'ask_closed',
+    'no_seats',
+    'party_cap',
+    'itinerary_changed',
+    'no_luggage_room',
+    'trip_departed',
+    'not_yours',
+    'not_found',
+  };
+
+  void _failed(Object e) {
+    if (!mounted) return;
+    final text = failureText(e);
+    if (e is ApiException && _closing.contains(e.code)) {
+      setState(() {
+        _busy = false;
+        _closedText = text;
+      });
+    } else {
+      setState(() => _busy = false);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _decline(PendingAsk ask) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -98,10 +134,8 @@ class _AskScreenState extends State<AskScreen> {
       await widget.api.declineAsk(ask.id);
       if (!mounted) return;
       Navigator.maybePop(context);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(e))));
+    } catch (e) {
+      _failed(e);
     }
   }
 
@@ -111,18 +145,15 @@ class _AskScreenState extends State<AskScreen> {
     try {
       await widget.api.acceptAsk(ask.id);
       if (!mounted) return;
+      final onAccepted = widget.onAccepted;
+      if (onAccepted != null) {
+        onAccepted(ask.occurrenceId);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Κλείστηκε')));
       Navigator.maybePop(context);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(e))));
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Κάτι πήγε στραβά')),
-      );
+    } catch (e) {
+      _failed(e);
     }
   }
 
@@ -221,24 +252,30 @@ class _AskScreenState extends State<AskScreen> {
               style: const TextStyle(color: Ink.muted, fontSize: 13),
             ),
             const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _busy ? null : () => _decline(ask),
-                    child: const Text('Όχι'),
+            if (_closedText != null)
+              Text(
+                _closedText!,
+                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w500),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : () => _decline(ask),
+                      child: const Text('Όχι'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    onPressed: _busy ? null : () => _accept(ask),
-                    child: const Text('Ναι, πάρ\' την'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      onPressed: _busy ? null : () => _accept(ask),
+                      child: const Text('Ναι, πάρ\' την'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),

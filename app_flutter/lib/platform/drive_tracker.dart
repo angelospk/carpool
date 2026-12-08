@@ -2,10 +2,72 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../core/geo.dart';
 import '../data/api.dart';
+
+/// Where the drive's trip id survives the process. Android kills the app (and
+/// the foreground service with it) now and then; the next launch reads the id
+/// and picks the drive up again.
+abstract class DriveMemory {
+  Future<String?> read();
+  Future<void> write(String tripId);
+  Future<void> clear();
+}
+
+/// In memory only, for tests.
+class MemoryDriveMemory implements DriveMemory {
+  String? _tripId;
+
+  @override
+  Future<String?> read() async => _tripId;
+
+  @override
+  Future<void> write(String tripId) async => _tripId = tripId;
+
+  @override
+  Future<void> clear() async => _tripId = null;
+}
+
+class SecureDriveMemory implements DriveMemory {
+  SecureDriveMemory({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  static const String _key = 'carpool_drive_trip';
+
+  final FlutterSecureStorage _storage;
+
+  // A storage failure must never break a drive, so every call swallows it.
+  @override
+  Future<String?> read() async {
+    try {
+      return await _storage.read(key: _key);
+    } catch (error) {
+      debugPrint('the remembered drive could not be read: $error');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> write(String tripId) async {
+    try {
+      await _storage.write(key: _key, value: tripId);
+    } catch (error) {
+      debugPrint('the drive could not be remembered: $error');
+    }
+  }
+
+  @override
+  Future<void> clear() async {
+    try {
+      await _storage.delete(key: _key);
+    } catch (error) {
+      debugPrint('the remembered drive could not be forgotten: $error');
+    }
+  }
+}
 
 /// The car's position while somebody is driving, kept going with the screen
 /// off.
@@ -43,8 +105,25 @@ class DriveTracker {
   /// knows it was overtaken (a sign-out meanwhile) and does not switch on.
   static int _generation = 0;
 
+  /// Public so tests can swap it.
+  static DriveMemory memory = SecureDriveMemory();
+
+  /// After a relaunch: shares again for the drive the last process was in the
+  /// middle of. If the server already closed that trip, start's own 404/409
+  /// handling ends it.
+  static Future<void> resume(
+    Api api, {
+    Future<void> Function(Api api, String tripId)? start,
+  }) async {
+    final id = await memory.read();
+    if (id == null || isSharing(id)) return;
+    await (start ?? DriveTracker.start)(api, id);
+  }
+
   static Future<void> start(Api api, String tripId) async {
-    await stop(api, null);
+    // Another drive left running ends at the server; the same one, picked up
+    // after a relaunch, must not flash «stopped» to its passengers.
+    await stop(api, null, sameDrive: tripId);
     final generation = _generation;
 
     LocationPermission permission;
@@ -64,6 +143,8 @@ class DriveTracker {
     }
     if (generation != _generation) return;
 
+    // Before sampling starts, so a kill at any later moment is remembered.
+    await memory.write(tripId);
     _tripId = tripId;
     _lastSent = null;
     _lastSentAt = null;
@@ -101,7 +182,9 @@ class DriveTracker {
 
   /// Stops sampling and tells the server, which lets the passengers see the
   /// car stop sharing rather than wait on a stale fix.
-  static Future<void> stop(Api api, String? tripId) async {
+  ///
+  /// [sameDrive] is the trip about to start again: it is stopped here only.
+  static Future<void> stop(Api api, String? tripId, {String? sameDrive}) async {
     _generation++;
     final current = _tripId;
     _tripId = null;
@@ -109,8 +192,12 @@ class DriveTracker {
     _lastSentAt = null;
     await _subscription?.cancel();
     _subscription = null;
-    final id = tripId ?? current;
-    if (id == null) return;
+    // Right after a relaunch nothing is active here, but the last process may
+    // have left a drive on the server: its remembered id says which.
+    final remembered = await memory.read();
+    await memory.clear();
+    final id = tripId ?? current ?? remembered;
+    if (id == null || id == sameDrive) return;
     try {
       // Bounded: a sign-out must not hang on a dead connection, and the
       // server stops showing a position that stops arriving anyway.

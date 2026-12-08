@@ -7,6 +7,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
+import 'messages.dart';
 import 'theme.dart';
 
 /// What the person opens the app to: the cars out now, and their own day.
@@ -49,6 +50,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   List<List<LatLon>> _live = const [];
   bool _loading = true;
   bool _subscribed = false;
+  bool _againBusy = false;
+  String? _againNotice;
 
   @override
   void initState() {
@@ -279,15 +282,51 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     if (_past.isNotEmpty) {
       rows.add(const SizedBox(height: 24));
       rows.add(_sectionTitle('Παλιότερες διαδρομές'));
+      final notice = _againNotice;
+      if (notice != null) {
+        rows.add(Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(notice, style: const TextStyle(color: Ink.muted, fontSize: 14)),
+        ));
+      }
       for (final past in _past) {
-        rows.add(_pastRow(past.trip, past.driverName));
+        rows.add(_pastRow(past));
       }
     }
     return rows;
   }
 
+  /// «Ξανά»: ask the same driver for the same ride again. One call at a time,
+  /// so a second tap cannot send a second request.
+  Future<void> _again(String bookingId) async {
+    if (_againBusy) return;
+    setState(() {
+      _againBusy = true;
+      _againNotice = null;
+    });
+    String notice;
+    var ok = false;
+    try {
+      final result = await widget.api.again(bookingId);
+      ok = true;
+      notice = result.asking
+          ? 'Ζητήθηκε από τον οδηγό'
+          : 'Δεν υπάρχει επόμενη διαδρομή με ελεύθερη θέση';
+    } catch (e) {
+      notice = failureText(e);
+    }
+    if (!mounted) return;
+    setState(() {
+      _againBusy = false;
+      _againNotice = notice;
+    });
+    if (ok) _load();
+  }
+
   /// A ride already taken: opening it is where the rating is.
-  Widget _pastRow(TripSummary trip, String driverName) {
+  Widget _pastRow(PastRide past) {
+    final trip = past.trip;
+    final driverName = past.driverName;
     final status = switch (trip.status) {
       'completed' => ' · Ολοκληρώθηκε',
       'cancelled' => ' · Ακυρώθηκε',
@@ -303,17 +342,29 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           border: Border.all(color: Ink.line),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(
-              '${trip.originLabel} → ${trip.destinationLabel}',
-              style: const TextStyle(color: Ink.ink, fontSize: 16, fontWeight: FontWeight.w600),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${trip.originLabel} → ${trip.destinationLabel}',
+                    style: const TextStyle(
+                        color: Ink.ink, fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${athensDay(trip.departEarliest)} · $driverName$status',
+                    style: const TextStyle(color: Ink.muted, fontSize: 14),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              '${athensDay(trip.departEarliest)} · $driverName$status',
-              style: const TextStyle(color: Ink.muted, fontSize: 14),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: _againBusy ? null : () => _again(past.bookingId),
+              child: const Text('Ξανά'),
             ),
           ],
         ),
