@@ -45,7 +45,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   List<TripSummary> _trips = const [];
   List<PendingAsk> _asks = const [];
   List<OpenRequest> _requests = const [];
-  List<({TripSummary trip, String driverName})> _past = const [];
+  List<PastRide> _past = const [];
   List<List<LatLon>> _live = const [];
   bool _loading = true;
   bool _subscribed = false;
@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         _asks = (results[2] as List<PendingAsk>?) ?? const [];
         _requests = (results[3] as List<OpenRequest>?) ?? const [];
         _live = (results[4] as List<List<LatLon>>?) ?? const [];
-        _past = (results[5] as List<({TripSummary trip, String driverName})>?) ?? const [];
+        _past = (results[5] as List<PastRide>?) ?? const [];
         _loading = false;
       });
     } catch (_) {

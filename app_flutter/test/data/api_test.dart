@@ -114,7 +114,8 @@ void main() {
         return json({'id': 'u1', 'phone': '+30690', 'name': 'Ελένη'});
       }),
     );
-    await expectLater(api.me(), throwsA(isA<ApiException>()));
+    // A lost answer is a network failure, said as one; the session stays.
+    await expectLater(api.me(), throwsA(isA<http.ClientException>()));
     expect((await api.me()).name, 'Ελένη');
     expect(attempts, hasLength(2));
     expect(attempts[1], attempts[0], reason: 'a new id for the same token reads as reuse and ends the family');

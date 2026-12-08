@@ -83,9 +83,13 @@ class ApiException implements Exception {
   String toString() => 'ApiException($status, $code): $message';
 }
 
-/// The JSON API, with the one refresh shared by every call that needs it.
 /// How many messages one chat read returns at most.
 const messagePage = 50;
+
+/// A ride already taken, as the home list shows it.
+typedef PastRide = ({TripSummary trip, String driverName, String bookingId});
+
+/// The JSON API, with the one refresh shared by every call that needs it.
 
 class Api {
   Api({
@@ -415,13 +419,25 @@ class Api {
     return [for (final t in _list(body, 'trips')) TripSummary.fromJson(t)];
   }
 
-  /// Rides the caller took as a passenger, newest first, with the driver's name.
-  Future<List<({TripSummary trip, String driverName})>> pastTrips() async {
+  /// Rides the caller took as a passenger, newest first, with the driver's name
+  /// and the booking that «Ξανά» repeats.
+  Future<List<PastRide>> pastTrips() async {
     final body = await _call('GET', '/v1/trips/past');
     return [
       for (final t in _list(body, 'trips'))
-        (trip: TripSummary.fromJson(t), driverName: t['driver_name'] as String? ?? ''),
+        (
+          trip: TripSummary.fromJson(t),
+          driverName: t['driver_name'] as String? ?? '',
+          bookingId: t['booking_id'] as String? ?? '',
+        ),
     ];
+  }
+
+  /// Asks the same driver about their next running of that ride. Nothing is
+  /// booked: [asking] says whether a driver was asked at all.
+  Future<({String requestId, bool asking})> again(String bookingId) async {
+    final body = _map(await _call('POST', '/v1/bookings/$bookingId/again'));
+    return (requestId: body['request_id'] as String? ?? '', asking: body['asking'] == true);
   }
 
   Future<TripDetail> trip(String id) async =>
