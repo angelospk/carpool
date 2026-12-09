@@ -102,6 +102,10 @@ class DriveTracker {
 
   static bool isSharing(String tripId) => _tripId == tripId && _subscription != null;
 
+  /// The Api session the drive started under. A fix arriving under another
+  /// (somebody signed out, or in) stops the drive instead of being sent.
+  static int? _session;
+
   /// Bumped by every stop, so a start still waiting on the permission dialog
   /// knows it was overtaken (a sign-out meanwhile) and does not switch on.
   static int _generation = 0;
@@ -197,6 +201,7 @@ class DriveTracker {
     // No await from here to the subscription: a stop cannot slip in between.
     if (!wrote || generation != _generation) return;
     _tripId = tripId;
+    _session = api.session;
     _lastSent = null;
     _lastSentAt = null;
     _subscription = positions().listen(
@@ -279,6 +284,10 @@ class DriveTracker {
   static Future<void> _send(Api api, String tripId, Position position) async {
     if (_tripId != tripId) return;
     final generation = _generation;
+    if (api.session != _session) {
+      await stop(api, null);
+      return;
+    }
 
     final point = LatLon(position.latitude, position.longitude);
     final now = DateTime.now();

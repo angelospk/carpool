@@ -180,6 +180,31 @@ void main() {
       expect(await tokens.read(), (access: 'old', refresh: 'r1'));
     });
 
+    test('an unreadable answer keeps the session, and the retry reuses the attempt id', () async {
+      final attempts = <String>[];
+      var answer = 0;
+      final tokens = MemoryTokenStore(access: 'old', refresh: 'r1');
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        client: MockClient((req) async {
+          if (req.url.path == '/v1/auth/refresh') {
+            attempts.add(jsonDecode(req.body)['attempt_id'] as String);
+            answer++;
+            if (answer == 1) return http.Response('{not json', 200);
+            return json({'access_token': 'new', 'refresh_token': 'r2'});
+          }
+          if (req.headers['authorization'] == 'Bearer old') return json({}, 401);
+          return json({'id': 'u1', 'phone': '+30690', 'name': 'Ελένη'});
+        }),
+      );
+      await expectLater(api.me(), throwsA(isA<ApiException>().having((e) => e.status, 'status', 502)));
+      expect(await tokens.read(), (access: 'old', refresh: 'r1'));
+      expect((await api.me()).name, 'Ελένη');
+      expect(attempts, hasLength(2));
+      expect(attempts[1], attempts[0]);
+    });
+
     test('no network reads as no network, with the session kept', () async {
       final tokens = MemoryTokenStore(access: 'old', refresh: 'r1');
       final api = Api(

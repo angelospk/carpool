@@ -52,6 +52,10 @@ class _CarpoolAppState extends State<CarpoolApp> {
   /// screen is up, not while the phone screen is still asking for a number.
   String? _pendingRoute;
 
+  /// Between «Αποσύνδεση» and the tokens being gone: a notification tapped
+  /// now belongs to the account leaving, and opens nothing.
+  bool _signingOut = false;
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +71,17 @@ class _CarpoolAppState extends State<CarpoolApp> {
   }
 
   Future<void> _restoreSession() async {
-    final tokens = await _api.tokens.read();
+    ({String access, String refresh})? tokens;
+    try {
+      tokens = await _api.tokens.read();
+    } catch (error) {
+      // Keys the keystore can no longer decrypt (a restore, a reset): a
+      // spinner on every launch would be the only thing left. Start over.
+      debugPrint('the stored session could not be read: $error');
+      try {
+        await _api.tokens.clear();
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() => _signedIn = tokens != null);
     if (_signedIn == true) {
@@ -101,12 +115,15 @@ class _CarpoolAppState extends State<CarpoolApp> {
   }
 
   Future<void> _onSignedOut() async {
+    _signingOut = true;
+    _pendingRoute = null;
     final navigator = carpoolNavigatorKey.currentState;
     navigator?.popUntil((route) => route.isFirst);
     // A drive in progress stops sharing the car's position with the person who
     // started it, and says so while the session can still say anything.
     await DriveTracker.stop(_api, null);
     await _api.signOut();
+    _signingOut = false;
     if (!mounted) return;
     setState(() => _signedIn = false);
   }
@@ -120,6 +137,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
 
   /// Opens `'/ask/<id>'`, `'/trip/<id>'`, or the home screen for anything else.
   void _openRoute(String route) {
+    if (_signingOut) return;
     if (_signedIn != true) {
       _pendingRoute = route;
       return;
@@ -166,8 +184,13 @@ class _CarpoolAppState extends State<CarpoolApp> {
         // This ask's own route, not whatever a notification pushed on top
         // while the yes was on the wire.
         onAccepted: (tripId) {
-          if (!route.isActive) return;
-          carpoolNavigatorKey.currentState?.replace(oldRoute: route, newRoute: _tripRoute(tripId));
+          final navigator = carpoolNavigatorKey.currentState;
+          if (navigator == null || !route.isActive) return;
+          if (route.isCurrent) {
+            navigator.pushReplacement(_tripRoute(tripId));
+          } else {
+            navigator.replace(oldRoute: route, newRoute: _tripRoute(tripId));
+          }
         },
       ),
     );

@@ -65,15 +65,21 @@ class _RequestScreenState extends State<RequestScreen> {
         return;
       }
       // It left the open list: a driver took it, or it was cancelled or
-      // expired. Only the first of those has somewhere to go.
+      // expired. Only the first of those has somewhere to go. Once found, the
+      // match stays: the request it was found from is gone by the next poll.
+      if (_matched != null) return;
       final trips = await widget.api.upcomingTrips();
       if (!mounted) return;
       TripSummary? match;
       final known = _request;
       if (known != null) {
         for (final trip in trips) {
+          // The same road is not enough: another day's ride on it is not this
+          // request's. The server names no link, so the window has to agree.
           if (trip.originLabel == known.originLabel &&
-              trip.destinationLabel == known.destinationLabel) {
+              trip.destinationLabel == known.destinationLabel &&
+              !trip.departEarliest.isAfter(known.windowEnd) &&
+              !trip.departLatest.isBefore(known.windowStart)) {
             match = trip;
             break;
           }

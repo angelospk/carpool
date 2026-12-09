@@ -203,6 +203,16 @@ void main() {
       expect(await memory.read(), 'occ2');
     });
 
+    test('a fix that arrives after a sign-out stops the drive and is not sent', () async {
+      final f = fakeApi({'DELETE /v1/trips/occ1/position': const NoContent()});
+      await DriveTracker.start(f.api, 'occ1');
+      await f.api.signOut();
+      fixes.add(fix(40.85));
+      await pumpEventQueue();
+      expect(f.calls, isNot(contains('PUT /v1/trips/occ1/position')));
+      expect(DriveTracker.isSharing('occ1'), isFalse);
+    });
+
     test('the server closing the drive stops it', () async {
       final f = fakeApi({
         'PUT /v1/trips/occ1/position': const Fail(409, 'not_sharing_now'),

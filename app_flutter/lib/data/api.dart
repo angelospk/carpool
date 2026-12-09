@@ -119,15 +119,23 @@ class Api {
   /// must not refresh, replay under, or end the session now on this phone.
   int _session = 0;
 
+  /// Which session this phone is on; a background job started under one
+  /// stops when it changes.
+  int get session => _session;
+
   // ---------------------------------------------------------------- plumbing
 
   Future<http.Response> _send(
     String method,
     String path,
     Object? body,
-    bool anonymous,
-  ) async {
+    bool anonymous, [
+    int? session,
+  ]) async {
     final access = anonymous ? null : (await tokens.read())?.access;
+    // The account changed while the token was being read: this request
+    // belongs to the one that left, and must not go out as the new one.
+    if (session != null && session != _session) throw _over;
     final request = http.Request(method, Uri.parse('$_base$path'));
     if (access != null) request.headers['authorization'] = 'Bearer $access';
     if (body != null) {
@@ -170,12 +178,12 @@ class Api {
     bool anonymous = false,
   }) async {
     final session = _session;
-    var response = await _send(method, path, body, anonymous);
+    var response = await _send(method, path, body, anonymous, session);
     if (response.statusCode == 401 && !anonymous) {
       if (session != _session) throw _over;
       final refreshed = await _refreshOnce();
       if (!refreshed || session != _session) throw _over;
-      response = await _send(method, path, body, anonymous);
+      response = await _send(method, path, body, anonymous, session);
       if (response.statusCode == 401) {
         if (session != _session) throw _over;
         await tokens.clear();

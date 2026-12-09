@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/ui/ask_screen.dart';
 import 'package:carpool/ui/home_screen.dart';
+import 'package:carpool/ui/request_screen.dart';
 import 'package:carpool/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,10 +91,11 @@ void main() {
 
     testWidgets('an ask that is over when opened says so, with no retry', (tester) async {
       await bigPhone(tester);
-      final f = fakeApi({'GET /v1/asks/a1': const Fail(410, 'ask_expired')});
+      // What the server answers for an expired ask's GET.
+      final f = fakeApi({'GET /v1/asks/a1': const Fail(404, 'not_found')});
       await tester.pumpWidget(app(AskScreen(api: f.api, askId: 'a1', mapBuilder: fakeMap)));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Η ερώτηση έληξε.'), findsOneWidget);
+      expect(find.textContaining('Δεν βρέθηκε. Ίσως ακυρώθηκε.'), findsOneWidget);
       expect(find.text('Ξανά'), findsNothing);
     });
 
@@ -219,6 +221,55 @@ void main() {
       await tester.tap(find.text('Αλεξανδρούπολη → Φέρες'));
       expect(opened, 'occ9');
       expect(f.calls, isNot(contains('POST /v1/bookings/b9/again')));
+    });
+  });
+
+  group('a request that left the open list', () {
+    Map<String, Object?> request() => {
+          'id': 'r1', 'origin_label': 'Αλεξανδρούπολη', 'destination_label': 'Φέρες',
+          'window_start': '2026-07-30T04:30:00Z', 'window_end': '2026-07-30T05:00:00Z',
+          'seats': 1, 'status': 'open', 'drivers_asked': 2, 'asking_now': true,
+        };
+    Map<String, Object?> trip(String day) => {
+          'id': 'occ$day', 'role': 'passenger', 'depart_earliest': '2026-07-${day}T04:40:00Z',
+          'depart_latest': '2026-07-${day}T05:10:00Z', 'status': 'scheduled', 'route_km': 17.0,
+          'origin_label': 'Αλεξανδρούπολη', 'destination_label': 'Φέρες', 'price_eur': 3.5,
+          'seats_free': 2,
+        };
+
+    Future<Map<String, Object>> open(WidgetTester tester) async {
+      await bigPhone(tester);
+      final routes = <String, Object>{
+        'GET /v1/requests/mine': {'requests': [request()]},
+        'GET /v1/trips/upcoming': {'trips': <Object>[]},
+      };
+      final f = fakeApi(routes);
+      await tester.pumpWidget(app(RequestScreen(api: f.api, requestId: 'r1')));
+      await tester.pumpAndSettle();
+      routes['GET /v1/requests/mine'] = {'requests': <Object>[]};
+      return routes;
+    }
+
+    testWidgets('does not offer another day\'s trip on the same road as its match', (tester) async {
+      final routes = await open(tester);
+      routes['GET /v1/trips/upcoming'] = {'trips': [trip('31')]};
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(find.text('Αυτό το αίτημα δεν είναι πια ανοιχτό.'), findsOneWidget);
+      expect(find.text('Άνοιξε τη διαδρομή'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a trip in its window is the match, and stays so on the next poll', (tester) async {
+      final routes = await open(tester);
+      routes['GET /v1/trips/upcoming'] = {'trips': [trip('30')]};
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(find.text('Άνοιξε τη διαδρομή'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(find.text('Άνοιξε τη διαδρομή'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
   });
 }
