@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // PendingAsk is a question waiting on a driver: somebody wants a seat on one
@@ -44,16 +43,16 @@ type PendingAsk struct {
 // An ask whose expiry has passed is not listed even while its row still says
 // pending, because the sweeper that moves it on runs on its own schedule and
 // accepting it would only be refused.
-func PendingAsks(ctx context.Context, pool *pgxpool.Pool, driverID uuid.UUID, now time.Time) ([]PendingAsk, error) {
-	return queryAsks(ctx, pool, `t.driver_id = $1 AND a.status = 'pending' AND a.expires_at > $2
+func PendingAsks(ctx context.Context, db dbReader, driverID uuid.UUID, now time.Time) ([]PendingAsk, error) {
+	return queryAsks(ctx, db, `t.driver_id = $1 AND a.status = 'pending' AND a.expires_at > $2
 		ORDER BY a.expires_at, a.id LIMIT 20`, driverID, now)
 }
 
 // AskFor returns one ask, provided it was sent to this driver and is still
 // open. Anything else — somebody else's, answered, lapsed, or no such id — is
 // ErrNotParticipant, so ask ids cannot be probed.
-func AskFor(ctx context.Context, pool *pgxpool.Pool, askID, driverID uuid.UUID, now time.Time) (PendingAsk, error) {
-	list, err := queryAsks(ctx, pool, `t.driver_id = $1 AND a.status = 'pending' AND a.expires_at > $2
+func AskFor(ctx context.Context, db dbReader, askID, driverID uuid.UUID, now time.Time) (PendingAsk, error) {
+	list, err := queryAsks(ctx, db, `t.driver_id = $1 AND a.status = 'pending' AND a.expires_at > $2
 		AND a.id = $3`, driverID, now, askID)
 	if err != nil {
 		return PendingAsk{}, err
@@ -64,8 +63,8 @@ func AskFor(ctx context.Context, pool *pgxpool.Pool, askID, driverID uuid.UUID, 
 	return list[0], nil
 }
 
-func queryAsks(ctx context.Context, pool *pgxpool.Pool, where string, args ...any) ([]PendingAsk, error) {
-	rows, err := pool.Query(ctx, `
+func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]PendingAsk, error) {
+	rows, err := db.Query(ctx, `
 		SELECT a.id, a.occurrence_id, u.id, u.name,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = u.id),
 		       (SELECT round(avg(stars)::numeric, 2)::float8 FROM ratings WHERE ratee_id = u.id),

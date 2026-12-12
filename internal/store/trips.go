@@ -63,8 +63,8 @@ func tripEndsAt(o string) string {
 
 // UpcomingTrips lists a user's future trips, driving and riding merged, which
 // is what the app's home screen shows.
-func UpcomingTrips(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, now time.Time) ([]Trip, error) {
-	rows, err := pool.Query(ctx, `
+func UpcomingTrips(ctx context.Context, db dbReader, userID uuid.UUID, now time.Time) ([]Trip, error) {
+	rows, err := db.Query(ctx, `
 		SELECT o.id, 'driver', o.depart_earliest, o.depart_latest, o.status, o.route_km,
 		       t.origin_label, t.destination_label, 0::numeric, o.seats_free, NULL::int, o.template_id
 		FROM trip_occurrences o
@@ -419,8 +419,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 // tripStops lists the trip's pickups and drop-offs along the road, each timed
 // at the departure plus its share of the route's minutes. A drop-off and a
 // pickup at the same place are in that order: somebody gets out first.
-func tripStops(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.UUID, role TripRole) ([]TripStop, error) {
-	rows, err := pool.Query(ctx, `
+func tripStops(ctx context.Context, db dbReader, occurrenceID, userID uuid.UUID, role TripRole) ([]TripStop, error) {
+	rows, err := db.Query(ctx, `
 		WITH s AS (
 			SELECT 'pickup' AS kind, b.passenger_id, u.name, rr.origin_label AS label, b.pickup_point AS pt,
 			       b.seats, rr.luggage::text AS luggage, b.luggage_count

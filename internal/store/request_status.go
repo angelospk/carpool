@@ -73,18 +73,10 @@ type RequestStatusRow struct {
 	LastBookingStatus *string
 }
 
-type requestStatusQuerier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
-// ReadRequestStatus returns the request if it is the passenger's. One `now`
-// serves the whole answer, so an ask expiring and a window closing are judged
-// against the same instant.
-func ReadRequestStatus(
-	ctx context.Context, q requestStatusQuerier, requestID, passengerID uuid.UUID, now time.Time,
-) (RequestStatus, error) {
-	var row RequestStatusRow
-	err := q.QueryRow(ctx, `
+// requestStatusSelect reads the rows ResolveRequestStatus decides on, for any
+// set of requests the caller's WHERE picks. $1 is the one instant that serves
+// the whole answer; the WHERE brings the rest of its own parameters.
+const requestStatusSelect = `
 		SELECT
 		    r.id,
 		    r.status,
@@ -114,7 +106,7 @@ func ReadRequestStatus(
 		    WHERE pending.request_id = r.id
 		      AND pending.status = 'pending'
 		      AND pending.offered_by = 'matcher'
-		      AND pending.expires_at > $3
+		      AND pending.expires_at > $1
 		      AND candidate.status IN ('scheduled', 'started')
 		    ORDER BY pending.expires_at, pending.id
 		    LIMIT 1
@@ -126,16 +118,31 @@ func ReadRequestStatus(
 		      AND previous.passenger_id = r.passenger_id
 		    ORDER BY previous.created_at DESC, previous.id DESC
 		    LIMIT 1
-		) last_booking ON true
-		WHERE r.id = $1
-		  AND r.passenger_id = $2`,
-		requestID, passengerID, now,
-	).Scan(
+		) last_booking ON true`
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanRequestStatusRow(from rowScanner) (RequestStatusRow, error) {
+	var row RequestStatusRow
+	err := from.Scan(
 		&row.ID, &row.RequestStatus, &row.OriginLabel, &row.DestinationLabel,
 		&row.WindowStart, &row.WindowEnd, &row.Seats,
 		&row.BookingID, &row.OccurrenceID, &row.BookingStatus, &row.OccurrenceStatus,
 		&row.AskExpiresAt, &row.LastBookingStatus,
 	)
+	return row, err
+}
+
+// ReadRequestStatus returns the request if it is the passenger's. One `now`
+// serves the whole answer, so an ask expiring and a window closing are judged
+// against the same instant.
+func ReadRequestStatus(
+	ctx context.Context, q dbReader, requestID, passengerID uuid.UUID, now time.Time,
+) (RequestStatus, error) {
+	row, err := scanRequestStatusRow(q.QueryRow(ctx, requestStatusSelect+`
+		WHERE r.id = $2
+		  AND r.passenger_id = $3`,
+		now, requestID, passengerID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RequestStatus{}, ErrRequestNotFound
 	}
@@ -143,6 +150,44 @@ func ReadRequestStatus(
 		return RequestStatus{}, fmt.Errorf("reading request %s: %w", requestID, err)
 	}
 	return ResolveRequestStatus(row, now)
+}
+
+// ReadWaitingRequests is the passenger's requests that are still being looked
+// after, as ResolveRequestStatus says they are: open or asking, soonest window
+// first. A request the row still calls open whose ask has since been answered,
+// or whose seat is taken, is not among them.
+func ReadWaitingRequests(
+	ctx context.Context, q dbReader, passengerID uuid.UUID, now time.Time,
+) ([]RequestStatus, error) {
+	rows, err := q.Query(ctx, requestStatusSelect+`
+		WHERE r.passenger_id = $2
+		  AND r.status IN ('open', 'asking')
+		  AND r.window_end > $1
+		ORDER BY r.window_start, r.id`,
+		now, passengerID)
+	if err != nil {
+		return nil, fmt.Errorf("reading waiting requests: %w", err)
+	}
+	defer rows.Close()
+
+	out := []RequestStatus{}
+	for rows.Next() {
+		row, err := scanRequestStatusRow(rows)
+		if err != nil {
+			return nil, fmt.Errorf("reading waiting requests: %w", err)
+		}
+		got, err := ResolveRequestStatus(row, now)
+		if err != nil {
+			return nil, err
+		}
+		if got.Status == RequestOpen || got.Status == RequestAsking {
+			out = append(out, got)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading waiting requests: %w", err)
+	}
+	return out, nil
 }
 
 // ResolveRequestStatus is the one place the six states are decided. The order

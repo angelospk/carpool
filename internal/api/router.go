@@ -263,6 +263,10 @@ func NewRouter(deps Deps) http.Handler {
 			// too; the static /mine above wins over the {id} here.
 			r.Get("/requests/{id}", deps.handleGetRequest)
 
+			// The home screen in one read: next trip, what waits on the caller,
+			// the request they wait on. Read-only over the pool, one snapshot.
+			r.Get("/home", deps.handleHome)
+
 			// The other direction: which roads people are waiting on, for a
 			// driver deciding whether publishing is worth it. Counts only, and
 			// behind auth because it is other people's journeys.

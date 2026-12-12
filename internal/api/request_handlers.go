@@ -465,33 +465,42 @@ func (d Deps) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The app shows Greek time and the contract carries the zone, so the
-	// instants are written in it rather than in whatever the server runs in.
-	local := func(t time.Time) time.Time {
-		if d.Location != nil {
-			return t.In(d.Location)
-		}
-		return t
+	body := d.requestStatusJSON(got)
+	body["server_time"] = d.inZone(now)
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, body)
+}
+
+// inZone writes an instant in the app's zone. The app shows Greek time and the
+// contract carries the zone, so the instants are written in it rather than in
+// whatever the server runs in.
+func (d Deps) inZone(t time.Time) time.Time {
+	if d.Location != nil {
+		return t.In(d.Location)
 	}
+	return t
+}
+
+// requestStatusJSON is the request object of the contract, as GET
+// /v1/requests/{id} answers it and as the home screen embeds it.
+func (d Deps) requestStatusJSON(got store.RequestStatus) map[string]any {
 	var askExpires *time.Time
 	if got.AskExpiresAt != nil {
-		t := local(*got.AskExpiresAt)
+		t := d.inZone(*got.AskExpiresAt)
 		askExpires = &t
 	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"id":                got.ID,
 		"status":            got.Status,
 		"origin_label":      got.OriginLabel,
 		"destination_label": got.DestinationLabel,
-		"window_start":      local(got.WindowStart),
-		"window_end":        local(got.WindowEnd),
+		"window_start":      d.inZone(got.WindowStart),
+		"window_end":        d.inZone(got.WindowEnd),
 		"seats":             got.Seats,
 		"ask_expires_at":    askExpires,
 		"booking_id":        got.BookingID,
 		"occurrence_id":     got.OccurrenceID,
-		"server_time":       local(now),
-	})
+	}
 }
 
 func (d Deps) handleCancelRequest(w http.ResponseWriter, r *http.Request) {
