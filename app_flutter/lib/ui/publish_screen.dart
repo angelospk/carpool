@@ -10,6 +10,7 @@ import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'trip_ticket.dart';
 
 /// Offer seats: two places, the road to pick, and when.
 class PublishScreen extends StatefulWidget {
@@ -51,6 +52,9 @@ class _PublishScreenState extends State<PublishScreen> {
   int _seats = 3;
   bool _busy = false;
 
+  /// The driver's cars: null until read, or when they could not be read.
+  List<Vehicle>? _vehicles;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +66,34 @@ class _PublishScreenState extends State<PublishScreen> {
     if (_origin != null && _destination != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _preview());
     }
+    _loadVehicles();
+  }
+
+  Future<void> _loadVehicles() async {
+    try {
+      final vehicles = await widget.api.vehicles();
+      if (!mounted) return;
+      setState(() => _vehicles = vehicles);
+    } catch (_) {
+      // Unknown, not empty: the row stays away rather than asking for a car
+      // the driver may already have.
+    }
+  }
+
+  /// The car this trip goes in: the default one, else the first.
+  Vehicle? get _car {
+    final vehicles = _vehicles;
+    if (vehicles == null || vehicles.isEmpty) return null;
+    return vehicles.firstWhere((v) => v.isDefault, orElse: () => vehicles.first);
+  }
+
+  /// The car form, the first time or to change the car.
+  Future<void> _editCar() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (context) => DriverSetupScreen(api: widget.api)),
+    );
+    if (mounted) await _loadVehicles();
   }
 
   /// Which preview is current. An answer for ends the driver has since
@@ -194,10 +226,7 @@ class _PublishScreenState extends State<PublishScreen> {
       ),
     );
     if (go != true || !mounted) return;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(builder: (context) => DriverSetupScreen(api: widget.api)),
-    );
+    await _editCar();
   }
 
   @override
@@ -290,6 +319,10 @@ class _PublishScreenState extends State<PublishScreen> {
                     ),
                     dayOverride: _weekly ? _weekdayChips() : null,
                   ),
+                  if (_vehicles != null) ...[
+                    const SizedBox(height: 12),
+                    _carRow(),
+                  ],
                   const SizedBox(height: 22),
                   FilledButton(
                     onPressed: _busy ? null : _publish,
@@ -303,6 +336,62 @@ class _PublishScreenState extends State<PublishScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The car row: the saved car with its plate and «Αλλαγή», or the way to
+  /// add the first one.
+  Widget _carRow() {
+    final car = _car;
+    final description = car == null
+        ? null
+        : [car.name, car.colour].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    return Material(
+      color: Ink.paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ink.radiusCard),
+        side: const BorderSide(color: Ink.line),
+      ),
+      child: InkWell(
+        onTap: _busy ? null : _editCar,
+        borderRadius: BorderRadius.circular(Ink.radiusCard),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: Ink.cream, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.directions_car_outlined, size: 17, color: Ink.night2),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Αυτοκίνητο',
+                        style: TextStyle(color: Ink.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                    Text(
+                      description ?? 'Πρόσθεσε το αυτοκίνητό σου',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    if (car?.plate != null) ...[
+                      const SizedBox(height: 4),
+                      PlateChip(plate: car!.plate!),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                car == null ? 'Πρόσθεσε' : 'Αλλαγή',
+                style: const TextStyle(color: Ink.night, fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

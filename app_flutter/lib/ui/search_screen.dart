@@ -20,6 +20,8 @@ class SearchScreen extends StatefulWidget {
     this.now,
     this.initialOrigin,
     this.initialDestination,
+    this.initialDay,
+    this.initialWindow,
   });
 
   final Api api;
@@ -29,6 +31,12 @@ class SearchScreen extends StatefulWidget {
   final DateTime? now;
   final Place? initialOrigin;
   final Place? initialDestination;
+
+  /// The day to start on, for a search again; today when it has passed.
+  final DateTime? initialDay;
+
+  /// The window to start with, for a search again.
+  final (TimeOfDay, TimeOfDay)? initialWindow;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -65,6 +73,16 @@ class _SearchScreenState extends State<SearchScreen> {
     _day = DateTime(rounded.year, rounded.month, rounded.day);
     _start = TimeOfDay(hour: rounded.hour, minute: rounded.minute);
     _end = TimeOfDay.fromDateTime(rounded.add(const Duration(minutes: 60)));
+    final day = widget.initialDay;
+    if (day != null) {
+      final picked = DateTime(day.year, day.month, day.day);
+      if (picked.isAfter(_day)) _day = picked;
+    }
+    final window = widget.initialWindow;
+    if (window != null) {
+      _start = window.$1;
+      _end = window.$2;
+    }
   }
 
   tz.TZDateTime _athensOn(DateTime day, TimeOfDay time) {

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/ui/ask_screen.dart';
-import 'package:carpool/ui/home_screen.dart';
+import 'package:carpool/ui/journeys_screen.dart';
 import 'package:carpool/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,16 +12,15 @@ import 'harness.dart';
 
 Widget app(Widget home) => MaterialApp(theme: carpoolTheme(), home: home);
 
-const yes = 'Ναι, πάρ\' την';
-const no = 'Όχι';
+const yes = 'Δέχομαι';
+const no = 'Δεν μπορώ';
 
 Future<void> scrollTo(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
 
-Map<String, Object> home({required Object again}) => {
-      'GET /v1/me': {'id': 'p1', 'phone': '+30690', 'name': 'Ελένη'},
+Map<String, Object> journeys({required Object again}) => {
       'GET /v1/trips/upcoming': {'trips': <Object>[]},
       'GET /v1/trips/past': {
         'trips': [
@@ -34,9 +33,7 @@ Map<String, Object> home({required Object again}) => {
           }
         ]
       },
-      'GET /v1/asks/pending': {'asks': <Object>[]},
       'GET /v1/requests/mine': {'requests': <Object>[]},
-      'GET /v1/live/map': {'trips': <Object>[]},
       'POST /v1/bookings/b9/again': again,
     };
 
@@ -158,11 +155,11 @@ void main() {
     });
   });
 
-  group('«Ξανά» on a past ride', () {
+  group('«Ξανά» on a past ride, in «Διαδρομές μου»', () {
     Future<({List<String> calls})> tapAgain(WidgetTester tester, Object again) async {
       await bigPhone(tester);
-      final f = fakeApi(home(again: again));
-      await tester.pumpWidget(app(HomeScreen(api: f.api, mapBuilder: fakeMap, onOpenTrip: (_) {})));
+      final f = fakeApi(journeys(again: again));
+      await tester.pumpWidget(app(JourneysScreen(api: f.api, onOpenTrip: (_) {})));
       await tester.pumpAndSettle();
       await scrollTo(tester, find.text('Ξανά'));
       await tester.tap(find.text('Ξανά'));
@@ -195,10 +192,10 @@ void main() {
       await bigPhone(tester);
       final hold = Completer<void>();
       final f = fakeApi(
-        home(again: {'request_id': 'req2', 'asking': true}),
+        journeys(again: {'request_id': 'req2', 'asking': true}),
         holds: {'POST /v1/bookings/b9/again': hold},
       );
-      await tester.pumpWidget(app(HomeScreen(api: f.api, mapBuilder: fakeMap, onOpenTrip: (_) {})));
+      await tester.pumpWidget(app(JourneysScreen(api: f.api, onOpenTrip: (_) {})));
       await tester.pumpAndSettle();
       await scrollTo(tester, find.text('Ξανά'));
       await tester.tap(find.text('Ξανά'));
@@ -213,8 +210,8 @@ void main() {
     testWidgets('tapping the ride itself still opens its trip', (tester) async {
       await bigPhone(tester);
       String? opened;
-      final f = fakeApi(home(again: {'request_id': 'r', 'asking': true}));
-      await tester.pumpWidget(app(HomeScreen(api: f.api, mapBuilder: fakeMap, onOpenTrip: (id) => opened = id)));
+      final f = fakeApi(journeys(again: {'request_id': 'r', 'asking': true}));
+      await tester.pumpWidget(app(JourneysScreen(api: f.api, onOpenTrip: (id) => opened = id)));
       await tester.pumpAndSettle();
       await scrollTo(tester, find.text('Αλεξανδρούπολη → Φέρες'));
       await tester.tap(find.text('Αλεξανδρούπολη → Φέρες'));

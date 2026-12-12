@@ -271,8 +271,8 @@ void main() {
     expect(find.text('Δεν έχεις αποκλείσει κανέναν.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await scrollTo(tester, find.text('Οι διαδρομές μου'));
-    await tester.tap(find.text('Οι διαδρομές μου'));
+    await scrollTo(tester, find.text('Οι προσφορές μου'));
+    await tester.tap(find.text('Οι προσφορές μου'));
     await tester.pumpAndSettle();
     expect(find.text('Δεν έχεις δημοσιεύσει διαδρομές'), findsOneWidget);
   });
@@ -358,6 +358,9 @@ void main() {
     });
     await tester.pumpWidget(app(tripScreen(f.api)));
     await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Μήνυμα'));
+    await tester.tap(find.text('Μήνυμα'));
+    await tester.pumpAndSettle();
     await scrollTo(tester, find.text('Καλημέρα'));
     expect(find.text('Συνομιλία'), findsOneWidget);
   });
@@ -423,8 +426,8 @@ void main() {
     });
     await tester.pumpWidget(app(tripScreen(f.api)));
     await tester.pumpAndSettle();
-    await scrollTo(tester, find.text('Έγινε η διαδρομή'));
-    await tester.tap(find.text('Έγινε η διαδρομή'));
+    await scrollTo(tester, find.text('Ολοκληρώσαμε'));
+    await tester.tap(find.text('Ολοκληρώσαμε'));
     await tester.pumpAndSettle();
     expect(find.text('Θα μπορείς μόλις ξεκινήσει η διαδρομή'), findsOneWidget);
   });
@@ -478,8 +481,8 @@ void main() {
     });
     await tester.pumpWidget(app(tripScreen(f.api)));
     await tester.pumpAndSettle();
-    await scrollTo(tester, find.text('Ακύρωση διαδρομής'));
-    await tester.tap(find.text('Ακύρωση διαδρομής'));
+    await scrollTo(tester, find.text('Ακύρωση'));
+    await tester.tap(find.text('Ακύρωση'));
     await tester.pumpAndSettle();
     expect(find.text('Η διαδρομή δεν θα γίνει. Θα ειδοποιηθεί 1 επιβάτης.'), findsOneWidget);
     await tester.tap(inDialog('Ακύρωση διαδρομής'));
@@ -504,7 +507,7 @@ void main() {
       onStartDrive: (_) async {},
     )));
     await tester.pumpAndSettle();
-    expect(find.text('Ακύρωση διαδρομής', skipOffstage: false), findsNothing);
+    expect(find.text('Ακύρωση', skipOffstage: false), findsNothing);
   });
 
   testWidgets('a completed trip has no «Δεν θα έρθω»', (tester) async {
@@ -530,7 +533,7 @@ void main() {
     await tester.pumpWidget(app(MyRoutesScreen(api: f.api)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Οι διαδρομές μου'), findsOneWidget);
+    expect(find.text('Οι προσφορές μου'), findsOneWidget);
     expect(find.textContaining('07:30'), findsWidgets);
     expect(find.textContaining('Αλεξανδρούπολη → Φέρες'), findsOneWidget);
     expect(find.textContaining('17 χλμ'), findsOneWidget);

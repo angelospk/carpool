@@ -2,7 +2,6 @@ import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/core/geo.dart';
 import 'package:carpool/data/models.dart';
 import 'package:carpool/ui/ask_screen.dart';
-import 'package:carpool/ui/home_screen.dart';
 import 'package:carpool/ui/publish_screen.dart';
 import 'package:carpool/ui/theme.dart';
 import 'package:carpool/ui/trip_screen.dart';
@@ -28,7 +27,7 @@ void main() {
     expect(find.textContaining('Μαρία'), findsWidgets);
     expect(find.textContaining('3,50 €'), findsOneWidget);
 
-    await tester.tap(find.text('Ναι, πάρ\' την'));
+    await tester.tap(find.text('Δέχομαι'));
     await tester.pumpAndSettle();
     expect(f.calls, contains('POST /v1/asks/a1/accept'));
   });
@@ -57,18 +56,13 @@ void main() {
     expect(find.textContaining('≈5′'), findsOneWidget);
     expect(find.textContaining('Toyota Yaris'), findsOneWidget);
     expect(find.textContaining('ΕΒΡ 4521'), findsOneWidget);
-    final map = tester.widget<Text>(find.byKey(const Key('map'))).data!;
-    expect(map, contains('car'));
-    expect(map, contains('pickup'));
-    expect(map, contains('me'));
-    expect(map, contains('walk'));
-    expect(map, contains('route'));
+    expect(find.byKey(const Key('map')), findsNothing, reason: 'the map opens only from «Δες το σημείο»');
 
     await tester.tap(find.text('Μοιράσου'));
     await tester.pumpAndSettle();
     expect(shared, contains('https://carpool.haroldpoi.dev/t/tok'));
 
-    final confirm = find.text('Έγινε η διαδρομή');
+    final confirm = find.text('Ολοκληρώσαμε');
     await tester.scrollUntilVisible(confirm, 200, scrollable: find.byType(Scrollable).last);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
@@ -145,30 +139,5 @@ void main() {
     expect(body['depart_earliest'], '07:30');
     expect(body['seats'], 3);
     expect(done?.templateId, 't9');
-  });
-
-  testWidgets('home shows the next trip over the map', (tester) async {
-    await bigPhone(tester);
-    final f = fakeApi({
-      'GET /v1/me': {'id': 'u1', 'phone': '+30690', 'name': 'Ελένη'},
-      'GET /v1/trips/upcoming': {
-        'trips': [
-          {
-            'id': 'occ1', 'role': 'passenger', 'depart_earliest': '2026-07-30T04:30:00Z',
-            'depart_latest': '2026-07-30T05:00:00Z', 'status': 'scheduled', 'route_km': 17.0,
-            'origin_label': 'Αλεξανδρούπολη', 'destination_label': 'Φέρες', 'price_eur': 3.5, 'seats_free': 2,
-          }
-        ]
-      },
-      'GET /v1/asks/pending': {'asks': <Object>[]},
-      'GET /v1/requests/mine': {'requests': <Object>[]},
-      'GET /v1/live/map': {'trips': <Object>[]},
-    });
-    await tester.pumpWidget(app(HomeScreen(api: f.api, mapBuilder: fakeMap)));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Ελένη'), findsWidgets);
-    expect(find.text('07:30'), findsOneWidget);
-    expect(find.textContaining('Αλεξανδρούπολη → Φέρες'), findsOneWidget);
-    expect(find.text('Ψάξε διαδρομή'), findsOneWidget);
   });
 }

@@ -159,3 +159,100 @@ const routeJson = {
   'link_opens': 5,
   'nudge_when_leaving': false,
 };
+
+// GET /v1/home, the four answers of §3.5.
+
+const homeUser = {'id': '44444444-4444-4444-8444-444444444444', 'name': 'Γιώργος Παπαδόπουλος'};
+
+const homeEmptyJson = {
+  'server_time': '2026-12-13T21:00:00+02:00',
+  'user': homeUser,
+  'next_trip': null,
+  'pending_actions': <Object>[],
+  'open_request': null,
+};
+
+const homeBookedJson = {
+  'server_time': '2026-12-13T21:00:00+02:00',
+  'user': homeUser,
+  'next_trip': {
+    'id': '33333333-3333-4333-8333-333333333333',
+    'role': 'passenger',
+    'status': 'matched',
+    'request_id': '11111111-1111-4111-8111-111111111111',
+    'booking_id': '22222222-2222-4222-8222-222222222222',
+    'depart_earliest': '2026-12-14T07:30:00+02:00',
+    'depart_latest': '2026-12-14T07:40:00+02:00',
+    'pickup_at': '2026-12-14T07:35:00+02:00',
+    'pickup_label': 'Αλεξανδρούπολη · Λιμάνι',
+    'destination_label': 'Κομοτηνή · Κέντρο',
+    'driver_name': 'Μαρία',
+    'car_model': 'Toyota Yaris',
+    'car_color': 'Λευκό',
+    'seats': 1,
+    'seats_free': 0,
+    'passenger_count': 1,
+    'price_eur': 2.37,
+    'confirmed_by_me': false,
+  },
+  'pending_actions': <Object>[],
+  'open_request': null,
+};
+
+const homeDriverAskingJson = {
+  'server_time': '2026-12-13T21:00:00+02:00',
+  'user': {'id': '55555555-5555-4555-8555-555555555555', 'name': 'Μαρία'},
+  'next_trip': {
+    'id': '33333333-3333-4333-8333-333333333333',
+    'role': 'driver',
+    'status': 'asking',
+    'request_id': null,
+    'booking_id': null,
+    'depart_earliest': '2026-12-14T07:30:00+02:00',
+    'depart_latest': '2026-12-14T07:40:00+02:00',
+    'pickup_at': null,
+    'pickup_label': 'Αλεξανδρούπολη',
+    'destination_label': 'Κομοτηνή',
+    'driver_name': null,
+    'car_model': null,
+    'car_color': null,
+    'seats': 1,
+    'seats_free': 1,
+    'passenger_count': 0,
+    'price_eur': null,
+    'confirmed_by_me': false,
+  },
+  'pending_actions': [
+    {
+      'type': 'answer_ask',
+      'ask_id': '66666666-6666-4666-8666-666666666666',
+      'occurrence_id': '33333333-3333-4333-8333-333333333333',
+      'passenger_name': 'Γιώργος',
+      'seats': 1,
+      'expires_at': '2026-12-13T21:25:00+02:00',
+    }
+  ],
+  'open_request': null,
+};
+
+const homeWaitingJson = {
+  'server_time': '2026-12-13T21:00:00+02:00',
+  'user': homeUser,
+  'next_trip': null,
+  'pending_actions': <Object>[],
+  'open_request': {
+    'id': '11111111-1111-4111-8111-111111111111',
+    'status': 'asking',
+    'origin_label': 'Αλεξανδρούπολη · Λιμάνι',
+    'destination_label': 'Κομοτηνή · Κέντρο',
+    'window_start': '2026-12-14T07:15:00+02:00',
+    'window_end': '2026-12-14T07:45:00+02:00',
+    'seats': 1,
+    'ask_expires_at': '2026-12-13T21:25:00+02:00',
+    'booking_id': null,
+    'occurrence_id': null,
+  },
+};
+
+/// 2026-12-13 21:00 in Athens, the evening of the §3.5 fixtures.
+final fixtureNow = DateTime.utc(2026, 12, 13, 19);

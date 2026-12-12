@@ -169,7 +169,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.route),
-                title: const Text('Οι διαδρομές μου'),
+                title: const Text('Οι προσφορές μου'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openMyRoutes,
               ),

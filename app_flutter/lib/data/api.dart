@@ -6,7 +6,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/geo.dart';
-import '../core/polyline.dart';
 import 'models.dart';
 
 /// The session tokens, as the app keeps them.
@@ -505,6 +504,20 @@ class Api {
 
   Future<Me> me() async => Me.fromJson(_map(await _call('GET', '/v1/me')));
 
+  /// The home screen in one read: next trip, what waits for the caller, and
+  /// the open request. Any failure throws; there is no empty answer for one.
+  Future<HomeSnapshot> home() async {
+    final body = await _call('GET', '/v1/home');
+    if (body is! Map) {
+      throw const ApiException(502, 'unavailable', 'the home answer was unreadable');
+    }
+    try {
+      return HomeSnapshot.fromJson(body.cast<String, dynamic>());
+    } catch (_) {
+      throw const ApiException(502, 'unavailable', 'the home answer was unreadable');
+    }
+  }
+
   /// The SMS code that deletes the account, when the server is in dev mode.
   Future<String?> requestDeleteCode() async {
     final body = _map(await _call('POST', '/v1/me/delete-code'));
@@ -662,11 +675,6 @@ class Api {
 
   // ------------------------------------------------------------------- asks
 
-  Future<List<PendingAsk>> pendingAsks() async {
-    final body = await _call('GET', '/v1/asks/pending');
-    return [for (final a in _list(body, 'asks')) PendingAsk.fromJson(a)];
-  }
-
   Future<PendingAsk> ask(String id) async =>
       PendingAsk.fromJson(_map(await _call('GET', '/v1/asks/$id')));
 
@@ -734,15 +742,6 @@ class Api {
   Future<PublishResult> publishRoute(RouteDraft draft) async =>
       PublishResult.fromJson(_map(await _call('POST', '/v1/routes', body: draft.toJson())));
 
-  /// The cars on the road now, anonymously, as their trimmed lines.
-  Future<List<List<LatLon>>> liveMap() async {
-    final body = await _call('GET', '/v1/live/map');
-    return [
-      for (final t in _list(body, 'trips'))
-        decodePolyline6(t['polyline'] as String? ?? ''),
-    ];
-  }
-
   // ------------------------------------------------------------------- me
 
   /// Gives the server this phone's push token for the account signed in now.
@@ -776,6 +775,12 @@ class Api {
     } catch (error) {
       debugPrint('the push token could not be kept for sign-out: $error');
     }
+  }
+
+  /// The caller's cars. A person who is not a driver yet has none.
+  Future<List<Vehicle>> vehicles() async {
+    final body = await _call('GET', '/v1/me/vehicles');
+    return [for (final v in _list(body, 'vehicles')) Vehicle.fromJson(v)];
   }
 
   Future<void> putDriver({

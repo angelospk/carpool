@@ -1,13 +1,24 @@
 import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/data/models.dart';
+import 'package:carpool/ui/ask_screen.dart';
+import 'package:carpool/ui/home_screen.dart';
 import 'package:carpool/ui/journey_fields.dart';
+import 'package:carpool/ui/map/map_spec.dart';
+import 'package:carpool/ui/meeting_point_screen.dart';
+import 'package:carpool/ui/request_screen.dart';
 import 'package:carpool/ui/theme.dart';
+import 'package:carpool/ui/trip_screen.dart';
 import 'package:carpool/ui/trip_ticket.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Ink;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../data/fixtures.dart';
+import 'driver_flow_test.dart' show driverTrip;
 import 'harness.dart';
 import 'fonts.dart';
+
+/// A map that has not drawn: the tiles come from the network, not in a test.
+Widget blankMap(BuildContext context, MapSpec spec) => const ColoredBox(color: Ink.map);
 
 /// Pictures of the new pieces at 390×844 for the owner to look at. They run
 /// only with --update-goldens: pixels differ between machines, so CI does not
@@ -111,5 +122,117 @@ void main() {
       ),
     ]));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/journey_fields.png'));
+  }, skip: !autoUpdateGoldenFiles);
+
+  // ------------------------------------------------------------ the screens
+
+  Future<void> shot(WidgetTester tester, String name) async {
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/$name.png'));
+  }
+
+  Future<GlobalKey<HomeScreenState>> home(WidgetTester tester, Map<String, Object> routes) async {
+    holdClock(fixtureNow);
+    await phone(tester);
+    final key = GlobalKey<HomeScreenState>();
+    await tester.pumpWidget(scaledApp(HomeScreen(key: key, api: fakeApi(routes).api, mapBuilder: blankMap)));
+    await tester.pumpAndSettle();
+    return key;
+  }
+
+  testWidgets('home, empty', (tester) async {
+    await home(tester, {'GET /v1/home': homeEmptyJson});
+    await shot(tester, 'home_empty');
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('home, booked', (tester) async {
+    await home(tester, {'GET /v1/home': homeBookedJson});
+    await shot(tester, 'home_booked');
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('home, stale', (tester) async {
+    final routes = <String, Object>{'GET /v1/home': homeBookedJson};
+    final key = await home(tester, routes);
+    routes['GET /v1/home'] = const Fail(500, 'internal');
+    key.currentState!.refresh();
+    await tester.pumpAndSettle();
+    await shot(tester, 'home_stale');
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('ask (Ο2)', (tester) async {
+    holdClock(DateTime.utc(2026, 7, 30, 3, 37));
+    await phone(tester);
+    final api = fakeApi({'GET /v1/asks/a1': askJson, 'GET /v1/trips/occ1': driverTrip}).api;
+    await tester.pumpWidget(scaledApp(AskScreen(api: api, askId: 'a1', mapBuilder: blankMap)));
+    await tester.pumpAndSettle();
+    await shot(tester, 'ask');
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('driver trip (Ο3)', (tester) async {
+    holdClock(DateTime.utc(2026, 7, 29, 18));
+    await phone(tester);
+    final api = fakeApi({'GET /v1/trips/occ1': driverTrip, 'GET /v1/trips/occ1/live': liveJson}).api;
+    await tester.pumpWidget(scaledApp(TripScreen(
+      api: api,
+      tripId: 'occ1',
+      mapBuilder: blankMap,
+      locate: () async => null,
+      livePoll: Duration.zero,
+      onStartDrive: (_) async {},
+    )));
+    await tester.pumpAndSettle();
+    await shot(tester, 'driver_trip');
+  }, skip: !autoUpdateGoldenFiles);
+
+  Map<String, Object?> request(String state) => {
+        'id': 'r1', 'status': state, 'origin_label': 'Αλεξανδρούπολη · Λιμάνι',
+        'destination_label': 'Κομοτηνή', 'window_start': '2026-12-14T05:00:00Z',
+        'window_end': '2026-12-14T06:00:00Z', 'seats': 1,
+        'ask_expires_at': '2026-12-13T19:25:00Z', 'booking_id': null, 'occurrence_id': null,
+        'server_time': '2026-12-13T19:00:00Z',
+      };
+
+  testWidgets('waiting (Ε2)', (tester) async {
+    holdClock(fixtureNow);
+    await phone(tester);
+    final api = fakeApi({'GET /v1/requests/r1': request('asking')}).api;
+    await tester.pumpWidget(scaledApp(RequestScreen(api: api, requestId: 'r1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    await shot(tester, 'waiting');
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('expired', (tester) async {
+    holdClock(fixtureNow);
+    await phone(tester);
+    final api = fakeApi({'GET /v1/requests/r1': request('expired')}).api;
+    await tester.pumpWidget(scaledApp(RequestScreen(api: api, requestId: 'r1')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'expired');
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('passenger confirmed (Ε3)', (tester) async {
+    holdClock(DateTime.utc(2026, 7, 29, 18));
+    await phone(tester);
+    final api = fakeApi({'GET /v1/trips/occ1': tripJson, 'GET /v1/trips/occ1/live': liveJson}).api;
+    await tester.pumpWidget(scaledApp(TripScreen(
+      api: api,
+      tripId: 'occ1',
+      mapBuilder: blankMap,
+      locate: () async => null,
+      livePoll: Duration.zero,
+    )));
+    await tester.pumpAndSettle();
+    await shot(tester, 'passenger_confirmed');
+  }, skip: !autoUpdateGoldenFiles);
+
+  testWidgets('meeting point', (tester) async {
+    holdClock(DateTime.utc(2026, 7, 29, 18));
+    await phone(tester);
+    final api = fakeApi({'GET /v1/trips/occ1': tripJson}).api;
+    await tester.pumpWidget(scaledApp(MeetingPointScreen(api: api, tripId: 'occ1', mapBuilder: blankMap)));
+    await tester.pumpAndSettle();
+    await shot(tester, 'meeting_point');
   }, skip: !autoUpdateGoldenFiles);
 }

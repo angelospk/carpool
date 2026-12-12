@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:carpool/data/api.dart';
+import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/ui/map/map_spec.dart';
+import 'package:carpool/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -63,4 +65,29 @@ Future<void> bigPhone(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.6;
   addTearDown(tester.view.reset);
+}
+
+/// A phone [width] logical pixels wide.
+Future<void> phoneOf(WidgetTester tester, double width, {double height = 844}) async {
+  tester.view.physicalSize = Size(width * 3, height * 3);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+}
+
+/// The app's theme around [home], with the text scaled by [scale].
+Widget scaledApp(Widget home, {double scale = 1, GlobalKey<NavigatorState>? navigatorKey}) => MaterialApp(
+      theme: carpoolTheme(),
+      navigatorKey: navigatorKey,
+      debugShowCheckedModeBanner: false,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      home: home,
+    );
+
+/// Holds the app's clock at [now] for one test.
+void holdClock(DateTime now) {
+  clock = () => now;
+  addTearDown(() => clock = DateTime.now);
 }

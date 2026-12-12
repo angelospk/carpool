@@ -1,13 +1,17 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Ink;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../core/athens_time.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import '../platform/drive_tracker.dart';
 import 'app_scope.dart';
+import 'glyphs.dart';
 import 'messages.dart';
+import 'search_screen.dart';
+import 'theme.dart';
 import 'trip_screen.dart';
 
 /// The receipt for a seat somebody asked for, kept alive while drivers are
@@ -22,15 +26,21 @@ class RequestScreen extends StatefulWidget {
   State<RequestScreen> createState() => _RequestScreenState();
 }
 
-class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserver {
+class _RequestScreenState extends State<RequestScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   Timer? _poll;
+
+  /// The pulse while the request waits: a few rings after every read, then
+  /// quiet until the next one.
+  late final AnimationController _pulse =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
 
   RequestStatus? _status;
 
   bool _failed = false;
   bool _reading = false;
   bool _opened = false;
-  String? _outcome;
+  String? _failure;
 
   /// The app is in the foreground.
   bool _resumed = true;
@@ -73,6 +83,7 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -122,6 +133,12 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
         _status = status;
         _failed = false;
       });
+      if (!status.isFinal) {
+        _pulse.value = 0;
+        _pulse.repeat(count: 3);
+      } else {
+        _pulse.stop();
+      }
       // A match seen while covered is not done until its trip opens.
       if (_done) _stopPolling();
       final trip = status.occurrenceId;
@@ -166,7 +183,7 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
       if (!mounted) return;
       // A driver accepting mid-press is ordinary rather than rare, and then the
       // seat is held in their name: the button must not offer to cancel again.
-      setState(() => _outcome = failureText(error));
+      setState(() => _failure = failureText(error));
       _refresh();
     }
   }
@@ -186,100 +203,414 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
     ));
   }
 
+  /// A new search, starting from this one's day and window: the same
+  /// ([later] 0), another time the same day (null), or the next day (1).
+  void _searchAgain({int? later = 0}) {
+    final status = _status;
+    if (status == null) return;
+    final start = tz.TZDateTime.from(status.windowStart, tz.getLocation('Europe/Athens'));
+    final end = tz.TZDateTime.from(status.windowEnd, tz.getLocation('Europe/Athens'));
+    final day = DateTime(start.year, start.month, start.day + (later ?? 0));
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+      builder: (_) => SearchScreen(
+        api: widget.api,
+        initialDay: day,
+        initialWindow: later == null
+            ? null
+            : (TimeOfDay(hour: start.hour, minute: start.minute), TimeOfDay(hour: end.hour, minute: end.minute)),
+      ),
+    ));
+  }
+
+  String _when(RequestStatus status) {
+    final day = relativeDay(status.windowStart)?.toLowerCase() ?? athensDay(status.windowStart);
+    return '$day ${athensHm(status.windowStart)}–${athensHm(status.windowEnd)}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final status = _status;
-    final waiting = status != null && !status.isFinal;
     return Scaffold(
       appBar: AppBar(title: const Text('Το αίτημά σου')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (status == null && !_failed)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (status == null)
-                Text('Δεν φόρτωσε το αίτημά σου.', style: TextStyle(color: theme.colorScheme.error))
-              else ...[
-                Text(
-                  '${status.originLabel} → ${status.destinationLabel}',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${athensDay(status.windowStart)} · '
-                  '${athensHm(status.windowStart)}–${athensHm(status.windowEnd)}'
-                  ' · ${status.seats} ${status.seats == 1 ? "θέση" : "θέσεις"}',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    if (waiting)
-                      Container(
-                        width: 10,
-                        height: 10,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary,
-                          shape: BoxShape.circle,
+        child: status == null
+            ? Center(
+                child: _failed
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Δεν φόρτωσε το αίτημά σου.', style: TextStyle(color: Ink.red)),
+                            const SizedBox(height: 12),
+                            OutlinedButton(onPressed: _refresh, child: const Text('Δοκίμασε ξανά')),
+                          ],
                         ),
-                      ),
-                    Expanded(
-                      child: Text(_stateText(status), style: theme.textTheme.titleSmall),
-                    ),
-                  ],
-                ),
-                if (waiting) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Μπορείς να κλείσεις την εφαρμογή. Θα σου έρθει ειδοποίηση μόλις '
-                    'κάποιος οδηγός δεχτεί.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ],
-              if (_outcome != null) ...[
-                const SizedBox(height: 12),
-                Text(_outcome!, style: TextStyle(color: theme.colorScheme.error)),
-              ],
-              const SizedBox(height: 24),
-              if (waiting)
-                OutlinedButton(
-                  onPressed: _cancel,
-                  child: const Text('Ακύρωση αιτήματος'),
-                ),
-              if (status != null && status.isMatched && status.occurrenceId != null) ...[
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () => _openTrip(status.occurrenceId!),
-                  child: const Text('Άνοιξε τη διαδρομή'),
-                ),
-              ],
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Πίσω στην αρχική'),
+                      )
+                    : const CircularProgressIndicator(),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                children: switch (status.status) {
+                  'expired' => _expired(status),
+                  'cancelled' => _cancelled(status),
+                  'matched' || 'completed' => _matched(status),
+                  _ => _waiting(status),
+                },
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
-  String _stateText(RequestStatus status) => switch (status.status) {
-        'asking' => 'Ρωτάμε οδηγό…',
-        'matched' => 'Ένας οδηγός ανέλαβε τη διαδρομή σου.',
-        'completed' => 'Η διαδρομή ολοκληρώθηκε.',
-        'cancelled' => 'Το αίτημα ακυρώθηκε.',
-        'expired' => 'Το αίτημα έληξε χωρίς οδηγό.',
-        _ => 'Περιμένουμε οδηγό στον δρόμο σου',
-      };
+  Widget _route(RequestStatus status) => Text(
+        '${status.originLabel} → ${status.destinationLabel}',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Ink.ink, fontSize: 13.5, fontWeight: FontWeight.w700),
+      );
+
+  Widget _center(String title, String text) => Column(
+        children: [
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+          ),
+          const SizedBox(height: 4),
+          Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Ink.muted, fontSize: 13, height: 1.45)),
+        ],
+      );
+
+  List<Widget> _failureRows() {
+    final outcome = _failure;
+    if (outcome == null) return const [];
+    return [
+      const SizedBox(height: 12),
+      Text(outcome, textAlign: TextAlign.center, style: const TextStyle(color: Ink.red)),
+    ];
+  }
+
+  List<Widget> _waiting(RequestStatus status) {
+    final asking = status.status == 'asking';
+    final expires = status.askExpiresAt;
+    return [
+      SizedBox(height: 210, child: _Radar(pulse: _pulse)),
+      _center(
+        asking ? 'Ρωτήσαμε έναν οδηγό' : 'Ψάχνουμε θέση',
+        'Για ${status.destinationLabel}, ${_when(status)}.\n'
+            '${asking ? 'Θα σου στείλουμε ειδοποίηση μόλις απαντήσει.' : 'Θα σου στείλουμε ειδοποίηση μόλις δεχτεί ένας οδηγός.'}',
+      ),
+      const SizedBox(height: 8),
+      _route(status),
+      const SizedBox(height: 18),
+      const _Progress(),
+      if (asking && expires != null) ...[
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.schedule_rounded, size: 16, color: Ink.muted),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Απάντηση έως ${athensHm(expires)}',
+                style: const TextStyle(color: Ink.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ],
+      ..._failureRows(),
+      const SizedBox(height: 24),
+      FilledButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Εντάξει')),
+      const SizedBox(height: 4),
+      TextButton(
+        onPressed: _cancel,
+        style: TextButton.styleFrom(foregroundColor: Ink.red),
+        child: const Text('Ακύρωσε το αίτημα'),
+      ),
+    ];
+  }
+
+  List<Widget> _matched(RequestStatus status) {
+    final trip = status.occurrenceId;
+    return [
+      const SizedBox(height: 40),
+      const Center(child: _Check()),
+      const SizedBox(height: 18),
+      _center('Έχεις θέση!', 'Για ${status.destinationLabel}, ${_when(status)}.'),
+      const SizedBox(height: 8),
+      _route(status),
+      const SizedBox(height: 24),
+      if (trip != null)
+        FilledButton(
+          onPressed: () => _openTrip(trip),
+          child: const IconLabel(icon: Icon(Icons.confirmation_number_outlined, color: Ink.amber, size: 20), label: 'Δες τη θέση σου'),
+        ),
+    ];
+  }
+
+  List<Widget> _expired(RequestStatus status) {
+    return [
+      const SizedBox(height: 8),
+      const ClipRRect(
+        borderRadius: BorderRadius.all(Radius.circular(20)),
+        child: AspectRatio(aspectRatio: 294 / 200, child: CustomPaint(painter: _EmptyRoadPainter())),
+      ),
+      const SizedBox(height: 16),
+      _center(
+        'Δεν βρέθηκε θέση',
+        'Κανένας οδηγός για ${status.destinationLabel}\n${_when(status)}.',
+      ),
+      const SizedBox(height: 24),
+      FilledButton(
+        onPressed: _searchAgain,
+        style: FilledButton.styleFrom(backgroundColor: Ink.amber, foregroundColor: Ink.night),
+        child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 20), label: 'Ψάξε ξανά'),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => _searchAgain(later: null),
+              child: const IconLabel(icon: Icon(Icons.schedule_rounded, size: 17), label: 'Άλλη ώρα'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => _searchAgain(later: 1),
+              child: const IconLabel(icon: Icon(Icons.calendar_today_outlined, size: 17), label: 'Άλλη μέρα'),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _cancelled(RequestStatus status) {
+    return [
+      const SizedBox(height: 40),
+      _center('Το αίτημα ακυρώθηκε.', 'Για ${status.destinationLabel}, ${_when(status)}.'),
+      const SizedBox(height: 8),
+      _route(status),
+      ..._failureRows(),
+      const SizedBox(height: 24),
+      FilledButton(
+        onPressed: _searchAgain,
+        style: FilledButton.styleFrom(backgroundColor: Ink.amber, foregroundColor: Ink.night),
+        child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 20), label: 'Ψάξε ξανά'),
+      ),
+    ];
+  }
+}
+
+/// The car at the centre, with rings going out from it while it waits.
+class _Radar extends StatelessWidget {
+  const _Radar({required this.pulse});
+
+  final Animation<double> pulse;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        for (var i = 0; i < 3; i++)
+          AnimatedBuilder(
+            animation: pulse,
+            builder: (context, _) {
+              final running = pulse.isAnimating;
+              final t = (pulse.value + i / 3) % 1;
+              final scale = still ? 1.0 + i * 0.5 : 0.6 + 1.6 * t;
+              final opacity = still ? 0.25 : (running ? 0.9 * (1 - t) : 0.0);
+              return Opacity(
+                opacity: opacity,
+                child: Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Ink.amber, width: 2),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        Container(
+          width: 84,
+          height: 84,
+          decoration: const BoxDecoration(
+            color: Ink.night,
+            shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: Color(0x990F1B2D), blurRadius: 30, offset: Offset(0, 10), spreadRadius: -8)],
+          ),
+          child: const Icon(Icons.directions_car_outlined, color: Ink.amber, size: 32),
+        ),
+      ],
+    );
+  }
+}
+
+/// Sent, waiting for an answer, a seat: where the request is, without words
+/// like ask or booking.
+class _Progress extends StatelessWidget {
+  const _Progress();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(Widget dot, String label, bool on) => Expanded(
+          child: Column(
+            children: [
+              dot,
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: on ? Ink.ink : Ink.muted),
+              ),
+            ],
+          ),
+        );
+    BoxDecoration ring(Color fill, Color border) =>
+        BoxDecoration(shape: BoxShape.circle, color: fill, border: Border.all(color: border, width: 2));
+    return Stack(
+      children: [
+        Positioned(
+          top: 13,
+          left: 0,
+          right: 0,
+          child: FractionallySizedBox(
+            widthFactor: 2 / 3,
+            child: Row(
+              children: [
+                Expanded(child: Container(height: 2, color: Ink.green)),
+                Expanded(child: Container(height: 2, color: Ink.line)),
+              ],
+            ),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            step(
+              Container(
+                width: 28,
+                height: 28,
+                decoration: ring(Ink.green, Ink.green),
+                child: const Icon(Icons.check_rounded, size: 16, color: Colors.white),
+              ),
+              'Στάλθηκε',
+              true,
+            ),
+            step(
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: ring(Ink.amberSoft, Ink.amber),
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Ink.amber),
+                ),
+              ),
+              'Περιμένει απάντηση',
+              true,
+            ),
+            step(
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: ring(Ink.paper, Ink.line),
+                child: const SeatGlyph(size: 16),
+              ),
+              'Έχεις θέση',
+              false,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Check extends StatelessWidget {
+  const _Check();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 72,
+      height: 72,
+      decoration: const BoxDecoration(
+        color: Ink.green,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: Ink.greenSoft, spreadRadius: 10)],
+      ),
+      child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
+    );
+  }
+}
+
+/// An empty road at dawn: nobody went.
+class _EmptyRoadPainter extends CustomPainter {
+  const _EmptyRoadPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 294, size.height / 200);
+    const box = Rect.fromLTWH(0, 0, 294, 200);
+    canvas.drawRect(
+      box,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Ink.night2, Color(0xFFF3B65A)],
+        ).createShader(box),
+    );
+    canvas.drawCircle(const Offset(147, 128), 30, Paint()..color = const Color(0xFFFFD58A));
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 128)
+        ..lineTo(80, 96)
+        ..lineTo(130, 120)
+        ..lineTo(190, 88)
+        ..lineTo(294, 124)
+        ..lineTo(294, 200)
+        ..lineTo(0, 200)
+        ..close(),
+      Paint()..color = const Color(0x8C14233A),
+    );
+    canvas.drawRect(const Rect.fromLTWH(0, 140, 294, 60), Paint()..color = Ink.night);
+    canvas.drawPath(
+      Path()
+        ..moveTo(120, 140)
+        ..lineTo(174, 140)
+        ..lineTo(230, 200)
+        ..lineTo(64, 200)
+        ..close(),
+      Paint()..color = const Color(0xFF26395A),
+    );
+    final dash = Paint()
+      ..color = Ink.amber
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(147, 146), const Offset(147, 154), dash);
+    canvas.drawLine(const Offset(147, 162), const Offset(147, 172), dash);
+    canvas.drawLine(const Offset(147, 180), const Offset(147, 194), dash);
+    final star = Paint()..color = Colors.white;
+    for (final (x, y, r) in [(40.0, 30.0, 1.5), (250.0, 24.0, 1.2), (210.0, 50.0, 1.0)]) {
+      canvas.drawCircle(Offset(x, y), r, star);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EmptyRoadPainter oldDelegate) => false;
 }

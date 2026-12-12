@@ -144,7 +144,7 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Οι διαδρομές μου')),
+      appBar: AppBar(title: const Text('Οι προσφορές μου')),
       body: SafeArea(
         child: _loading
             ? const Padding(

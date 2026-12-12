@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide Ink;
 
 import '../core/athens_time.dart';
@@ -8,6 +11,7 @@ import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'trip_ticket.dart';
 
 /// One passenger asking for a seat: the detour first, then yes or no.
 class AskScreen extends StatefulWidget {
@@ -45,10 +49,22 @@ class _AskScreenState extends State<AskScreen> {
   /// retry would only say so again.
   bool _overOnLoad = false;
 
+  /// Moves the countdown ring on.
+  Timer? _tick;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _tick = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -88,20 +104,14 @@ class _AskScreenState extends State<AskScreen> {
     }
   }
 
-  MapSpec _spec(PendingAsk ask, TripDetail? trip) {
+  /// The driver's road. The asking passenger's own points are not in the ask,
+  /// so no pin is drawn for them; another passenger's pick-up would mislead.
+  MapSpec _spec(TripDetail? trip) {
     final lines = <MapLine>[];
-    final pins = <MapPin>[];
     if (trip != null && trip.route.length >= 2) {
       lines.add(MapLine(trip.route, LineStyle.route));
     }
-    final pickup = trip?.myPickup;
-    if (pickup?.point != null) {
-      pins.add(MapPin(pickup!.point!, PinKind.pickup));
-    } else {
-      final first = trip?.stops.where((s) => s.kind == 'pickup' && s.point != null).firstOrNull;
-      if (first?.point != null) pins.add(MapPin(first!.point!, PinKind.pickup));
-    }
-    return MapSpec(lines: lines, pins: pins);
+    return MapSpec(lines: lines);
   }
 
   /// Refusals that mean the ask is over: another yes or no cannot change them,
@@ -164,36 +174,16 @@ class _AskScreenState extends State<AskScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Expanded(child: _body()),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _body() {
     final ask = _ask;
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (ask == null) {
-      return _errorPanel(_error ?? 'Δεν βρέθηκε η ερώτηση');
-    }
-    final height = MediaQuery.sizeOf(context).height;
-    return Column(
-      children: [
-        SizedBox(
-          height: height * 0.4,
-          width: double.infinity,
-          child: widget.mapBuilder(context, _spec(ask, _trip)),
-        ),
-        Expanded(child: _panel(ask)),
-      ],
+    return Scaffold(
+      appBar: AppBar(title: const Text('Νέο αίτημα')),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ask == null
+                ? _errorPanel(_error ?? 'Δεν βρέθηκε η ερώτηση')
+                : _panel(ask),
+      ),
     );
   }
 
@@ -217,93 +207,234 @@ class _AskScreenState extends State<AskScreen> {
 
   Widget _panel(PendingAsk ask) {
     final rating = ask.passengerRating;
+    final seats = ask.seats == 1 ? '1 θέση' : '${ask.seats} θέσεις';
+    final day = relativeDay(ask.departEarliest)?.toLowerCase() ?? athensDay(ask.departEarliest);
     final ratingText = rating == null
         ? ''
         : ' · ★ ${rating.toStringAsFixed(1).replaceAll('.', ',')} (${ask.passengerRatingCount})';
-    return Container(
-      color: Colors.white,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final detour = detourMinutes(ask.detourMin);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+      children: [
+        Row(
           children: [
-            Text(
-              '${ask.passengerName} ζητά θέση$ratingText',
-              style: const TextStyle(color: Ink.muted, fontSize: 14),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              detourMinutes(ask.detourMin),
-              style: const TextStyle(
-                color: Ink.ink,
-                fontSize: 44,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'παράκαμψη · +${kmTextNumber(ask.detourKm)} χλμ',
-              style: const TextStyle(color: Ink.muted, fontSize: 15),
-            ),
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 14),
-            _row('Παραλαβή', ask.originLabel),
-            _row('Παράδοση', ask.destinationLabel),
-            _row('Συνεισφορά', '${eur(ask.priceEur)} / θέση'),
-            _row('Ώρα', '${athensHm(ask.windowStart)}–${athensHm(ask.windowEnd)}'),
-            const SizedBox(height: 6),
-            Text(
-              'Λήγει στις ${athensHm(ask.expiresAt)}',
-              style: const TextStyle(color: Ink.muted, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            if (_closedText != null)
-              Text(
-                _closedText!,
-                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w500),
-              )
-            else
-              Row(
+            Avatar(initials: TicketParty(name: ask.passengerName).shownInitials, size: 48),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy ? null : () => _decline(ask),
-                      child: const Text('Όχι'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton(
-                      onPressed: _busy ? null : () => _accept(ask),
-                      child: const Text('Ναι, πάρ\' την'),
-                    ),
+                  Text(ask.passengerName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  Text(
+                    'ζητά $seats · $day$ratingText',
+                    style: const TextStyle(color: Ink.muted, fontSize: 12),
                   ),
                 ],
               ),
+            ),
+            const SizedBox(width: 8),
+            _Countdown(expiresAt: ask.expiresAt),
           ],
         ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(Ink.radiusCard),
+          child: SizedBox(
+            height: 170,
+            child: Stack(
+              children: [
+                Positioned.fill(child: ColoredBox(color: Ink.map, child: widget.mapBuilder(context, _spec(_trip)))),
+                Positioned(
+                  left: 12,
+                  top: 12,
+                  right: 12,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _Tag(
+                      icon: Icons.alt_route_rounded,
+                      text: '$detour παράκαμψη · +${kmTextNumber(ask.detourKm)} χλμ',
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _Tag(icon: Icons.place_outlined, text: ask.originLabel),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _Stat(
+                  label: 'Ώρα',
+                  value: '${athensHm(ask.windowStart)}–${athensHm(ask.windowEnd)}',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: _Stat(label: 'Παράκαμψη', value: detour, highlight: true)),
+              const SizedBox(width: 8),
+              Expanded(child: _Stat(label: 'Συνεισφορά', value: eur(ask.priceEur))),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          '${ask.originLabel} → ${ask.destinationLabel}',
+          style: const TextStyle(color: Ink.muted, fontSize: 12.5),
+        ),
+        const SizedBox(height: 20),
+        if (_closedText != null)
+          Text(
+            _closedText!,
+            style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w500),
+          )
+        else ...[
+          FilledButton(
+            onPressed: _busy ? null : () => _accept(ask),
+            style: FilledButton.styleFrom(backgroundColor: Ink.green),
+            child: const IconLabel(icon: Icon(Icons.check_rounded, size: 20), label: 'Δέχομαι'),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _busy ? null : () => _decline(ask),
+            style: TextButton.styleFrom(foregroundColor: Ink.muted),
+            child: const Text('Δεν μπορώ'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// How long the driver has to answer, as a ring that empties.
+class _Countdown extends StatelessWidget {
+  const _Countdown({required this.expiresAt});
+
+  final DateTime expiresAt;
+
+  /// How long an ask is open for, on the server (asks.DefaultTTL).
+  static const Duration _ttl = Duration(minutes: 30);
+
+  @override
+  Widget build(BuildContext context) {
+    final left = expiresAt.difference(clock().toUtc());
+    final minutes = left.isNegative ? 0 : (left.inSeconds / 60).ceil();
+    final share = (left.inSeconds / _ttl.inSeconds).clamp(0.0, 1.0);
+    return SizedBox.square(
+      dimension: 58,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(child: CustomPaint(painter: _RingPainter(share))),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$minutes′', textScaler: TextScaler.noScaling, style: monoStyle(size: 14)),
+              const SizedBox(height: 2),
+              const Text(
+                'για απάντηση',
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: 7.5, color: Ink.muted, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _row(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.share);
+
+  final double share;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2 - 5);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = Ink.segment);
+    if (share > 0) {
+      canvas.drawArc(rect, -math.pi / 2, 2 * math.pi * share, false, paint..color = Ink.amber);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.share != share;
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: Ink.paper,
+        borderRadius: BorderRadius.circular(9),
+        boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 8, offset: Offset(0, 2))],
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: Ink.amberIcon),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value, this.highlight = false});
+
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: highlight ? Ink.amberSoft : Ink.paper,
+        borderRadius: BorderRadius.circular(Ink.radiusControl),
+        border: Border.all(color: highlight ? const Color(0xFFF5D9A6) : Ink.line),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 104,
-            child: Text(label, style: const TextStyle(color: Ink.muted, fontSize: 14)),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w500),
-            ),
+          Text(label, style: const TextStyle(color: Ink.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: monoStyle(size: 15)),
           ),
         ],
       ),

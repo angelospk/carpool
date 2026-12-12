@@ -142,7 +142,7 @@ class TripTicket extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (stale != null) ...[
-          _StaleBanner(since: stale, onRetry: onRetry),
+          StaleBanner(since: stale, onRetry: onRetry),
           const SizedBox(height: 12),
         ],
         ticket,
@@ -612,8 +612,8 @@ class PlateChip extends StatelessWidget {
 }
 
 /// The night banner over a ticket that could not be refreshed.
-class _StaleBanner extends StatelessWidget {
-  const _StaleBanner({required this.since, required this.onRetry});
+class StaleBanner extends StatelessWidget {
+  const StaleBanner({super.key, required this.since, required this.onRetry});
 
   final String since;
   final VoidCallback? onRetry;

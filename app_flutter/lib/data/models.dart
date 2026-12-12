@@ -95,6 +95,7 @@ class Participant {
     this.carPlate,
     this.pickup,
     this.dropoff,
+    this.seats,
     this.canRate = false,
     this.rated = false,
   });
@@ -110,6 +111,7 @@ class Participant {
         carPlate: _s(json['car_plate']),
         pickup: _point(json['pickup']),
         dropoff: _point(json['dropoff']),
+        seats: (json['seats'] as num?)?.toInt(),
         canRate: json['can_rate'] as bool? ?? false,
         rated: json['rated'] as bool? ?? false,
       );
@@ -124,6 +126,9 @@ class Participant {
   final String? carPlate;
   final LatLon? pickup;
   final LatLon? dropoff;
+
+  /// The seats a passenger booked.
+  final int? seats;
 
   /// Whether the caller may still rate this person after the trip.
   final bool canRate;
@@ -218,6 +223,7 @@ class TripDetail {
     required this.passengers,
     required this.stops,
     this.routeMin,
+    this.seatsTotal,
     this.bookingId,
     this.confirmedByMe = false,
     this.pickupAt,
@@ -232,6 +238,7 @@ class TripDetail {
       routePolyline: polyline,
       route: decodePolyline6(polyline),
       routeMin: (json['route_min'] as num?)?.toInt(),
+      seatsTotal: (json['seats_total'] as num?)?.toInt(),
       driver: Participant.fromJson(_m(json['driver'])),
       passengers: [
         for (final p in (json['passengers'] as List? ?? const []))
@@ -253,6 +260,9 @@ class TripDetail {
   final String routePolyline;
   final List<LatLon> route;
   final int? routeMin;
+
+  /// All the seats the driver offers on this departure.
+  final int? seatsTotal;
   final Participant driver;
   final List<Participant> passengers;
   final List<TripStop> stops;
@@ -272,6 +282,29 @@ class TripDetail {
   String get destinationLabel => summary.destinationLabel;
   double get priceEur => summary.priceEur;
   int get seatsFree => summary.seatsFree;
+
+  /// The agreed pick-up both people on it see: [passengerId]'s, the caller's
+  /// own as a passenger, or the driver's next one. Read from the server's
+  /// stops, never worked out here.
+  TripStop? meetingStop({String? passengerId}) {
+    final pickups = [
+      for (final stop in stops)
+        if (stop.kind == 'pickup' && stop.point != null) stop,
+    ];
+    if (passengerId != null) {
+      for (final stop in pickups) {
+        if (stop.passengerId == passengerId) return stop;
+      }
+      return null;
+    }
+    if (role == TripRole.passenger) {
+      for (final stop in pickups) {
+        if (stop.mine) return stop;
+      }
+      return null;
+    }
+    return pickups.isEmpty ? null : pickups.first;
+  }
 
   /// The caller's own pick-up, if they are a passenger on this trip.
   TripStop? get myPickup {
@@ -741,4 +774,165 @@ class MyRoute {
         linkOpens: linkOpens,
         nudgeWhenLeaving: on,
       );
+}
+
+/// The next trip on the home screen (`next_trip` of `GET /v1/home`).
+class HomeTrip {
+  const HomeTrip({
+    required this.id,
+    required this.role,
+    required this.status,
+    required this.departEarliest,
+    required this.departLatest,
+    required this.seats,
+    required this.seatsFree,
+    required this.passengerCount,
+    required this.confirmedByMe,
+    this.requestId,
+    this.bookingId,
+    this.pickupAt,
+    this.pickupLabel,
+    this.destinationLabel,
+    this.driverName,
+    this.carModel,
+    this.carColor,
+    this.priceEur,
+  });
+
+  factory HomeTrip.fromJson(Map<String, dynamic> json) => HomeTrip(
+        id: json['id'] as String,
+        role: _role(json['role'] as String?),
+        status: json['status'] as String? ?? 'open',
+        requestId: _s(json['request_id']),
+        bookingId: _s(json['booking_id']),
+        departEarliest: _t(json['depart_earliest']),
+        departLatest: _t(json['depart_latest']),
+        pickupAt: _tn(json['pickup_at']),
+        pickupLabel: _s(json['pickup_label']),
+        destinationLabel: _s(json['destination_label']),
+        driverName: _s(json['driver_name']),
+        carModel: _s(json['car_model']),
+        carColor: _s(json['car_color']),
+        seats: (json['seats'] as num?)?.toInt() ?? 1,
+        seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
+        passengerCount: (json['passenger_count'] as num?)?.toInt() ?? 0,
+        priceEur: _dn(json['price_eur']),
+        confirmedByMe: json['confirmed_by_me'] as bool? ?? false,
+      );
+
+  final String id;
+  final TripRole role;
+
+  /// One of the six states of §3.4.
+  final String status;
+  final String? requestId;
+  final String? bookingId;
+  final DateTime departEarliest;
+  final DateTime departLatest;
+  final DateTime? pickupAt;
+  final String? pickupLabel;
+  final String? destinationLabel;
+  final String? driverName;
+  final String? carModel;
+  final String? carColor;
+  final int seats;
+  final int seatsFree;
+  final int passengerCount;
+  final double? priceEur;
+  final bool confirmedByMe;
+}
+
+/// A passenger waiting for the caller's yes or no (`pending_actions`).
+class HomeAction {
+  const HomeAction({
+    required this.type,
+    required this.askId,
+    required this.occurrenceId,
+    required this.passengerName,
+    required this.seats,
+    required this.expiresAt,
+  });
+
+  factory HomeAction.fromJson(Map<String, dynamic> json) => HomeAction(
+        type: json['type'] as String? ?? 'answer_ask',
+        askId: json['ask_id'] as String,
+        occurrenceId: json['occurrence_id'] as String? ?? '',
+        passengerName: json['passenger_name'] as String? ?? '',
+        seats: (json['seats'] as num?)?.toInt() ?? 1,
+        expiresAt: _t(json['expires_at']),
+      );
+
+  final String type;
+  final String askId;
+  final String occurrenceId;
+  final String passengerName;
+  final int seats;
+  final DateTime expiresAt;
+}
+
+/// Everything the home screen shows, from one consistent read (`GET /v1/home`).
+class HomeSnapshot {
+  const HomeSnapshot({
+    required this.serverTime,
+    required this.userId,
+    required this.userName,
+    this.nextTrip,
+    this.pendingActions = const [],
+    this.openRequest,
+  });
+
+  factory HomeSnapshot.fromJson(Map<String, dynamic> json) {
+    final user = json['user'] is Map ? _m(json['user']) : const <String, dynamic>{};
+    final trip = json['next_trip'];
+    final request = json['open_request'];
+    return HomeSnapshot(
+      serverTime: _t(json['server_time']),
+      userId: user['id'] as String? ?? '',
+      userName: user['name'] as String? ?? '',
+      nextTrip: trip is Map ? HomeTrip.fromJson(_m(trip)) : null,
+      pendingActions: [
+        for (final a in (json['pending_actions'] as List? ?? const []))
+          if (a is Map) HomeAction.fromJson(_m(a)),
+      ],
+      openRequest: request is Map ? RequestStatus.fromJson(_m(request)) : null,
+    );
+  }
+
+  final DateTime serverTime;
+  final String userId;
+  final String userName;
+  final HomeTrip? nextTrip;
+  final List<HomeAction> pendingActions;
+  final RequestStatus? openRequest;
+
+  /// Nothing to show but the two roles.
+  bool get isEmpty => nextTrip == null && pendingActions.isEmpty && openRequest == null;
+}
+
+/// One of the driver's cars, as their own garage lists it.
+class Vehicle {
+  const Vehicle({
+    required this.id,
+    required this.name,
+    required this.isDefault,
+    this.colour,
+    this.plate,
+  });
+
+  factory Vehicle.fromJson(Map<String, dynamic> json) => Vehicle(
+        id: json['id'] as String,
+        name: json['name'] as String? ??
+            [json['make'], json['model']].whereType<String>().join(' '),
+        colour: _s(json['colour']),
+        plate: _s(json['plate']),
+        isDefault: json['is_default'] as bool? ?? false,
+      );
+
+  final String id;
+
+  /// Make and model: 'Toyota Yaris'.
+  final String name;
+  final String? colour;
+  final String? plate;
+  final bool isDefault;
 }

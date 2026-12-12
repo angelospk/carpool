@@ -10,14 +10,18 @@ import '../core/format.dart';
 import '../core/geo.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'chat_screen.dart';
+import 'glyphs.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
+import 'meeting_point_screen.dart';
 import 'messages.dart';
 import 'theme.dart';
-import 'trip_chat.dart';
+import 'trip_ticket.dart';
 import 'user_profile_screen.dart';
 
-/// A trip as the person on it sees it: the map, then who, when, and what to do.
+/// A trip as the person on it sees it: whether it is settled, when, where to
+/// meet, with whom, and what to do. The map opens only from «Δες το σημείο».
 class TripScreen extends StatefulWidget {
   const TripScreen({
     super.key,
@@ -34,6 +38,8 @@ class TripScreen extends StatefulWidget {
 
   final Api api;
   final String tripId;
+
+  /// The map of «Δες το σημείο».
   final MapBuilder mapBuilder;
 
   /// Where the person is now, or null when the phone will not say.
@@ -173,45 +179,6 @@ class _TripScreenState extends State<TripScreen> {
     if (trip == null || live == null) return null;
     for (final position in live.positions) {
       if (position.userId == trip.driver.id) return position;
-    }
-    return null;
-  }
-
-  MapSpec _spec(TripDetail trip) {
-    final lines = <MapLine>[];
-    final pins = <MapPin>[];
-    if (trip.route.length >= 2) lines.add(MapLine(trip.route, LineStyle.route));
-
-    final driver = _driverPosition;
-    if (driver != null) pins.add(MapPin(driver.point, PinKind.car));
-
-    final myPickup = trip.myPickup;
-    LatLon? pickupPoint = myPickup?.point;
-    if (pickupPoint != null) pins.add(MapPin(pickupPoint, PinKind.pickup));
-
-    LatLon? dropoffPoint = _myDropoff(trip)?.point;
-    if (dropoffPoint == null) {
-      for (final passenger in trip.passengers) {
-        if (passenger.dropoff != null) {
-          dropoffPoint = passenger.dropoff;
-          break;
-        }
-      }
-    }
-    if (dropoffPoint != null) pins.add(MapPin(dropoffPoint, PinKind.dropoff));
-
-    final me = _me;
-    if (me != null) pins.add(MapPin(me, PinKind.me));
-    if (me != null && pickupPoint != null) {
-      lines.add(MapLine([me, pickupPoint], LineStyle.walk));
-    }
-
-    return MapSpec(lines: lines, pins: pins);
-  }
-
-  TripStop? _myDropoff(TripDetail trip) {
-    for (final stop in trip.stops) {
-      if (stop.kind == 'dropoff' && stop.mine) return stop;
     }
     return null;
   }
@@ -369,13 +336,6 @@ class _TripScreenState extends State<TripScreen> {
     await launchUrl(uri);
   }
 
-  Future<void> _walkDirections(LatLon point) async {
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lon}&travelmode=walking',
-    );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
   Future<void> _startDrive(TripDetail trip) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -428,101 +388,62 @@ class _TripScreenState extends State<TripScreen> {
     }
   }
 
+  void _openPoint(TripDetail trip, {String? passengerId}) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MeetingPointScreen(
+        api: widget.api,
+        tripId: trip.id,
+        trip: trip,
+        passengerId: passengerId,
+        mapBuilder: widget.mapBuilder,
+      ),
+    ));
+  }
+
+  void _openChat(TripDetail trip) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ChatScreen(api: widget.api, tripId: trip.id, myId: trip.myId, poll: widget.chatPoll),
+    ));
+  }
+
+  /// The state of this trip for the caller, in the six words of §3.4.
+  TripState _state(TripDetail trip) {
+    if (trip.status == 'cancelled') return TripState.cancelled;
+    if (trip.status == 'completed') return TripState.completed;
+    if (trip.role == TripRole.driver && trip.passengers.isEmpty) return TripState.open;
+    return TripState.matched;
+  }
+
+  /// «Ολοκληρώσαμε» is offered once the car could have left.
+  bool _canComplete(TripDetail trip) =>
+      trip.driveSetAt != null || !clock().toUtc().isBefore(trip.departEarliest.toUtc());
+
   @override
   Widget build(BuildContext context) {
     final trip = _trip;
+    final driver = trip?.role == TripRole.driver;
     return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: trip == null
-                ? Container(color: Ink.surface)
-                : widget.mapBuilder(context, _spec(trip)),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Material(
-                  color: Colors.white,
-                  shape: const CircleBorder(),
-                  elevation: 0,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Ink.ink),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-                ),
+      appBar: AppBar(title: Text(trip == null ? '' : (driver ? 'Η διαδρομή σου' : 'Η θέση σου'))),
+      body: SafeArea(
+        child: trip == null
+            ? Center(child: _loading ? const CircularProgressIndicator() : _errorBox())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+                children: driver ? _driverBody(trip) : _passengerBody(trip),
               ),
-            ),
-          ),
-          if (_loading)
-            const Positioned.fill(
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (!_loading && trip == null)
-            Positioned.fill(child: Center(child: _errorBox())),
-          if (trip != null)
-            DraggableScrollableSheet(
-              initialChildSize: 0.45,
-              minChildSize: 0.25,
-              maxChildSize: 0.9,
-              builder: (context, controller) => _sheet(context, controller, trip),
-            ),
-        ],
       ),
     );
   }
 
   Widget _errorBox() {
-    return Container(
-      margin: const EdgeInsets.all(24),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Ink.line),
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(_error ?? 'Δεν βρέθηκε η διαδρομή', style: const TextStyle(color: Ink.muted)),
+          Text(_error ?? 'Δεν βρέθηκε η διαδρομή', textAlign: TextAlign.center, style: const TextStyle(color: Ink.muted)),
           const SizedBox(height: 14),
           OutlinedButton(onPressed: _load, child: const Text('Ξανά')),
-        ],
-      ),
-    );
-  }
-
-  Widget _sheet(BuildContext context, ScrollController controller, TripDetail trip) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 16, offset: Offset(0, -2))],
-      ),
-      child: ListView(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-        children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 18),
-              decoration: BoxDecoration(
-                color: Ink.line,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          if (_cancelled(trip)) ...[
-            const SizedBox(height: 4),
-            const Text('Ακυρώθηκε', style: TextStyle(color: Ink.muted, fontSize: 15)),
-            const SizedBox(height: 5),
-          ],
-          if (trip.role == TripRole.passenger) ..._passengerBody(trip) else ..._driverBody(trip),
         ],
       ),
     );
@@ -531,230 +452,215 @@ class _TripScreenState extends State<TripScreen> {
   /// Whether the whole departure was called off: then there is nothing to do on it.
   bool _cancelled(TripDetail trip) => trip.status == 'cancelled';
 
+  /// «Δες το σημείο», then «Μήνυμα» and the way out, then what comes after.
+  List<Widget> _actions(TripDetail trip, {required Widget? leave, String? passengerId}) {
+    final cancelled = _cancelled(trip);
+    final point = trip.meetingStop(passengerId: passengerId);
+    final talk = !cancelled && (trip.role == TripRole.passenger || trip.passengers.isNotEmpty);
+    return [
+      if (point != null && !cancelled) ...[
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: () => _openPoint(trip, passengerId: passengerId),
+          child: const IconLabel(icon: Icon(Icons.map_outlined, color: Ink.amber, size: 20), label: 'Δες το σημείο'),
+        ),
+      ],
+      if (talk || leave != null) ...[
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            if (talk)
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _openChat(trip),
+                  child: const IconLabel(icon: Icon(Icons.chat_bubble_outline_rounded, size: 17), label: 'Μήνυμα'),
+                ),
+              ),
+            if (talk && leave != null) const SizedBox(width: 10),
+            if (leave != null) Expanded(child: leave),
+          ],
+        ),
+      ],
+      if (!cancelled && _canComplete(trip)) ...[
+        const SizedBox(height: 12),
+        _confirmButton(trip),
+      ],
+      ..._ratingSection(trip),
+    ];
+  }
+
+  Widget _danger(String text, VoidCallback onPressed, {IconData? icon}) => OutlinedButton(
+        style: OutlinedButton.styleFrom(foregroundColor: Ink.danger),
+        onPressed: _busy ? null : onPressed,
+        child: icon == null ? Text(text, textAlign: TextAlign.center) : IconLabel(icon: Icon(icon, size: 17), label: text),
+      );
+
   // ---------------------------------------------------------------- passenger
 
   List<Widget> _passengerBody(TripDetail trip) {
-    final live = _live;
-    final driverPosition = _driverPosition;
+    final state = _state(trip);
     final pickup = trip.myPickup;
     final when = pickup?.at ?? trip.pickupAt ?? trip.departEarliest;
+    final live = _live;
+    final driverPosition = _driverPosition;
+    final near = relativeDay(when)?.toLowerCase();
     final car = [trip.driver.carModel, trip.driver.carColor]
         .whereType<String>()
         .where((part) => part.isNotEmpty)
-        .join(' ');
+        .join(' · ');
+    final (pickName, pickArea) = _split(pickup?.label ?? trip.originLabel);
 
     return [
-      _liveRow(live, driverPosition),
-      const SizedBox(height: 10),
-      InkWell(
-        key: Key('person-${trip.driver.id}'),
-        onTap: () => _openPerson(trip.driver),
-        child: Text(
-          live?.driverEtaMin != null
-              ? '${trip.driver.name} · φτάνει ${etaText(live!.driverEtaMin!)}'
-              : '${trip.driver.name} · ${athensHm(when)}',
-          style: const TextStyle(color: Ink.ink, fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-      ),
-      if (pickup != null) ...[
+      if (state == TripState.matched) ...[
         const SizedBox(height: 6),
-        Text(
-          '${pickup.label ?? ''} · ${athensHm(when)}',
-          style: const TextStyle(color: Ink.muted, fontSize: 15),
+        const Center(child: _Burst()),
+        const SizedBox(height: 14),
+        const Text(
+          'Έχεις θέση!',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4),
         ),
-      ],
-      if (_me != null && pickup?.point != null) ...[
         const SizedBox(height: 4),
         Text(
-          'Περπάτα ${walkText(metersBetween(_me!, pickup!.point!))}',
-          style: const TextStyle(color: Ink.muted, fontSize: 15),
+          '${_first(trip.driver.name)} σε περιμένει ${near ?? 'στις ${athensDay(when)}'}.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Ink.muted, fontSize: 13),
+        ),
+      ] else
+        Center(child: StatusPill(role: TicketRole.passenger, state: state)),
+      const SizedBox(height: 16),
+      Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Ink.paper,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Ink.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ΠΑΡΑΛΑΒΗ · ${(relativeDay(when) ?? athensDay(when)).toUpperCase()}',
+                          style: const TextStyle(color: Ink.muted, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(athensHm(when), style: monoStyle(size: 30, color: Ink.night, letterSpacing: -0.9)),
+                      ],
+                    ),
+                  ),
+                  if (state == TripState.matched) const _Locked(),
+                ],
+              ),
+            ),
+            _divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.place_outlined, color: Ink.amberIcon, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(child: _twoLines(pickName, pickArea)),
+                ],
+              ),
+            ),
+            _divider(),
+            InkWell(
+              key: Key('person-${trip.driver.id}'),
+              onTap: () => _openPerson(trip.driver),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: Row(
+                  children: [
+                    Avatar(initials: TicketParty(name: trip.driver.name).shownInitials, amber: true, size: 30),
+                    const SizedBox(width: 10),
+                    Expanded(child: _twoLines(trip.driver.name, car.isEmpty ? null : car)),
+                    if (trip.driver.carPlate != null) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: PlateChip(plate: trip.driver.carPlate!),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (driverPosition != null && live?.driverEtaMin != null) ...[
+        const SizedBox(height: 10),
+        _liveLine('${_first(trip.driver.name)} φτάνει ${etaText(live!.driverEtaMin!)}'),
+      ],
+      if (_me != null && pickup?.point != null) ...[
+        const SizedBox(height: 6),
+        _liveLine('Περπάτα ${walkText(metersBetween(_me!, pickup!.point!))}', icon: Icons.directions_walk_rounded),
+      ],
+      ..._actions(
+        trip,
+        leave: !_cancelled(trip) && _before(trip) && trip.bookingId != null
+            ? _danger('Δεν θα έρθω', () => _leaveTrip(trip))
+            : null,
+      ),
+      if (!_cancelled(trip)) ...[
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: () => _shareTrip(trip),
+              icon: const Icon(Icons.ios_share_rounded, size: 17),
+              label: const Text('Μοιράσου'),
+            ),
+            if (trip.driver.phone != null)
+              TextButton.icon(
+                onPressed: () => _call(trip),
+                icon: const Icon(Icons.call_outlined, size: 17),
+                label: const Text('Κλήση'),
+              ),
+          ],
         ),
       ],
-      const SizedBox(height: 18),
-      _carRow(trip, car, pickup?.point),
-      const SizedBox(height: 16),
-      Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => _shareTrip(trip),
-              child: const Text('Μοιράσου'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: OutlinedButton(
-              onPressed: trip.driver.phone == null ? null : () => _call(trip),
-              child: const Text('Κλήση'),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 20),
-      _timeline(trip),
-      const SizedBox(height: 20),
-      if (!_cancelled(trip)) ...[
-        _confirmButton(trip),
-        ..._ratingSection(trip),
-        if (_before(trip) && trip.bookingId != null) ...[
-          const SizedBox(height: 12),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: Ink.danger),
-            onPressed: _busy ? null : () => _leaveTrip(trip),
-            child: const Text('Δεν θα έρθω'),
-          ),
-        ],
-      ],
-      const SizedBox(height: 20),
-      TripChat(
-        key: ValueKey(trip.id),
-        api: widget.api,
-        tripId: trip.id,
-        myId: trip.myId,
-        poll: widget.chatPoll,
-      ),
     ];
   }
 
-  Widget _liveRow(LiveState? live, LivePosition? position) {
-    if (position != null) {
-      final age = DateTime.now().toUtc().difference(position.at.toUtc());
-      final text = age.inSeconds < 60
-          ? 'θέση πριν ${age.inSeconds < 0 ? 0 : age.inSeconds}″'
-          : 'θέση πριν ${age.inMinutes}′';
-      return Row(
+  Widget _divider() => const Divider(height: 1, indent: 14, endIndent: 14);
+
+  Widget _twoLines(String title, String? subtitle) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(color: Ink.accent, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Text('Ζωντανά', style: const TextStyle(color: Ink.accent, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(width: 8),
-          Text(text, style: const TextStyle(color: Ink.muted, fontSize: 13)),
+          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          if (subtitle != null && subtitle.isNotEmpty)
+            Text(subtitle, style: const TextStyle(color: Ink.muted, fontSize: 11, fontWeight: FontWeight.w500)),
         ],
       );
-    }
-    return Text(
-      live != null ? 'Ζωντανή θέση από ${athensHm(live.opens)}' : 'Ζωντανή θέση κλειστή',
-      style: const TextStyle(color: Ink.muted, fontSize: 13),
-    );
-  }
 
-  Widget _carRow(TripDetail trip, String car, LatLon? pickupPoint) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-      decoration: BoxDecoration(
-        color: Ink.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
+  Widget _liveLine(String text, {IconData icon = Icons.directions_car_outlined}) => Row(
         children: [
-          const Icon(Icons.directions_car, color: Ink.ink, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (car.isNotEmpty)
-                  Text(
-                    car,
-                    style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                if (trip.driver.carPlate != null)
-                  Text(
-                    trip.driver.carPlate!,
-                    style: const TextStyle(color: Ink.muted, fontSize: 13),
-                  ),
-              ],
-            ),
-          ),
-          if (pickupPoint != null)
-            TextButton(
-              onPressed: () => _walkDirections(pickupPoint),
-              child: const Text('Οδηγίες'),
-            ),
+          Icon(icon, size: 16, color: Ink.green),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(color: Ink.ink, fontSize: 13, fontWeight: FontWeight.w600))),
         ],
-      ),
-    );
-  }
-
-  Widget _timeline(TripDetail trip) {
-    final pickup = trip.myPickup;
-    final rows = <Widget>[
-      _timelineRow(athensHm(trip.departEarliest), trip.originLabel, true),
-      if (pickup != null)
-        _timelineRow(
-          athensHm(pickup.at ?? trip.pickupAt ?? trip.departEarliest),
-          pickup.label ?? '',
-          false,
-        ),
-      _timelineRow('', trip.destinationLabel, false),
-    ];
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
-      decoration: BoxDecoration(
-        border: Border.all(color: Ink.line),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(children: rows),
-    );
-  }
-
-  Widget _timelineRow(String time, String label, bool first) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 60,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                time,
-                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              children: [
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: first ? Ink.accent : Colors.white,
-                    border: Border.all(color: first ? Ink.accent : Ink.muted, width: 2),
-                  ),
-                ),
-                Expanded(
-                  child: Container(width: 2, color: Ink.line),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                label,
-                style: const TextStyle(color: Ink.ink, fontSize: 15),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+      );
 
   Widget _confirmButton(TripDetail trip) {
-    return FilledButton(
+    return OutlinedButton(
       onPressed: _confirmed || _busy ? null : () => _confirm(trip),
-      child: Text(_confirmed ? 'Επιβεβαιώθηκε' : 'Έγινε η διαδρομή'),
+      child: IconLabel(
+        icon: Icon(_confirmed ? Icons.check_rounded : Icons.flag_outlined, size: 17),
+        label: _confirmed ? 'Επιβεβαιώθηκε' : 'Ολοκληρώσαμε',
+      ),
     );
   }
 
@@ -764,8 +670,9 @@ class _TripScreenState extends State<TripScreen> {
       margin: const EdgeInsets.only(top: 20),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
+        color: Ink.paper,
         border: Border.all(color: Ink.line),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Ink.radiusCard),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -811,14 +718,14 @@ class _TripScreenState extends State<TripScreen> {
             person.name,
             style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
           ),
-          Row(
+          Wrap(
             children: [
               for (var n = 1; n <= 5; n++)
                 IconButton(
                   key: Key('star-${person.id}-$n'),
                   tooltip: n == 1 ? '1 αστέρι' : '$n αστέρια',
-                  icon: Icon(n <= chosen ? Icons.star : Icons.star_border),
-                  color: n <= chosen ? Ink.accent : Ink.muted,
+                  icon: Icon(n <= chosen ? Icons.star_rounded : Icons.star_border_rounded),
+                  color: n <= chosen ? Ink.amber : Ink.muted,
                   onPressed: _ratingBusy ? null : () => setState(() => _stars[person.id] = n),
                 ),
             ],
@@ -843,98 +750,264 @@ class _TripScreenState extends State<TripScreen> {
   // ------------------------------------------------------------------- driver
 
   List<Widget> _driverBody(TripDetail trip) {
-    final rows = <Widget>[
-      const Text(
-        'Οι επιβάτες σου',
-        style: TextStyle(color: Ink.ink, fontSize: 22, fontWeight: FontWeight.w700),
+    final state = _state(trip);
+    final total = trip.seatsTotal ?? (trip.seatsFree + trip.passengers.fold<int>(0, (n, p) => n + (p.seats ?? 1)));
+    final taken = (total - trip.seatsFree).clamp(0, total);
+    final routeMin = trip.routeMin;
+
+    final timeline = <_Step>[
+      _Step(time: athensHm(trip.departEarliest), title: 'Αφετηρία', place: trip.originLabel),
+      for (final stop in trip.stops)
+        if (stop.kind == 'pickup' || stop.kind == 'dropoff')
+          _Step(
+            time: stop.at == null ? '' : athensHm(stop.at!),
+            title: stop.kind == 'pickup' ? 'Παραλαβή' : 'Αποβίβαση',
+            place: stop.label ?? '',
+            pickup: stop.kind == 'pickup',
+            passenger: stop.kind == 'pickup' ? _passenger(trip, stop.passengerId) : null,
+          ),
+      _Step(
+        time: routeMin == null ? '' : athensHm(trip.departEarliest.add(Duration(minutes: routeMin))),
+        title: 'Άφιξη',
+        place: trip.destinationLabel,
+        end: true,
       ),
-      const SizedBox(height: 12),
     ];
-    for (final passenger in trip.passengers) {
-      TripStop? stop;
-      for (final s in trip.stops) {
-        if (s.kind == 'pickup' && s.passengerId == passenger.id) {
-          stop = s;
-          break;
-        }
-      }
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: InkWell(
-            key: Key('person-${passenger.id}'),
-            onTap: () => _openPerson(passenger),
-            child: Row(
+
+    final Widget? leave;
+    if (_cancelled(trip) || !_before(trip)) {
+      leave = null;
+    } else {
+      leave = _danger('Ακύρωση', () => _cancelTrip(trip), icon: Icons.close_rounded);
+    }
+
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    passenger.name,
-                    style: const TextStyle(color: Ink.ink, fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (stop?.label != null)
-                      Text(stop!.label!, style: const TextStyle(color: Ink.muted, fontSize: 14)),
-                    if (stop?.at != null)
-                      Text(athensHm(stop!.at!), style: const TextStyle(color: Ink.muted, fontSize: 13)),
-                  ],
-                ),
+                StatusPill(role: TicketRole.driver, state: state),
+                const SizedBox(height: 8),
+                Text(athensHm(trip.departEarliest), style: monoStyle(size: 40, color: Ink.night, letterSpacing: -1.2)),
+                const SizedBox(height: 4),
+                Text(dayLine(trip.departEarliest).toUpperCase(),
+                    style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
               ],
             ),
           ),
-        ),
-      );
-    }
-    if (trip.passengers.isEmpty) {
-      rows.add(const Text('Κανείς ακόμα', style: TextStyle(color: Ink.muted)));
-      rows.add(const SizedBox(height: 8));
-    }
-
-    rows.add(const SizedBox(height: 8));
-    if (_cancelled(trip)) {
-      // Called off: nothing left to start, end, call off or confirm.
-    } else if (trip.driveSetAt == null) {
-      rows.add(
-        FilledButton(
-          onPressed: _busy ? null : () => _startDrive(trip),
-          child: const Text('Φεύγω τώρα'),
-        ),
-      );
-      rows.add(const SizedBox(height: 10));
-      if (_before(trip)) {
-        rows.add(
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: Ink.danger),
-            onPressed: _busy ? null : () => _cancelTrip(trip),
-            child: const Text('Ακύρωση διαδρομής'),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Wrap(
+                spacing: 2,
+                children: [for (var i = 0; i < total.clamp(0, 8); i++) SeatGlyph(filled: i < taken)],
+              ),
+              const SizedBox(height: 4),
+              Text('$taken / $total ΘΕΣΕΙΣ',
+                  style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ],
           ),
-        );
-        rows.add(const SizedBox(height: 10));
-      }
-    } else if (trip.driveEndedAt == null) {
-      rows.add(
-        OutlinedButton(
-          onPressed: _busy ? null : () => _endDrive(trip),
-          child: const Text('Τέλος διαδρομής'),
+        ],
+      ),
+      const SizedBox(height: 16),
+      for (var i = 0; i < timeline.length; i++) _timelineRow(trip, timeline[i], last: i == timeline.length - 1),
+      if (trip.passengers.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('Κανείς ακόμα', style: TextStyle(color: Ink.muted)),
         ),
-      );
-      rows.add(const SizedBox(height: 10));
+      ..._actions(trip, leave: leave),
+      if (!_cancelled(trip)) ...[
+        if (trip.driveSetAt == null) ...[
+          const SizedBox(height: 10),
+          OutlinedButton(onPressed: _busy ? null : () => _startDrive(trip), child: const Text('Φεύγω τώρα')),
+        ] else if (trip.driveEndedAt == null) ...[
+          const SizedBox(height: 10),
+          OutlinedButton(onPressed: _busy ? null : () => _endDrive(trip), child: const Text('Τέλος διαδρομής')),
+        ],
+      ],
+    ];
+  }
+
+  Participant? _passenger(TripDetail trip, String? id) {
+    for (final p in trip.passengers) {
+      if (p.id == id) return p;
     }
-    if (!_cancelled(trip)) rows.add(_confirmButton(trip));
-    rows.addAll(_ratingSection(trip));
-    rows.add(const SizedBox(height: 20));
-    rows.add(
-      TripChat(
-        key: ValueKey(trip.id),
-        api: widget.api,
-        tripId: trip.id,
-        myId: trip.myId,
-        poll: widget.chatPoll,
+    return null;
+  }
+
+  Widget _timelineRow(TripDetail trip, _Step step, {required bool last}) {
+    final passenger = step.passenger;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 46,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                step.time,
+                style: monoStyle(size: 12.5, color: step.pickup ? Ink.amberIcon : Ink.ink),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  margin: const EdgeInsets.only(top: 3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: step.pickup ? Ink.amber : (step.end ? Ink.night : Ink.cream),
+                    border: Border.all(color: step.pickup ? Ink.amber : Ink.night, width: 3),
+                  ),
+                ),
+                if (!last) Expanded(child: Container(width: 2, color: Ink.line)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(step.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  if (step.place.isNotEmpty)
+                    Text(step.place, style: const TextStyle(color: Ink.muted, fontSize: 11.5)),
+                  if (passenger != null) ...[
+                    const SizedBox(height: 8),
+                    _passengerChip(trip, passenger),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
-    return rows;
+  }
+
+  Widget _passengerChip(TripDetail trip, Participant passenger) {
+    final seats = passenger.seats ?? 1;
+    return Material(
+      color: Ink.paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ink.radiusControl),
+        side: const BorderSide(color: Ink.line),
+      ),
+      child: InkWell(
+        key: Key('person-${passenger.id}'),
+        onTap: () => _openPerson(passenger),
+        borderRadius: BorderRadius.circular(Ink.radiusControl),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+          child: Row(
+            children: [
+              Avatar(initials: TicketParty(name: passenger.name).shownInitials, size: 30),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${passenger.name} · ${seats == 1 ? '1 θέση' : '$seats θέσεις'}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton.filled(
+                tooltip: 'Μήνυμα',
+                onPressed: () => _openChat(trip),
+                style: IconButton.styleFrom(
+                  backgroundColor: Ink.night,
+                  foregroundColor: Ink.amber,
+                  minimumSize: const Size(32, 32),
+                  fixedSize: const Size(32, 32),
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One line of the driver's timeline.
+class _Step {
+  const _Step({
+    required this.time,
+    required this.title,
+    required this.place,
+    this.pickup = false,
+    this.end = false,
+    this.passenger,
+  });
+
+  final String time;
+  final String title;
+  final String place;
+  final bool pickup;
+  final bool end;
+  final Participant? passenger;
+}
+
+/// 'Αλεξανδρούπολη · Λιμάνι' as the place and its area.
+(String, String?) _split(String label) {
+  final parts = label.split(' · ').where((p) => p.trim().isNotEmpty).toList();
+  if (parts.length < 2) return (label, null);
+  return (parts.last, parts.sublist(0, parts.length - 1).join(' · '));
+}
+
+String _first(String name) =>
+    name.trim().split(RegExp(r'\s+')).firstWhere((w) => w.isNotEmpty, orElse: () => name);
+
+/// The seat is held: it does not move unless somebody cancels.
+class _Locked extends StatelessWidget {
+  const _Locked();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(7, 5, 9, 5),
+      decoration: BoxDecoration(color: Ink.greenSoft, borderRadius: BorderRadius.circular(999)),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.verified_user_outlined, size: 15, color: Ink.green),
+          SizedBox(width: 5),
+          Text('Κλειδωμένη', style: TextStyle(color: Ink.green, fontSize: 11.5, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The moment the seat is yours: a green check with a little light around it.
+class _Burst extends StatelessWidget {
+  const _Burst();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 72,
+      height: 72,
+      margin: const EdgeInsets.all(10),
+      decoration: const BoxDecoration(
+        color: Ink.green,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: Ink.greenSoft, spreadRadius: 10)],
+      ),
+      child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
+    );
   }
 }

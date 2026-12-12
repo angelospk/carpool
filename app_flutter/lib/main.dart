@@ -12,7 +12,6 @@ import 'ui/app_scope.dart';
 import 'ui/ask_screen.dart';
 import 'ui/auth_screens.dart';
 import 'ui/home_screen.dart';
-import 'ui/profile_screen.dart';
 import 'ui/publish_screen.dart';
 import 'ui/request_screen.dart';
 import 'ui/search_screen.dart';
@@ -255,12 +254,6 @@ class _CarpoolAppState extends State<CarpoolApp> {
     ));
   }
 
-  void _openProfile() {
-    carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => ProfileScreen(api: _api, onSignOut: _onSignedOut),
-    ));
-  }
-
   /// «Φεύγω» is what starts sharing a position, with the screen off.
   /// Reopening the trip of a drive already being shared changes nothing.
   Future<void> _startDrive(TripDetail trip) async {
@@ -300,7 +293,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
                     onOpenRequest: _openRequest,
                     onSearch: _openSearch,
                     onPublish: _openPublish,
-                    onProfile: _openProfile,
+                    onSignOut: _onSignedOut,
                   )
                 : PhoneScreen(api: _api),
       ),

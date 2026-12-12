@@ -82,9 +82,10 @@ void main() {
 
   testWidgets('expiredShowsExpiredState', (tester) async {
     await open(tester, {statusKey: status('expired')});
-    expect(find.text('Το αίτημα έληξε χωρίς οδηγό.'), findsOneWidget);
+    expect(find.text('Δεν βρέθηκε θέση'), findsOneWidget);
+    expect(find.text('Ψάξε ξανά'), findsOneWidget);
     expect(find.byType(TripScreen), findsNothing);
-    expect(find.text('Ακύρωση αιτήματος'), findsNothing);
+    expect(find.text('Ακύρωσε το αίτημα'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -100,12 +101,12 @@ void main() {
       statusKey: status('asking', askExpiresAt: '2026-07-30T04:05:00Z'),
     };
     await open(tester, routes);
-    expect(find.text('Ρωτάμε οδηγό…'), findsOneWidget);
+    expect(find.text('Ρωτήσαμε έναν οδηγό'), findsOneWidget);
     for (final failure in [const Fail(500, 'internal'), const Fail(404, 'not_found')]) {
       routes[statusKey] = failure;
       await tester.pump(const Duration(seconds: 16));
       await tester.pumpAndSettle();
-      expect(find.text('Ρωτάμε οδηγό…'), findsOneWidget);
+      expect(find.text('Ρωτήσαμε έναν οδηγό'), findsOneWidget);
       expect(find.text('Δεν φόρτωσε το αίτημά σου.'), findsNothing);
       expect(find.text('Αλεξανδρούπολη → Φέρες'), findsOneWidget);
     }
