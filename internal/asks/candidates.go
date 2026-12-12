@@ -93,7 +93,7 @@ func (s *Service) AskNext(ctx context.Context, requestID uuid.UUID) (uuid.UUID, 
 			return uuid.Nil, err
 		}
 
-		askID, err := s.createAsk(ctx, req, c, insertion, price, basis, byMatcher)
+		askID, err := s.createAsk(ctx, req, c, insertion, price, basis)
 		if errors.Is(err, errAskExists) || errors.Is(err, errNoRoomToAsk) {
 			// Raced with another worker, or the seats were spoken for between
 			// the filter and the lock. Either way, try the next occurrence.
@@ -528,12 +528,11 @@ const minDriveAnswer = 2 * time.Minute
 // already promised to somebody, so the next candidate should be tried instead.
 var errNoRoomToAsk = errors.New("asks: no unspoken-for seat on this occurrence")
 
-// createAsk writes the ask and queues the push, in one transaction: to the
-// driver when the matcher is asking them, to the passenger when a driver is
-// offering a seat.
+// createAsk writes the ask and queues the push to the driver, in one
+// transaction.
 func (s *Service) createAsk(
 	ctx context.Context, req request, c match.Candidate,
-	insertion match.Insertion, priceCents int, basis domain.Basis, by askedBy,
+	insertion match.Insertion, priceCents int, basis domain.Basis,
 ) (uuid.UUID, error) {
 	// Marshalled here rather than in the SQL so that a basis that cannot be
 	// encoded fails loudly instead of storing a null next to a real price.
@@ -557,8 +556,8 @@ func (s *Service) createAsk(
 	//
 	// Offers to one passenger are also made one at a time: lockParticipants
 	// shares the row, so two of their requests matched at once would both pass
-	// the overlap check below. Accept and standing.Approve take the same lock,
-	// each before any row lock, so it cannot deadlock against them.
+	// the overlap check below. Accept takes the same lock,
+	// before any row lock, so it cannot deadlock against it.
 	if _, err := tx.Exec(ctx, match.PassengerLockSQL, req.PassengerID); err != nil {
 		return uuid.Nil, fmt.Errorf("asks: locking the passenger's offers: %w", err)
 	}
@@ -593,9 +592,6 @@ func (s *Service) createAsk(
 		}
 		return uuid.Nil, fmt.Errorf("asks: locking occurrence: %w", err)
 	}
-
-	// What the passenger is told the day is, whatever a drive does to departs.
-	scheduled := departs
 
 	// The clock is read here, after the row is held, and everything below uses
 	// this one instant. The filter that chose this candidate checked that the
@@ -650,29 +646,8 @@ func (s *Service) createAsk(
 	if departs.Before(expiresAt) {
 		expiresAt = departs
 	}
-	// A driver's offer is read by a passenger who is not looking at the phone:
-	// it lives a day, or until two hours before the car leaves.
-	//
-	// The lead time counts back from the departure itself, not from the pickup
-	// deadline a drive has put in departs; and the offer still ends no later
-	// than that deadline, so it cannot outlive the moment the passenger can no
-	// longer be at the road.
-	if by == byDriver {
-		cutoff := departs
-		expiresAt = scheduled.Add(-OfferLeadTime)
-		if latest := now.Add(OfferTTL); latest.Before(expiresAt) {
-			expiresAt = latest
-		}
-		if cutoff.Before(expiresAt) {
-			expiresAt = cutoff
-		}
-	}
-
 	if !open || !ready || (pinned && deadline == nil) {
 		return uuid.Nil, errNoRoomToAsk
-	}
-	if by == byDriver && expiresAt.Before(now.Add(MinOfferLife)) {
-		return uuid.Nil, ErrTooLate
 	}
 	// An offer that would lapse before the driver can unlock the phone and
 	// answer it is not sent: it would only take the passenger's request out of
@@ -750,7 +725,7 @@ func (s *Service) createAsk(
 	// The start of a booking's trace: this request met this departure. Ids only,
 	// and logged under the request lock, so a race lost above says nothing.
 	slog.Info("match.selected", "request_id", req.ID, "occurrence_id", c.OccurrenceID,
-		"trace_id", req.ID, "offered_by", string(by))
+		"trace_id", req.ID)
 
 	var askID uuid.UUID
 	err = tx.QueryRow(ctx, `
@@ -764,7 +739,7 @@ func (s *Service) createAsk(
 		RETURNING id`,
 		req.ID, c.OccurrenceID, insertion.DetourMin, insertion.DetourKm,
 		pickup.Lon, pickup.Lat, dropoff.Lon, dropoff.Lat,
-		float64(priceCents)/100, encoded, c.ItineraryVersion, expiresAt, string(by)).Scan(&askID)
+		float64(priceCents)/100, encoded, c.ItineraryVersion, expiresAt, offeredByMatcher).Scan(&askID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return uuid.Nil, errAskExists
@@ -777,27 +752,13 @@ func (s *Service) createAsk(
 		return uuid.Nil, fmt.Errorf("asks: marking request asking: %w", err)
 	}
 
-	if by == byDriver {
-		var driver string
-		if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, c.DriverID).Scan(&driver); err != nil {
-			return uuid.Nil, fmt.Errorf("asks: reading the driver's name: %w", err)
-		}
-		msg, err := notices.Offer(req.PassengerID, askID, driver, dayPhrase(scheduled))
-		if err != nil {
-			return uuid.Nil, err
-		}
-		if err := outbox.Enqueue(ctx, tx, msg, s.clock.Now()); err != nil {
-			return uuid.Nil, err
-		}
-	} else {
-		// A drive's offer is answered with one tap on the notification.
-		msg, err := notices.Ask(c.DriverID, askID, c.OccurrenceID, req.ID, insertion.DetourMin, pinned)
-		if err != nil {
-			return uuid.Nil, err
-		}
-		if err := outbox.Enqueue(ctx, tx, msg, s.clock.Now()); err != nil {
-			return uuid.Nil, err
-		}
+	// A drive's offer is answered with one tap on the notification.
+	msg, err := notices.Ask(c.DriverID, askID, c.OccurrenceID, req.ID, insertion.DetourMin, pinned)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := outbox.Enqueue(ctx, tx, msg, s.clock.Now()); err != nil {
+		return uuid.Nil, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -807,12 +768,8 @@ func (s *Service) createAsk(
 	trace := []any{
 		"request_id", req.ID, "ask_id", askID, "occurrence_id", c.OccurrenceID, "trace_id", req.ID,
 	}
-	slog.Info("ask.created", append(trace, "offered_by", string(by))...)
-	event := notices.AskCreated
-	if by == byDriver {
-		event = notices.DriverOffer
-	}
-	slog.Info("push.enqueued", append(trace, "event", string(event))...)
+	slog.Info("ask.created", trace...)
+	slog.Info("push.enqueued", append(trace, "event", string(notices.AskCreated))...)
 	return askID, nil
 }
 

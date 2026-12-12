@@ -26,10 +26,8 @@ import (
 	"carpool/internal/invites"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
-	"carpool/internal/standing"
 	"carpool/internal/store"
 	"carpool/internal/store/testdb"
-	"carpool/internal/weekend"
 )
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -121,7 +119,6 @@ func newHarnessDeps(t *testing.T, devMode bool, matcher func(*asks.Service) *ask
 		PhoneChange:   auth.NewPhoneChangeService(pool, c, sms, sessions, []byte(testSecret)),
 		DeleteCode:    auth.NewDeleteCodeService(pool, c, sms, []byte(testSecret)),
 		Asks:          askService,
-		Standing:      standing.NewService(pool, c),
 		Bookings:      bookings.NewService(pool, c),
 		Invites:       invites.NewService(pool, c, false),
 		Groups:        groups.NewService(pool, c),
@@ -130,7 +127,6 @@ func newHarnessDeps(t *testing.T, devMode bool, matcher func(*asks.Service) *ask
 		Account:       account.NewService(pool, c),
 		Drivers:       drivers.NewService(pool, c),
 		Moderation:    moderation.NewService(pool, c),
-		Weekend:       weekend.NewService(pool, c, testLocation()),
 	}
 	if tweak != nil {
 		tweak(&deps)

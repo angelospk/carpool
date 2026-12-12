@@ -51,22 +51,6 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"Ακυρώθηκε μια κράτηση",
 			"Ένας επιβάτης δεν θα έρθει τελικά, και η θέση είναι πάλι ελεύθερη.",
 		},
-		notices.ArrangementRequested: {
-			"Νέο αίτημα για σταθερή διαδρομή",
-			"Κάποιος ζητά να έρχεται μαζί σου τακτικά.",
-		},
-		notices.ArrangementApproved: {
-			"Η σταθερή διαδρομή εγκρίθηκε",
-			"Ο οδηγός δέχτηκε να ταξιδεύετε μαζί τακτικά.",
-		},
-		notices.ArrangementDeclined: {
-			"Το αίτημα δεν έγινε δεκτό",
-			"Ο οδηγός δεν μπορεί να σε παίρνει τακτικά.",
-		},
-		notices.ArrangementCancelled: {
-			"Η σταθερή διαδρομή σταμάτησε",
-			"Οι επόμενες εβδομάδες ακυρώθηκαν.",
-		},
 		notices.DriveRetimed: {
 			"Ο οδηγός είπε πότε φεύγει",
 			"Άνοιξε τη διαδρομή για να δεις πότε περνά από το σημείο σου.",
@@ -78,14 +62,6 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 		notices.DriveNudge: {
 			"2 άτομα στον δρόμο σου θέλουν να πάνε τώρα",
 			"Έχεις ελεύθερες θέσεις. Πες πότε φεύγεις και τους ρωτάμε.",
-		},
-		notices.WeekendAsk: {
-			"Φεύγεις αυτό το Σαββατοκύριακο;",
-			"Πες μας με ένα πάτημα, για να ψάξουμε οδηγό.",
-		},
-		notices.DriverOffer: {
-			"Βρέθηκε οδηγός για το Σαββατοκύριακο",
-			"Ο/Η Μαρία μπορεί να σε πάρει την Παρασκευή. Το θέλεις;",
 		},
 	}
 
@@ -134,16 +110,14 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			if got.Data["idempotency_key"] != msg.IdempotencyKey {
 				t.Errorf("carried key %v, want %q", got.Data["idempotency_key"], msg.IdempotencyKey)
 			}
-			field := "arrangement_id"
+			var field string
 			switch event {
 			case notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver, notices.DriveRetimed,
 				notices.PassengerHere, notices.BookingConfirmed:
 				field = "booking_id"
 			case notices.DriveNudge:
 				field = "occurrence_id"
-			case notices.WeekendAsk:
-				field = "plan_id"
-			case notices.DriverOffer, notices.AskCreated:
+			case notices.AskCreated:
 				field = "ask_id"
 			}
 			if got.Data[field] != resource.String() {
@@ -160,7 +134,7 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
 				return
 			}
-			for _, absent := range []string{"booking_id", "arrangement_id", "occurrence_id", "plan_id"} {
+			for _, absent := range []string{"booking_id", "ask_id", "occurrence_id"} {
 				if _, ok := got.Data[absent]; ok && absent != field {
 					t.Errorf("carried %s %v, which this event has none of", absent, got.Data[absent])
 				}
@@ -183,12 +157,43 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 		return notices.Nudge(recipient, resource, 2)
 	case notices.PassengerHere:
 		return notices.Here(recipient, resource)
-	case notices.DriverOffer:
-		return notices.Offer(recipient, resource, "Μαρία", "την Παρασκευή")
-	case notices.WeekendAsk:
-		return notices.WeekendQuestion(recipient, resource, time.Date(2026, time.July, 31, 0, 0, 0, 0, time.UTC))
 	}
-	return notices.Arrangement(event, recipient, resource)
+	return outbox.Message{}, errors.New("no builder for " + string(event))
+}
+
+// A notice queued before the standing-arrangement, weekend-plan and driver-offer
+// features were removed is still in the outbox when this version starts. It must
+// not crash the dispatcher or reach anybody: it is dead-lettered as permanent,
+// and the log names it.
+func TestANoticeOfARemovedFeatureIsDroppedNotDelivered(t *testing.T) {
+	for _, event := range []string{
+		"arrangement_requested", "arrangement_approved", "arrangement_declined",
+		"arrangement_cancelled", "weekend_ask", "driver_offer",
+	} {
+		t.Run(event, func(t *testing.T) {
+			pool, snd, recipient := newRouter(t)
+			addToken(t, pool, recipient, "phone", false)
+			raw, err := json.Marshal(map[string]any{
+				"version": "1", "event": event, "recipient_id": recipient,
+				"arrangement_id": uuid.New(), "plan_id": uuid.New(), "ask_id": uuid.New(),
+				"driver": "Μαρία", "day": "την Παρασκευή",
+			})
+			if err != nil {
+				t.Fatalf("marshalling: %v", err)
+			}
+
+			r := dispatch.NewRouter(pool, clk, snd, noAsk)
+			err = r.Handle(context.Background(), outbox.Message{
+				Kind: "push", Payload: raw, IdempotencyKey: event + ":old"})
+
+			if !errors.Is(err, outbox.ErrPermanent) {
+				t.Fatalf("Handle returned %v, want a permanent failure", err)
+			}
+			if len(snd.sent) != 0 {
+				t.Errorf("it was delivered anyway: %v", snd.sent)
+			}
+		})
+	}
 }
 
 // A notice nothing knows how to say must fail loudly and by name.

@@ -23,8 +23,6 @@ import (
 	"carpool/internal/jobs"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
-	"carpool/internal/standing"
-	"carpool/internal/weekend"
 	"carpool/internal/ws"
 )
 
@@ -48,9 +46,6 @@ type Deps struct {
 	// profile from somebody who already has one.
 	Signup *auth.SignupService
 	Asks   *asks.Service
-	// Standing records the agreements two people already made, so the matcher
-	// stops handing their seat to a stranger.
-	Standing *standing.Service
 	// Bookings cancels a seat, whichever way it was booked.
 	Bookings *bookings.Service
 	// Invites admits new accounts, and decides whether a code is needed at all.
@@ -68,8 +63,6 @@ type Deps struct {
 	// Drivers records a driver's car, and works out what it drinks so that the
 	// driver does not get to say.
 	Drivers *drivers.Service
-	// Weekend keeps the plans of people who leave town most weekends.
-	Weekend *weekend.Service
 	// Moderation files complaints, works the queue and carries out what is
 	// decided — including the cascade that a suspension is.
 	Moderation *moderation.Service
@@ -340,13 +333,6 @@ func NewRouter(deps Deps) http.Handler {
 				// Same budget as an estimate: one OSRM call per pin move.
 				r.With(estimates.perUser).Post("/routes/preview", deps.handleRoutePreview)
 			}
-			if deps.Weekend != nil {
-				r.With(publishing.perUser).Post("/weekend-plans", deps.handleCreateWeekendPlan)
-				r.Get("/weekend-plans", deps.handleListWeekendPlans)
-				r.Delete("/weekend-plans/{id}", deps.handleStopWeekendPlan)
-				r.Post("/weekend-plans/{id}/this-week", deps.handleWeekendThisWeek)
-				r.Post("/weekend-plans/{id}/keep", deps.handleWeekendKeep)
-			}
 			if deps.Asks != nil {
 				r.Post("/requests", deps.handleCreateRequest)
 				r.Delete("/requests/{id}", deps.handleCancelRequest)
@@ -360,24 +346,13 @@ func NewRouter(deps Deps) http.Handler {
 				r.Get("/asks/{id}", deps.handleGetAsk)
 				r.Post("/asks/{id}/accept", deps.handleAcceptAsk)
 				r.Post("/asks/{id}/decline", deps.handleDeclineAsk)
-				// A seat a driver offered to somebody waiting on a weekend plan.
-				r.Get("/offers", deps.handleListOffers)
-				r.Post("/offers/{id}/accept", deps.handleAcceptOffer)
-				r.Post("/offers/{id}/decline", deps.handleDeclineOffer)
 			}
 
-			// Guarded on its own collaborator: these handlers dereference
-			// deps.Standing, and hanging them off the asks check would panic in
+			// Guarded on its own collaborator: the handler dereferences
+			// deps.Bookings, and hanging it off the asks check would panic in
 			// any wiring that has one and not the other.
 			if deps.Bookings != nil {
 				r.Delete("/bookings/{id}", deps.handleCancelBooking)
-			}
-			if deps.Standing != nil {
-				r.Post("/bookings/{id}/repeat", deps.handleRepeatBooking)
-				r.Get("/arrangements", deps.handleListArrangements)
-				r.Post("/arrangements/{id}/approve", deps.handleApproveArrangement)
-				r.Post("/arrangements/{id}/decline", deps.handleDeclineArrangement)
-				r.Delete("/arrangements/{id}", deps.handleCancelArrangement)
 			}
 
 			r.Get("/trips/upcoming", deps.handleUpcomingTrips)
@@ -401,10 +376,6 @@ func NewRouter(deps Deps) http.Handler {
 					r.Delete("/", deps.handleCancelTrip)
 				}
 				r.Post("/rate", deps.handleRateTrip)
-				if deps.Asks != nil {
-					r.Get("/waiting", deps.handleWaiting)
-					r.Post("/offers", deps.handleOffer)
-				}
 				r.Post("/share", deps.handleShareTrip)
 				r.Delete("/share", deps.handleRevokeTripShare)
 				r.Get("/messages", deps.handleListMessages)

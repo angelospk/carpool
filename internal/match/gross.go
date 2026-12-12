@@ -115,7 +115,7 @@ func PassengerHolds(occurrence, passenger, now, exceptAsk string) string {
 }
 
 // PassengerLockSQL serialises everything that gives one passenger a seat or an
-// offer: createAsk, Accept and standing.Approve. Each takes it before any row
+// offer: createAsk and Accept. Each takes it before any row
 // lock, which is what keeps it out of a deadlock with them. $1 is the
 // passenger.
 const PassengerLockSQL = `SELECT pg_advisory_xact_lock(hashtextextended('ask:' || $1::text, 0))`

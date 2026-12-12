@@ -30,20 +30,12 @@ func TestANoticeNobodyCouldReceiveIsNotBuilt(t *testing.T) {
 			_, err := notices.BookingCancelled(notices.BookingCancelledForDriver, someone, uuid.Nil)
 			return err
 		},
-		"an arrangement notice addressed to nobody": func() error {
-			_, err := notices.Arrangement(notices.ArrangementApproved, uuid.Nil, something)
-			return err
-		},
-		"an arrangement notice about no arrangement": func() error {
-			_, err := notices.Arrangement(notices.ArrangementRequested, someone, uuid.Nil)
-			return err
-		},
 		"an event that is not a cancellation, built as one": func() error {
-			_, err := notices.BookingCancelled(notices.ArrangementApproved, someone, something)
+			_, err := notices.BookingCancelled(notices.AskCreated, someone, something)
 			return err
 		},
 		"an event nothing has ever heard of": func() error {
-			_, err := notices.Arrangement("συνέβη κάτι", someone, something)
+			_, err := notices.BookingCancelled("συνέβη κάτι", someone, something)
 			return err
 		},
 	}
@@ -66,14 +58,14 @@ func TestANoticeCarriesOnlyTheIdItsEventUses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BookingCancelled: %v", err)
 	}
-	arrangement, err := notices.Arrangement(notices.ArrangementApproved, uuid.New(), uuid.New())
+	nudge, err := notices.Nudge(uuid.New(), uuid.New(), 2)
 	if err != nil {
-		t.Fatalf("Arrangement: %v", err)
+		t.Fatalf("Nudge: %v", err)
 	}
 
 	for _, tc := range []struct{ raw, absent string }{
-		{string(cancellation.Payload), "arrangement_id"},
-		{string(arrangement.Payload), "booking_id"},
+		{string(cancellation.Payload), "occurrence_id"},
+		{string(nudge.Payload), "booking_id"},
 	} {
 		if strings.Contains(tc.raw, tc.absent) {
 			t.Errorf("%s carries a %s", tc.raw, tc.absent)

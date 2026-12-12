@@ -51,16 +51,6 @@ const (
 	// is not coming, and it is free again.
 	BookingCancelledForDriver Event = "booking_cancelled_for_driver"
 
-	// ArrangementRequested reaches a driver: somebody wants to travel with them
-	// every week rather than once.
-	ArrangementRequested Event = "arrangement_requested"
-	// ArrangementApproved reaches the passenger who asked.
-	ArrangementApproved Event = "arrangement_approved"
-	// ArrangementDeclined reaches the passenger who asked.
-	ArrangementDeclined Event = "arrangement_declined"
-	// ArrangementCancelled reaches whichever of the two did not end it.
-	ArrangementCancelled Event = "arrangement_cancelled"
-
 	// DriveRetimed reaches a passenger with a seat: the driver has said the
 	// minute they are leaving, so the time to be at the road has moved.
 	DriveRetimed Event = "drive_retimed"
@@ -70,13 +60,6 @@ const (
 	DriveNudge Event = "drive_nudge"
 	// PassengerHere reaches a driver on a drive: a passenger is at the pickup.
 	PassengerHere Event = "passenger_here"
-
-	// WeekendAsk reaches a passenger with a weekend plan, on the Thursday
-	// evening: are you going this weekend?
-	WeekendAsk Event = "weekend_ask"
-	// DriverOffer reaches a passenger who is waiting on a weekend plan: a
-	// driver can take them, and the question is whether they want it.
-	DriverOffer Event = "driver_offer"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -87,15 +70,9 @@ func All() []Event {
 		BookingConfirmed,
 		BookingCancelledForPassenger,
 		BookingCancelledForDriver,
-		ArrangementRequested,
-		ArrangementApproved,
-		ArrangementDeclined,
-		ArrangementCancelled,
 		DriveRetimed,
 		DriveNudge,
 		PassengerHere,
-		WeekendAsk,
-		DriverOffer,
 	}
 }
 
@@ -117,17 +94,11 @@ type Payload struct {
 	// RequestID and TraceID tie a booking's notices to the request that began
 	// it. A seat from a standing arrangement has no request, and is traced by
 	// its booking.
-	RequestID     *uuid.UUID `json:"request_id,omitempty"`
-	TraceID       *uuid.UUID `json:"trace_id,omitempty"`
-	BookingID     *uuid.UUID `json:"booking_id,omitempty"`
-	ArrangementID *uuid.UUID `json:"arrangement_id,omitempty"`
-	OccurrenceID  *uuid.UUID `json:"occurrence_id,omitempty"`
-	PlanID        *uuid.UUID `json:"plan_id,omitempty"`
-	AskID         *uuid.UUID `json:"ask_id,omitempty"`
-	// Driver and Day are the words a driver's offer is read with: who, and the
-	// day of the departure («την Παρασκευή»).
-	Driver string `json:"driver,omitempty"`
-	Day    string `json:"day,omitempty"`
+	RequestID    *uuid.UUID `json:"request_id,omitempty"`
+	TraceID      *uuid.UUID `json:"trace_id,omitempty"`
+	BookingID    *uuid.UUID `json:"booking_id,omitempty"`
+	OccurrenceID *uuid.UUID `json:"occurrence_id,omitempty"`
+	AskID        *uuid.UUID `json:"ask_id,omitempty"`
 	// Count is how many people a nudge is about.
 	Count int `json:"count,omitempty"`
 	// DetourMin is the minutes an ask costs the driver, and Drive marks an ask
@@ -150,10 +121,6 @@ func (p Payload) Validate() error {
 		if p.BookingID == nil || *p.BookingID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no booking", p.Event)
 		}
-	case ArrangementRequested, ArrangementApproved, ArrangementDeclined, ArrangementCancelled:
-		if p.ArrangementID == nil || *p.ArrangementID == uuid.Nil {
-			return fmt.Errorf("notices: %s names no arrangement", p.Event)
-		}
 	case DriveNudge:
 		if p.OccurrenceID == nil || *p.OccurrenceID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no departure", p.Event)
@@ -164,17 +131,6 @@ func (p Payload) Validate() error {
 	case AskCreated:
 		if p.AskID == nil || *p.AskID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no ask", p.Event)
-		}
-	case WeekendAsk:
-		if p.PlanID == nil || *p.PlanID == uuid.Nil {
-			return fmt.Errorf("notices: %s names no weekend plan", p.Event)
-		}
-	case DriverOffer:
-		if p.AskID == nil || *p.AskID == uuid.Nil {
-			return fmt.Errorf("notices: %s names no offer", p.Event)
-		}
-		if p.Driver == "" || p.Day == "" {
-			return fmt.Errorf("notices: %s does not say who or when", p.Event)
 		}
 	default:
 		return fmt.Errorf("notices: unknown event %q", p.Event)
@@ -243,13 +199,6 @@ func Ask(driver, ask, occurrence, request uuid.UUID, detourMin float64, drive bo
 		"ask:"+ask.String())
 }
 
-// Arrangement builds the notice for one of the four things that can happen to a
-// standing arrangement.
-func Arrangement(event Event, recipient, arrangement uuid.UUID) (outbox.Message, error) {
-	return message(Payload{Event: event, RecipientID: recipient, ArrangementID: &arrangement},
-		string(event)+":"+arrangement.String())
-}
-
 // Retimed builds the notice for a passenger whose driver has pinned the
 // departure. The minute is in the key, so a driver changing their mind twice
 // tells the passenger twice and a retried request tells them once.
@@ -269,20 +218,6 @@ func Nudge(driver, occurrence uuid.UUID, count int) (outbox.Message, error) {
 func Here(driver, booking uuid.UUID) (outbox.Message, error) {
 	return message(Payload{Event: PassengerHere, RecipientID: driver, BookingID: &booking},
 		"passenger_here:"+booking.String())
-}
-
-// WeekendQuestion builds the Thursday question for one plan. One per plan and
-// weekend, the weekend being named by its Friday.
-func WeekendQuestion(passenger, plan uuid.UUID, friday time.Time) (outbox.Message, error) {
-	return message(Payload{Event: WeekendAsk, RecipientID: passenger, PlanID: &plan},
-		"weekend_ask:"+plan.String()+":"+friday.Format("2006-01-02"))
-}
-
-// Offer builds the notice that a driver can take a waiting passenger. day is
-// the departure's day as it is read after «την»; one per offer.
-func Offer(passenger, ask uuid.UUID, driver, day string) (outbox.Message, error) {
-	return message(Payload{Event: DriverOffer, RecipientID: passenger, AskID: &ask, Driver: driver, Day: day},
-		"driver_offer:"+ask.String())
 }
 
 func message(p Payload, key string) (outbox.Message, error) {

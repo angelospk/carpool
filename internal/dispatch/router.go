@@ -72,12 +72,11 @@ func (r *Router) Handle(ctx context.Context, m outbox.Message) error {
 // oldest producers write, and it is read here so that a row queued by the
 // version running before a deploy is still deliverable by the version after it.
 type pushPayload struct {
-	Version       string        `json:"version"`
-	Event         notices.Event `json:"event"`
-	RecipientID   uuid.UUID     `json:"recipient_id"`
-	ArrangementID *uuid.UUID    `json:"arrangement_id"`
-	RequestID     *uuid.UUID    `json:"request_id"`
-	TraceID       *uuid.UUID    `json:"trace_id"`
+	Version     string        `json:"version"`
+	Event       notices.Event `json:"event"`
+	RecipientID uuid.UUID     `json:"recipient_id"`
+	RequestID   *uuid.UUID    `json:"request_id"`
+	TraceID     *uuid.UUID    `json:"trace_id"`
 
 	AskID       *uuid.UUID `json:"ask_id"`
 	DriverID    *uuid.UUID `json:"driver_id"`
@@ -86,13 +85,22 @@ type pushPayload struct {
 	DetourMin   float64    `json:"detour_min"`
 
 	OccurrenceID *uuid.UUID `json:"occurrence_id"`
-	PlanID       *uuid.UUID `json:"plan_id"`
-	Driver       string     `json:"driver"`
-	Day          string     `json:"day"`
 	Count        int        `json:"count"`
 	// Drive marks an offer on a drive, which is answered from the
 	// notification itself.
 	Drive bool `json:"drive"`
+}
+
+// retiredEvents are the notices of the three features removed in December 2026:
+// standing arrangements, weekend plans and drivers' offers to waiting
+// passengers. Rows carrying them may still sit in the outbox.
+var retiredEvents = map[notices.Event]bool{
+	"arrangement_requested": true,
+	"arrangement_approved":  true,
+	"arrangement_declined":  true,
+	"arrangement_cancelled": true,
+	"weekend_ask":           true,
+	"driver_offer":          true,
 }
 
 // DriveOfferCategory is the set of buttons the app registers for an offer on a
@@ -113,6 +121,15 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 	var p pushPayload
 	if err := json.Unmarshal(m.Payload, &p); err != nil {
 		return fmt.Errorf("%w: undecodable push payload: %v", outbox.ErrPermanent, err)
+	}
+
+	// A notice for a feature that no longer exists was queued before the
+	// feature was removed. Nobody can act on it, so it is dead-lettered with
+	// its payload and says so, rather than reported as an event nobody wrote
+	// words for.
+	if retiredEvents[p.Event] {
+		slog.Warn("push.retired_event_dropped", "event", string(p.Event), "key", m.IdempotencyKey)
+		return fmt.Errorf("%w: the %q notice belongs to a removed feature", outbox.ErrPermanent, p.Event)
 	}
 
 	p.upgradeLegacy()
@@ -180,14 +197,8 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 		if p.BookingID != nil {
 			data["booking_id"] = p.BookingID.String()
 		}
-		if p.ArrangementID != nil {
-			data["arrangement_id"] = p.ArrangementID.String()
-		}
 		if p.OccurrenceID != nil {
 			data["occurrence_id"] = p.OccurrenceID.String()
-		}
-		if p.PlanID != nil {
-			data["plan_id"] = p.PlanID.String()
 		}
 	}
 	logArgs := p.logArgs(m.IdempotencyKey)
@@ -280,11 +291,6 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	// complete, so that an event nobody has written words for is reported as
 	// exactly that rather than as a missing field.
 	title, body, ok := say(p.Event, p.Count)
-	if ok && p.Event == notices.DriverOffer {
-		// The one notice that names a person: the passenger is being asked
-		// about somebody, and "a driver" would not tell them which.
-		body = fmt.Sprintf("Ο/Η %s μπορεί να σε πάρει %s. Το θέλεις;", p.Driver, p.Day)
-	}
 	if ok && p.Event == notices.AskCreated {
 		if p.Drive {
 			// Read at a glance, in a car: who is where costs what, and what
@@ -300,9 +306,7 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	}
 	if err := (notices.Payload{
 		Event: p.Event, RecipientID: p.RecipientID,
-		BookingID: p.BookingID, ArrangementID: p.ArrangementID,
-		OccurrenceID: p.OccurrenceID, PlanID: p.PlanID, AskID: p.AskID,
-		Driver: p.Driver, Day: p.Day, Count: p.Count,
+		BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
 	}).Validate(); err != nil {
 		return uuid.Nil, "", "", err
 	}
@@ -433,13 +437,6 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 	case notices.DriveRetimed:
 		return "Ο οδηγός είπε πότε φεύγει",
 			"Άνοιξε τη διαδρομή για να δεις πότε περνά από το σημείο σου.", true
-	case notices.WeekendAsk:
-		return "Φεύγεις αυτό το Σαββατοκύριακο;",
-			"Πες μας με ένα πάτημα, για να ψάξουμε οδηγό.", true
-	case notices.DriverOffer:
-		// The body names the driver and the day, which only the payload knows:
-		// see notification.
-		return "Βρέθηκε οδηγός για το Σαββατοκύριακο", "", true
 	case notices.DriveNudge:
 		title := "Κάποιος στον δρόμο σου θέλει να πάει τώρα"
 		if count > 1 {
@@ -450,25 +447,14 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 	case notices.BookingCancelledForPassenger:
 		// The second sentence is true whichever of the three it was: each of
 		// them puts the passenger's request back in the queue if it came from
-		// one. It is conditional because a seat from a standing arrangement had
-		// no request behind it, and a lock screen cannot tell the two apart.
+		// one. It is conditional because a seat from a standing arrangement
+		// (removed, but old ones still exist) had no request behind it, and a
+		// lock screen cannot tell the two apart.
 		return "Η διαδρομή ακυρώθηκε",
 			"Η κράτησή σου δεν ισχύει πια. Αν το αίτημά σου ισχύει ακόμα, ψάχνουμε ήδη άλλον οδηγό.", true
 	case notices.BookingCancelledForDriver:
 		return "Ακυρώθηκε μια κράτηση",
 			"Ένας επιβάτης δεν θα έρθει τελικά, και η θέση είναι πάλι ελεύθερη.", true
-	case notices.ArrangementRequested:
-		return "Νέο αίτημα για σταθερή διαδρομή",
-			"Κάποιος ζητά να έρχεται μαζί σου τακτικά.", true
-	case notices.ArrangementApproved:
-		return "Η σταθερή διαδρομή εγκρίθηκε",
-			"Ο οδηγός δέχτηκε να ταξιδεύετε μαζί τακτικά.", true
-	case notices.ArrangementDeclined:
-		return "Το αίτημα δεν έγινε δεκτό",
-			"Ο οδηγός δεν μπορεί να σε παίρνει τακτικά.", true
-	case notices.ArrangementCancelled:
-		return "Η σταθερή διαδρομή σταμάτησε",
-			"Οι επόμενες εβδομάδες ακυρώθηκαν.", true
 	default:
 		return "", "", false
 	}

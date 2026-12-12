@@ -41,7 +41,6 @@ type ownedWorld struct {
 	booking                     uuid.UUID
 	pendingAsk                  uuid.UUID
 	openRequest                 uuid.UUID
-	arrangement                 uuid.UUID
 }
 
 func newOwnedWorld(t *testing.T) *ownedWorld {
@@ -85,17 +84,6 @@ func newOwnedWorld(t *testing.T) *ownedWorld {
 		t.Fatalf("seeding the pending ask: %v", err)
 	}
 
-	if err := h.pool.QueryRow(ctx, `
-		INSERT INTO standing_arrangements (template_id, passenger_id, weekday, seats,
-		        pickup_point, dropoff_point, price_eur, until_date)
-		VALUES ($1, $2, 4, 1,
-		        ST_SetSRID(ST_MakePoint(25.82,40.85),4326), ST_SetSRID(ST_MakePoint(25.98,40.85),4326),
-		        2.50, $3)
-		RETURNING id`, w.template, w.passengerID,
-		h.clock.Now().Add(120*24*time.Hour).Format("2006-01-02")).Scan(&w.arrangement); err != nil {
-		t.Fatalf("seeding the arrangement: %v", err)
-	}
-
 	return w
 }
 
@@ -108,7 +96,6 @@ func (w *ownedWorld) fingerprint(t *testing.T) map[string]string {
 		UNION ALL SELECT 'booking:'     || id::text, status FROM bookings
 		UNION ALL SELECT 'request:'     || id::text, status FROM ride_requests
 		UNION ALL SELECT 'occurrence:'  || id::text, status FROM trip_occurrences
-		UNION ALL SELECT 'arrangement:' || id::text, status FROM standing_arrangements
 		UNION ALL SELECT 'template:'    || id::text, active::text FROM route_templates
 		UNION ALL SELECT 'vehicle:'     || id::text, retired_at::text FROM vehicles
 		UNION ALL SELECT 'messages',    count(*)::text FROM trip_messages
@@ -141,7 +128,6 @@ func (w *ownedWorld) fingerprint(t *testing.T) map[string]string {
 
 func TestAStrangerCannotTouchAnythingTheyDoNotOwn(t *testing.T) {
 	w := newOwnedWorld(t)
-	until := w.clock.Now().Add(120 * 24 * time.Hour).Format("2006-01-02")
 
 	cases := []struct {
 		name   string
@@ -156,12 +142,7 @@ func TestAStrangerCannotTouchAnythingTheyDoNotOwn(t *testing.T) {
 		{"accept an ask", http.MethodPost, "/v1/asks/" + w.pendingAsk.String() + "/accept", nil},
 		{"decline an ask", http.MethodPost, "/v1/asks/" + w.pendingAsk.String() + "/decline", nil},
 		{"cancel a booking", http.MethodDelete, "/v1/bookings/" + w.booking.String(), nil},
-		{"repeat a booking", http.MethodPost, "/v1/bookings/" + w.booking.String() + "/repeat",
-			map[string]any{"weekday": 4, "until_date": until}},
 		{"ride again", http.MethodPost, "/v1/bookings/" + w.booking.String() + "/again", nil},
-		{"approve an arrangement", http.MethodPost, "/v1/arrangements/" + w.arrangement.String() + "/approve", nil},
-		{"decline an arrangement", http.MethodPost, "/v1/arrangements/" + w.arrangement.String() + "/decline", nil},
-		{"cancel an arrangement", http.MethodDelete, "/v1/arrangements/" + w.arrangement.String(), nil},
 		{"read a trip", http.MethodGet, "/v1/trips/" + w.occurrence.String() + "/", nil},
 		{"confirm a trip", http.MethodPost, "/v1/trips/" + w.occurrence.String() + "/confirm", nil},
 		{"cancel a trip", http.MethodDelete, "/v1/trips/" + w.occurrence.String() + "/", nil},

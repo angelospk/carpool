@@ -25,6 +25,11 @@ import (
 // next candidate is approached.
 const DefaultTTL = 30 * time.Minute
 
+// offeredByMatcher is what asks.offered_by holds for every ask the matcher
+// makes, which is every ask now. Rows a driver made themselves ('driver', from
+// the removed reverse-offer flow) are left to expire and are answered by nobody.
+const offeredByMatcher = "matcher"
+
 // MovingTTL is how long a driver on the road has to answer: a tap on the
 // notification, or nothing, and the passenger moves on.
 const MovingTTL = 2 * time.Minute
@@ -132,18 +137,12 @@ func (s *Service) WithRouter(r match.Router) *Service {
 // and checked against the version found under it; if the plan moved in
 // between, the whole accept starts again.
 //
-// This is a driver answering the matcher's question. A seat a driver offered
-// is the passenger's to take, through AcceptOffer: a driver cannot accept for
-// somebody who has not been asked.
+// This is a driver answering the matcher's question. An ask a driver made
+// themselves (offered_by = 'driver', written before reverse offers were
+// removed) is not answered here.
 func (s *Service) Accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.UUID, error) {
-	return s.acceptAsked(ctx, askID, driverID, byMatcher)
-}
-
-// acceptAsked is Accept for an ask made by the given side. driverID is the
-// template's driver either way: it is who the seat is with.
-func (s *Service) acceptAsked(ctx context.Context, askID, driverID uuid.UUID, by askedBy) (uuid.UUID, error) {
 	for attempt := 0; attempt < acceptAttempts; attempt++ {
-		bookingID, err := s.accept(ctx, askID, driverID, by)
+		bookingID, err := s.accept(ctx, askID, driverID)
 		if !errors.Is(err, errPlanMoved) {
 			return bookingID, err
 		}
@@ -151,7 +150,7 @@ func (s *Service) acceptAsked(ctx context.Context, askID, driverID uuid.UUID, by
 	return uuid.Nil, ErrBusy
 }
 
-func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, by askedBy) (uuid.UUID, error) {
+func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.UUID, error) {
 	// Read the version the ask was quoted against and the one the plan is at,
 	// then verify and route outside any transaction.
 	var (
@@ -185,7 +184,7 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, by aske
 	// always going to fail, and a declined ask would surface a routing error
 	// instead of the documented ErrAskNotPending. These are all re-checked under
 	// lock below; this is a cheap filter, not the authority.
-	if preDriver != driverID || preBy != string(by) {
+	if preDriver != driverID || preBy != offeredByMatcher {
 		return uuid.Nil, ErrNotYours
 	}
 	// Once the sweeper has run the row says 'expired' and nothing else; the
@@ -528,15 +527,8 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, by aske
 // Decline records a driver's refusal and frees the request for the next
 // candidate.
 //
-// Like Accept, it is for the matcher's questions only: an offer a driver made
-// is declined by the passenger, through DeclineOffer.
+// Like Accept, it is for the matcher's questions only.
 func (s *Service) Decline(ctx context.Context, askID, driverID uuid.UUID) error {
-	return s.decline(ctx, askID, driverID, byMatcher)
-}
-
-// decline ends an ask made by the given side. who is the driver when the
-// matcher asked, and the passenger when a driver offered.
-func (s *Service) decline(ctx context.Context, askID, who uuid.UUID, by askedBy) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("asks: begin: %w", err)
@@ -561,10 +553,7 @@ func (s *Service) decline(ctx context.Context, askID, who uuid.UUID, by askedBy)
 		WHERE o.id = $1 FOR UPDATE OF o`, occurrenceID).Scan(&templateDriver); err != nil {
 		return fmt.Errorf("asks: locking occurrence: %w", err)
 	}
-	var passengerID uuid.UUID
-	if err := tx.QueryRow(ctx,
-		`SELECT passenger_id FROM ride_requests WHERE id = $1 FOR UPDATE`, requestID).
-		Scan(&passengerID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM ride_requests WHERE id = $1 FOR UPDATE`, requestID); err != nil {
 		return fmt.Errorf("asks: locking request: %w", err)
 	}
 
@@ -576,11 +565,7 @@ func (s *Service) decline(ctx context.Context, askID, who uuid.UUID, by askedBy)
 		return fmt.Errorf("asks: locking ask: %w", err)
 	}
 
-	answerer := templateDriver
-	if by == byDriver {
-		answerer = passengerID
-	}
-	if answerer != who || offeredBy != string(by) {
+	if templateDriver != driverID || offeredBy != offeredByMatcher {
 		return ErrNotYours
 	}
 	if askState == "expired" {
