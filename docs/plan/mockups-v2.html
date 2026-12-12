@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carpool mockups v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --night:#0F1B2D; --night2:#1D3152; --amber:#F5A524; --amber-soft:#FFF2D9;
+    --cream:#F7F4EE; --paper:#FFFFFF; --ink:#121826; --mut:#667085; --line:#E8E2D6;
+    --green:#14A06A; --green-soft:#E2F5EB; --red:#D92D20; --red-soft:#FDECEA;
+    --map:#E8EDF3; --plate:#1747B5;
+    --f:"Commissioner",system-ui,sans-serif; --m:"JetBrains Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  .page{font-family:var(--f);color:var(--foreground)}
+  .intro{margin:4px 4px 22px}
+  .intro h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
+  .intro p{font-size:13px;color:var(--muted-foreground);margin-top:4px;max-width:560px;line-height:1.5}
+  .sec{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);margin:26px 4px 12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:30px 20px;justify-items:center}
+  .cell{width:330px}
+  .cap{margin-top:12px;font-size:12px;line-height:1.5;color:var(--muted-foreground)}
+  .cap b{display:block;color:var(--foreground);font-size:13px}
+  .cap code{font-family:var(--m);font-size:11px}
+
+  /* phone */
+  .phone{width:330px;height:690px;border-radius:38px;background:var(--cream);color:var(--ink);
+    box-shadow:0 0 0 7px #0B0F17,0 24px 48px -16px rgba(0,0,0,.45);overflow:hidden;position:relative;
+    display:flex;flex-direction:column;font-family:var(--f)}
+  .sb{display:flex;justify-content:space-between;align-items:center;padding:14px 26px 6px;font-size:12px;font-weight:700}
+  .sb i{display:inline-flex;gap:3px;align-items:flex-end}
+  .sb i span{width:3px;background:var(--ink);border-radius:1px}
+  .scr{flex:1;padding:6px 18px 0;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+  .nav{display:flex;justify-content:space-around;padding:10px 0 22px;border-top:1px solid var(--line);background:var(--paper)}
+  .nav a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--mut);font-weight:600;text-decoration:none}
+  .nav a.on{color:var(--night)}
+  .nav a.on .ic{color:var(--amber)}
+
+  .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .ic.s{width:16px;height:16px}.ic.l{width:30px;height:30px;stroke-width:1.6}
+
+  .top{display:flex;align-items:center;gap:10px}
+  .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;background:var(--night2);flex:none}
+  .av.a{background:var(--amber);color:var(--night)}
+  .hello small{display:block;font-size:11.5px;color:var(--mut)}
+  .hello strong{font-size:15px}
+  .bell{margin-left:auto;width:36px;height:36px;border-radius:12px;background:var(--paper);display:grid;place-items:center;border:1px solid var(--line);position:relative}
+  .bell::after{content:"";position:absolute;top:8px;right:9px;width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--paper)}
+  h2.big{font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+  .hd{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+  .hd .back{width:34px;height:34px;border-radius:11px;background:var(--paper);border:1px solid var(--line);display:grid;place-items:center}
+  .dots{margin-left:auto;display:flex;gap:4px}
+  .dots span{width:18px;height:4px;border-radius:2px;background:var(--line)}
+  .dots span.on{background:var(--amber)}
+
+  /* role tiles */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{border-radius:22px;padding:16px 14px;height:150px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+  .tile.want{background:var(--amber);color:var(--night)}
+  .tile.have{background:var(--night);color:#fff}
+  .tile .ib{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:rgba(255,255,255,.35)}
+  .tile.have .ib{background:rgba(255,255,255,.1);color:var(--amber)}
+  .tile strong{font-size:17px;font-weight:800;display:block}
+  .tile small{font-size:11.5px;opacity:.75}
+  .tile .deco{position:absolute;right:-18px;bottom:-18px;width:86px;height:86px;border-radius:50%;border:12px solid rgba(255,255,255,.12)}
+  .tile.want .deco{border-color:rgba(15,27,45,.08)}
+
+  .label{font-size:11.5px;font-weight:700;color:var(--mut);letter-spacing:.03em}
+  .recent{display:flex;align-items:center;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:11px 12px}
+  .recent .ri{width:32px;height:32px;border-radius:10px;background:var(--cream);display:grid;place-items:center;color:var(--night2)}
+  .recent .rt2{flex:1;font-size:13px;font-weight:700}
+  .recent .rt2 small{display:block;font-weight:500;color:var(--mut);font-size:11.5px}
+  .again{font-size:12px;font-weight:700;color:var(--night);background:var(--amber-soft);padding:6px 10px;border-radius:999px;display:flex;gap:4px;align-items:center}
+
+  /* ticket */
+  .ticket{background:linear-gradient(155deg,var(--night) 0%,var(--night2) 100%);color:#fff;border-radius:24px;position:relative;overflow:hidden}
+  .ticket::before{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(245,165,36,.35),transparent 70%)}
+  .tk-top{padding:16px 16px 12px;position:relative}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:5px 9px 5px 7px;border-radius:999px}
+  .pill.ok{background:rgba(20,160,106,.18);color:#5BE0A8}
+  .pill.okl{background:var(--green-soft);color:var(--green)}
+  .pill.wait{background:var(--amber-soft);color:#9A5B00}
+  .tk-row{display:flex;justify-content:space-between;align-items:center}
+  .tk-day{font-size:12px;opacity:.7;font-weight:600}
+  .time{font-family:var(--m);font-weight:700;font-size:44px;letter-spacing:-.03em;color:var(--amber);line-height:1;margin-top:10px}
+  .time small{font-family:var(--f);font-size:12px;color:rgba(255,255,255,.65);font-weight:600;letter-spacing:0;margin-left:6px}
+  .stops{margin-top:14px;display:grid;grid-template-columns:18px 1fr auto;row-gap:2px;column-gap:10px;align-items:center}
+  .stops .dot{width:10px;height:10px;border-radius:50%;border:2.5px solid var(--amber);justify-self:center}
+  .stops .dot.end{background:var(--amber)}
+  .stops .bar{width:2px;height:22px;justify-self:center;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.45) 0 4px,transparent 4px 8px)}
+  .stops b{font-size:14px}
+  .stops small{font-size:11px;opacity:.6;font-weight:500}
+  .stops .dur{font-size:11px;opacity:.6;font-family:var(--m)}
+  .perf{height:0;border-top:2px dashed rgba(255,255,255,.18);margin:0 14px;position:relative}
+  .perf::before,.perf::after{content:"";position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:var(--cream)}
+  .perf::before{left:-25px}.perf::after{right:-25px}
+  .tk-bot{padding:12px 16px 14px;display:flex;align-items:center;gap:10px}
+  .tk-bot .who{flex:1;font-size:13.5px;font-weight:700}
+  .tk-bot .who small{display:block;font-size:11px;opacity:.65;font-weight:500}
+  .eur{font-family:var(--m);font-weight:700;font-size:15px}
+  .eur small{display:block;font-family:var(--f);font-size:10px;opacity:.6;font-weight:600;text-align:right}
+
+  .plate{display:inline-flex;align-items:stretch;border-radius:5px;overflow:hidden;border:1.5px solid #222;font-family:var(--m);font-weight:700;font-size:12px;background:#fff;color:#111}
+  .plate b{background:var(--plate);color:#fff;font-size:8px;padding:0 3px;display:flex;align-items:flex-end;padding-bottom:2px}
+  .plate span{padding:2px 6px;letter-spacing:.04em}
+
+  /* buttons */
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:16px;font-weight:800;font-size:15px;border:0;width:100%}
+  .btn.pri{background:var(--night);color:#fff}
+  .btn.pri .ic{color:var(--amber)}
+  .btn.amb{background:var(--amber);color:var(--night)}
+  .btn.grn{background:var(--green);color:#fff}
+  .btn.ghost{background:transparent;color:var(--mut);height:40px;font-weight:700;font-size:14px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sbtn{display:flex;align-items:center;justify-content:center;gap:7px;height:46px;border-radius:14px;background:var(--paper);border:1px solid var(--line);font-weight:700;font-size:13.5px;color:var(--night)}
+  .sbtn.red{color:var(--red)}
+  .push{margin-top:auto;padding-bottom:16px;display:flex;flex-direction:column;gap:8px}
+
+  /* forms */
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:18px}
+  .fr{display:flex;align-items:center;gap:12px;padding:11px 14px}
+  .fr + .fr{border-top:1px solid var(--line)}
+  .fr .fi{width:32px;height:32px;border-radius:10px;background:var(--cream);display:grid;place-items:center;color:var(--night2)}
+  .fr .fi.a{background:var(--amber-soft);color:#B26B00}
+  .fr div{flex:1}
+  .fr small{display:block;font-size:10.5px;color:var(--mut);font-weight:600}
+  .fr b{font-size:14px}
+  .swap{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;background:var(--night);color:var(--amber);display:grid;place-items:center;box-shadow:0 0 0 4px var(--paper)}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);background:#ECE7DD;border-radius:14px;padding:4px}
+  .seg span{text-align:center;padding:8px 0;font-size:12.5px;font-weight:700;color:var(--mut);border-radius:10px}
+  .seg span.on{background:var(--paper);color:var(--night);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .range{padding:12px 14px}
+  .range .rh{display:flex;justify-content:space-between;align-items:baseline}
+  .range .rh b{font-family:var(--m);font-size:16px}
+  .track{height:34px;margin-top:10px;border-radius:10px;background:repeating-linear-gradient(90deg,#EFEAE0 0 1px,transparent 1px 12.5%),var(--cream);position:relative}
+  .track .sel{position:absolute;top:0;bottom:0;border-radius:10px;background:var(--amber);box-shadow:0 0 0 3px var(--amber-soft)}
+  .track .sel::before,.track .sel::after{content:"";position:absolute;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--night)}
+  .track .sel::before{left:5px}.track .sel::after{right:5px}
+  .ticks{display:flex;justify-content:space-between;font-family:var(--m);font-size:9.5px;color:var(--mut);margin-top:5px}
+  .seats{display:flex;align-items:center;gap:8px;padding:11px 14px}
+  .seats .row{display:flex;gap:4px;flex:1}
+  .seats .row .ic{width:24px;height:24px;color:#CFC8BA}
+  .seats .row .ic.on{color:var(--amber);fill:var(--amber-soft)}
+  .step{width:32px;height:32px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;background:var(--paper)}
+  .num{font-family:var(--m);font-weight:700;width:18px;text-align:center}
+
+  /* request */
+  .req{display:flex;align-items:center;gap:12px}
+  .req .rq{flex:1}
+  .req strong{font-size:18px;font-weight:800;display:block}
+  .req small{font-size:12px;color:var(--mut)}
+  .ring{position:relative;width:58px;height:58px}
+  .ring span{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--m);font-weight:700;font-size:14px;line-height:1;text-align:center}
+  .ring span small{display:block;font-family:var(--f);font-size:8.5px;color:var(--mut);font-weight:600}
+  .map{border-radius:18px;overflow:hidden;position:relative;background:var(--map)}
+  .map .tag{position:absolute;font-size:11px;font-weight:800;padding:5px 8px;border-radius:9px;background:var(--paper);box-shadow:0 2px 8px rgba(0,0,0,.12);display:flex;gap:4px;align-items:center}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px}
+  .stat small{display:block;font-size:10.5px;color:var(--mut);font-weight:600}
+  .stat b{font-family:var(--m);font-size:15px}
+  .stat.hl{background:var(--amber-soft);border-color:#F5D9A6}
+
+  /* timeline */
+  .tl{display:grid;grid-template-columns:44px 20px 1fr;column-gap:8px}
+  .tl .t{font-family:var(--m);font-size:12.5px;font-weight:700;padding-top:2px}
+  .tl .ln{display:flex;flex-direction:column;align-items:center}
+  .tl .ln i{width:12px;height:12px;border-radius:50%;border:3px solid var(--night);background:var(--cream);margin-top:3px}
+  .tl .ln i.p{border-color:var(--amber);background:var(--amber)}
+  .tl .ln i.e{background:var(--night)}
+  .tl .ln u{flex:1;width:2px;background:var(--line);min-height:28px}
+  .tl .c{padding-bottom:14px}
+  .tl .c b{font-size:14px}
+  .tl .c small{display:block;font-size:11.5px;color:var(--mut)}
+  .pax{display:flex;align-items:center;gap:8px;margin-top:8px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+  .pax .av{width:30px;height:30px;font-size:11px}
+  .pax span{flex:1;font-size:13px;font-weight:700}
+  .pax .cb{width:32px;height:32px;border-radius:10px;background:var(--night);color:var(--amber);display:grid;place-items:center}
+
+  /* waiting */
+  .radar{display:grid;place-items:center;height:210px;position:relative}
+  .radar .w{position:absolute;width:90px;height:90px;border-radius:50%;border:2px solid var(--amber);animation:pulse 2.4s ease-out infinite;opacity:0}
+  .radar .w:nth-child(2){animation-delay:.8s}.radar .w:nth-child(3){animation-delay:1.6s}
+  @keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+  .radar .core{width:84px;height:84px;border-radius:50%;background:var(--night);display:grid;place-items:center;color:var(--amber);position:relative;z-index:1;box-shadow:0 10px 30px -8px rgba(15,27,45,.6)}
+  .center{text-align:center}
+  .center h3{font-size:21px;font-weight:800;letter-spacing:-.02em}
+  .center p{font-size:13px;color:var(--mut);margin-top:4px;line-height:1.45}
+  .prog{display:flex;align-items:flex-start;justify-content:space-between;position:relative;padding:0 6px}
+  .prog::before{content:"";position:absolute;left:30px;right:30px;top:13px;height:2px;background:linear-gradient(90deg,var(--green) 0 50%,var(--line) 50%)}
+  .prog div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px;font-weight:700;color:var(--mut);width:84px;text-align:center;position:relative}
+  .prog i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--paper);border:2px solid var(--line)}
+  .prog .done i{background:var(--green);border-color:var(--green);color:#fff}
+  .prog .now i{border-color:var(--amber);background:var(--amber-soft)}
+  .prog .now i::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--amber)}
+  .prog .done,.prog .now{color:var(--ink)}
+  @media (prefers-reduced-motion:reduce){.radar .w{animation:none;opacity:.25}}
+
+  /* confirm */
+  .burst{display:grid;place-items:center;height:96px;position:relative}
+  .burst .cc{width:72px;height:72px;border-radius:50%;background:var(--green);display:grid;place-items:center;color:#fff;box-shadow:0 0 0 10px var(--green-soft)}
+  .mini{background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+  .mini .mh{display:flex;align-items:center;padding:12px 14px;gap:10px}
+  .mini .mh .time{font-size:30px;color:var(--night);margin:0}
+  .mini .mh div{flex:1}
+  .mini .mh small{font-size:11px;color:var(--mut);font-weight:600;display:block}
+  .mini .mf{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px dashed var(--line)}
+  .mini .mf .mt{flex:1;font-size:13px;font-weight:700}
+  .mini .mf .mt small{display:block;font-size:11px;color:var(--mut);font-weight:500}
+
+  /* offline */
+  .banner{display:flex;align-items:center;gap:10px;background:var(--night);color:#fff;border-radius:14px;padding:10px 12px;font-size:12.5px}
+  .banner div{flex:1;font-weight:700}
+  .banner small{display:block;font-weight:500;opacity:.65;font-size:11px}
+  .banner .rt{background:var(--amber);color:var(--night);border-radius:10px;padding:6px 9px;font-weight:800;font-size:12px;display:flex;gap:4px;align-items:center}
+  .stale{filter:saturate(.55);opacity:.92}
+  .note{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--mut);line-height:1.45;padding:0 4px}
+  .note .ic{color:var(--green)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="car" viewBox="0 0 24 24"><path d="M4.5 14l1.4-4.6A2 2 0 0 1 7.8 8h8.4a2 2 0 0 1 1.9 1.4l1.4 4.6"/><rect x="3" y="14" width="18" height="4.5" rx="1.8"/><path d="M6.5 18.5V20M17.5 18.5V20"/><circle cx="7" cy="16.2" r=".6"/><circle cx="17" cy="16.2" r=".6"/></symbol>
+  <symbol id="wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.3 10.3C8 9 16 9 20.7 10.3M12 14.2V21M10 12.5 4.5 16M14 12.5l5.5 3.5"/></symbol>
+  <symbol id="seat" viewBox="0 0 24 24"><path d="M7.5 3.5h3.2a1 1 0 0 1 1 .9l.9 8.6H8.1z"/><path d="M6.5 13h9.5a2.5 2.5 0 0 1 2.5 2.5V17H6.5z"/><path d="M8.5 17v3.5M16.5 17v3.5"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8.5 10h.01M12 10h.01M15.5 10h.01"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+  <symbol id="route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5"/></symbol>
+  <symbol id="wifioff" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M8.5 16.3a5 5 0 0 1 7 0"/><path d="M5 12.6a10 10 0 0 1 5-2.7M19 12.6a10 10 0 0 0-3.2-2.2"/><path d="M2 9a15 15 0 0 1 4.5-2.7M22 9a15 15 0 0 0-10-4"/><circle cx="12" cy="20" r=".9"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="detour" viewBox="0 0 24 24"><path d="M4 20V10a6 6 0 0 1 12 0v1"/><path d="M13 8l3 3 3-3"/><circle cx="16" cy="18" r="2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3.2 8.5-7 10-3.8-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+</svg>
+
+<div class="page">
+  <div class="intro">
+    <h1>Carpool · νυχτερινή διαδρομή</h1>
+    <p>Δέκα οθόνες, ίδια ροή με το σχέδιο. Ναυτικό μπλε για ό,τι έχει κλειδώσει, κεχριμπαρί για ό,τι περιμένει κίνηση. Το εισιτήριο είναι το κεντρικό αντικείμενο: αν το βλέπεις, έχεις θέση.</p>
+  </div>
+
+  <div class="sec">Αρχική</div>
+  <div class="grid">
+    <!-- 1 home empty -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">21:00<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="top"><div class="av">ΓΠ</div><div class="hello"><small>Καλησπέρα,</small><strong>Γιώργο</strong></div><div class="bell"><svg class="ic s"><use href="#bell"/></svg></div></div>
+          <h2 class="big" style="margin-top:14px">Πού πάμε<br>αύριο;</h2>
+          <div class="tiles">
+            <div class="tile want"><div class="ib"><svg class="ic l"><use href="#seat"/></svg></div><div><strong>Θέλω θέση</strong><small>Βρες οδηγό</small></div><span class="deco"></span></div>
+            <div class="tile have"><div class="ib"><svg class="ic l"><use href="#wheel"/></svg></div><div><strong>Έχω θέση</strong><small>Πάρε κάποιον μαζί</small></div><span class="deco"></span></div>
+          </div>
+          <div class="label" style="margin-top:6px">ΣΥΧΝΕΣ ΔΙΑΔΡΟΜΕΣ</div>
+          <div class="recent"><div class="ri"><svg class="ic s"><use href="#route"/></svg></div><div class="rt2">Αλεξ/πολη → Κομοτηνή<small>Επιβάτης · 07:30–07:40</small></div><span class="again"><svg class="ic s"><use href="#repeat"/></svg>Ξανά</span></div>
+          <div class="recent"><div class="ri"><svg class="ic s"><use href="#route"/></svg></div><div class="rt2">Κομοτηνή → Αλεξ/πολη<small>Οδηγός · 17:00</small></div><span class="again"><svg class="ic s"><use href="#repeat"/></svg>Ξανά</span></div>
+        </div>
+        <div class="nav"><a class="on"><svg class="ic"><use href="#home"/></svg>Αρχική</a><a><svg class="ic"><use href="#route"/></svg>Διαδρομές μου</a><a><svg class="ic"><use href="#user"/></svg>Προφίλ</a></div>
+      </div>
+      <div class="cap"><b>Χωρίς κράτηση</b>Δύο ρόλοι σε δύο χρώματα: κεχριμπαρί = ζητάω, μπλε = οδηγώ. «Ξανά» γεμίζει τη φόρμα από τη συχνή διαδρομή.<br><code>home_screen.dart · GET /v1/home</code></div>
+    </div>
+
+    <!-- 2 home booked -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">21:00<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="top"><div class="av">ΓΠ</div><div class="hello"><small>Καλησπέρα,</small><strong>Γιώργο</strong></div><div class="bell"><svg class="ic s"><use href="#bell"/></svg></div></div>
+          <div class="ticket" style="margin-top:6px">
+            <div class="tk-top">
+              <div class="tk-row"><span class="pill ok"><svg class="ic s"><use href="#check"/></svg>Έχεις θέση</span><span class="tk-day">Αύριο · Δευ 14 Δεκ</span></div>
+              <div class="time">07:35<small>παραλαβή · σε 10 ώρες</small></div>
+              <div class="stops">
+                <span class="dot"></span><span><b>Λιμάνι</b> <small>Αλεξανδρούπολη</small></span><span></span>
+                <span class="bar"></span><span></span><span class="dur">~45′</span>
+                <span class="dot end"></span><span><b>Κέντρο</b> <small>Κομοτηνή</small></span><span></span>
+              </div>
+            </div>
+            <div class="perf"></div>
+            <div class="tk-bot">
+              <div class="av a">ΜΚ</div>
+              <div class="who">Μαρία<small>Toyota Yaris · λευκό</small><span class="plate" style="margin-top:5px"><b>GR</b><span>ΑΒΗ 1234</span></span></div>
+              <div class="eur">2,37 €<small>συνεισφορά</small></div>
+            </div>
+          </div>
+          <div class="btn pri"><svg class="ic"><use href="#map"/></svg>Δες το σημείο</div>
+          <div class="row2"><div class="sbtn"><svg class="ic s"><use href="#chat"/></svg>Μήνυμα</div><div class="sbtn red"><svg class="ic s"><use href="#x"/></svg>Ακύρωση</div></div>
+          <div class="label" style="margin-top:4px">ΚΙ ΑΛΛΗ ΔΙΑΔΡΟΜΗ;</div>
+          <div class="row2"><div class="sbtn" style="background:var(--amber);border:0"><svg class="ic s"><use href="#seat"/></svg>Θέλω θέση</div><div class="sbtn" style="background:var(--night);color:#fff;border:0"><svg class="ic s" style="color:var(--amber)"><use href="#wheel"/></svg>Έχω θέση</div></div>
+        </div>
+        <div class="nav"><a class="on"><svg class="ic"><use href="#home"/></svg>Αρχική</a><a><svg class="ic"><use href="#route"/></svg>Διαδρομές μου</a><a><svg class="ic"><use href="#user"/></svg>Προφίλ</a></div>
+      </div>
+      <div class="cap"><b>Με κράτηση</b>Το εισιτήριο απαντά σε 2″: έχω θέση, πότε, από πού, με ποιον. Η πινακίδα σε σχήμα ελληνικής πινακίδας για να βρεις το αμάξι.<br><code>home_screen.dart + trip_ticket.dart · GET /v1/home</code></div>
+    </div>
+  </div>
+
+  <div class="sec">Οδηγός · 3 οθόνες</div>
+  <div class="grid">
+    <!-- D1 offer -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">20:40<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="hd"><span class="back"><svg class="ic s"><use href="#back"/></svg></span>Έχω θέση<span class="dots"><span class="on"></span><span></span><span></span></span></div>
+          <div class="card" style="position:relative">
+            <div class="fr"><span class="fi"><svg class="ic s"><use href="#pin"/></svg></span><div><small>Από</small><b>Αλεξανδρούπολη</b></div></div>
+            <div class="fr"><span class="fi a"><svg class="ic s"><use href="#flag"/></svg></span><div><small>Προς</small><b>Κομοτηνή</b></div></div>
+            <span class="swap"><svg class="ic s"><use href="#swap"/></svg></span>
+          </div>
+          <div class="seg"><span>Σήμερα</span><span class="on">Αύριο</span><span>Άλλη μέρα</span></div>
+          <div class="card range">
+            <div class="rh"><span class="label">ΦΕΥΓΩ ΜΕΤΑΞΥ</span><b>07:30–07:40</b></div>
+            <div class="track"><span class="sel" style="left:37.5%;width:9%"></span></div>
+            <div class="ticks"><span>06</span><span>07</span><span>08</span><span>09</span><span>10</span></div>
+          </div>
+          <div class="card">
+            <div class="seats"><span class="label" style="width:58px">ΘΕΣΕΙΣ</span><div class="row"><svg class="ic on"><use href="#seat"/></svg><svg class="ic"><use href="#seat"/></svg><svg class="ic"><use href="#seat"/></svg></div><span class="step"><svg class="ic s"><use href="#minus"/></svg></span><span class="num">1</span><span class="step"><svg class="ic s"><use href="#plus"/></svg></span></div>
+            <div class="fr"><span class="fi"><svg class="ic s"><use href="#car"/></svg></span><div><small>Αυτοκίνητο</small><b style="font-size:13px">Toyota Yaris · λευκό</b></div><span class="plate"><b>GR</b><span>ΑΒΗ 1234</span></span></div>
+          </div>
+          <div class="push"><div class="btn pri"><svg class="ic"><use href="#wheel"/></svg>Πρόσφερε θέση</div></div>
+        </div>
+      </div>
+      <div class="cap"><b>1 · Προσφορά</b>Το παράθυρο αναχώρησης φαίνεται πάνω σε άξονα ώρας, όχι σε δύο πεδία. Οι θέσεις είναι καθίσματα που γεμίζουν.<br><code>publish_screen.dart + journey_fields.dart · POST /v1/routes</code></div>
+    </div>
+
+    <!-- D2 request -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">21:02<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="hd"><span class="back"><svg class="ic s"><use href="#back"/></svg></span>Νέο αίτημα<span class="dots"><span class="on"></span><span class="on"></span><span></span></span></div>
+          <div class="req">
+            <div class="av" style="width:48px;height:48px;font-size:15px">ΓΠ</div>
+            <div class="rq"><strong>Γιώργος</strong><small>ζητά 1 θέση · αύριο</small></div>
+            <div class="ring">
+              <svg width="58" height="58" viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" fill="none" stroke="#ECE7DD" stroke-width="5"/><circle cx="29" cy="29" r="24" fill="none" stroke="#F5A524" stroke-width="5" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="35" transform="rotate(-90 29 29)"/></svg>
+              <span>23′<small>για απάντηση</small></span>
+            </div>
+          </div>
+          <div class="map">
+            <svg width="100%" height="170" viewBox="0 0 294 170" preserveAspectRatio="xMidYMid slice">
+              <rect width="294" height="170" fill="#E8EDF3"/>
+              <path d="M0 40 L294 70 M0 120 L294 100 M60 0 L90 170 M210 0 L190 170" stroke="#fff" stroke-width="7"/>
+              <path d="M150 0 L140 170" stroke="#fff" stroke-width="4"/>
+              <path d="M0 150 C 0 150 40 160 70 170" fill="#D5E6D3"/>
+              <rect x="226" y="10" width="54" height="40" rx="6" fill="#DCE3EC"/>
+              <path d="M18 148 C 70 132 92 96 128 84 S 220 50 276 28" fill="none" stroke="#0F1B2D" stroke-width="5" stroke-linecap="round"/>
+              <path d="M112 90 Q 112 124 146 126 Q 160 110 150 80" fill="none" stroke="#F5A524" stroke-width="4" stroke-dasharray="2 7" stroke-linecap="round"/>
+              <circle cx="18" cy="148" r="7" fill="#fff" stroke="#0F1B2D" stroke-width="3"/>
+              <circle cx="276" cy="28" r="7" fill="#0F1B2D"/>
+              <g transform="translate(134 104)"><path d="M12 30s-10-9-10-16a10 10 0 0 1 20 0c0 7-10 16-10 16z" fill="#F5A524" stroke="#0F1B2D" stroke-width="2"/><circle cx="12" cy="14" r="4" fill="#0F1B2D"/></g>
+            </svg>
+            <span class="tag" style="left:12px;top:12px"><svg class="ic s" style="color:#B26B00"><use href="#detour"/></svg>+2′ παράκαμψη</span>
+            <span class="tag" style="right:12px;bottom:12px">Λιμάνι · 07:35</span>
+          </div>
+          <div class="stats">
+            <div class="stat"><small>Παραλαβή</small><b>07:35</b></div>
+            <div class="stat hl"><small>Παράκαμψη</small><b>+2′</b></div>
+            <div class="stat"><small>Συνεισφορά</small><b>2,37€</b></div>
+          </div>
+          <div class="push"><div class="btn grn"><svg class="ic"><use href="#check"/></svg>Δέχομαι</div><div class="btn ghost">Δεν μπορώ</div></div>
+        </div>
+      </div>
+      <div class="cap"><b>2 · Αίτημα</b>Ο χάρτης δείχνει την παράκαμψη αντί να την περιγράφει. Το δαχτυλίδι λέει πόσο χρόνο έχεις να απαντήσεις. Ανοίγει απευθείας από την ειδοποίηση.<br><code>ask_screen.dart · GET /v1/asks/{id}</code></div>
+    </div>
+
+    <!-- D3 agreed -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">21:03<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="hd"><span class="back"><svg class="ic s"><use href="#back"/></svg></span>Η διαδρομή σου<span class="dots"><span class="on"></span><span class="on"></span><span class="on"></span></span></div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-end">
+            <div><span class="pill okl"><svg class="ic s"><use href="#check"/></svg>Συμφωνήθηκε</span><div class="time" style="color:var(--night);font-size:40px">07:30</div><div class="label" style="margin-top:4px">ΑΥΡΙΟ · ΔΕΥ 14 ΔΕΚ</div></div>
+            <div style="text-align:right"><div class="seats" style="padding:0"><div class="row" style="justify-content:flex-end"><svg class="ic on"><use href="#seat"/></svg><svg class="ic"><use href="#seat"/></svg><svg class="ic"><use href="#seat"/></svg></div></div><div class="label" style="margin-top:4px">1 / 3 ΘΕΣΕΙΣ</div></div>
+          </div>
+          <div class="tl" style="margin-top:6px">
+            <span class="t">07:30</span><span class="ln"><i></i><u></u></span><div class="c"><b>Αφετηρία</b><small>Αλεξανδρούπολη · Κέντρο</small></div>
+            <span class="t" style="color:#B26B00">07:35</span><span class="ln"><i class="p"></i><u></u></span><div class="c"><b>Παραλαβή</b><small>Λιμάνι · μπροστά στον Φάρο</small>
+              <div class="pax"><div class="av">ΓΠ</div><span>Γιώργος · 1 θέση</span><span class="cb"><svg class="ic s"><use href="#chat"/></svg></span></div></div>
+            <span class="t">08:20</span><span class="ln"><i class="e"></i></span><div class="c"><b>Άφιξη</b><small>Κομοτηνή · Κέντρο</small></div>
+          </div>
+          <div class="push"><div class="btn pri"><svg class="ic"><use href="#map"/></svg>Δες το σημείο</div><div class="row2"><div class="sbtn"><svg class="ic s"><use href="#chat"/></svg>Μήνυμα</div><div class="sbtn red"><svg class="ic s"><use href="#x"/></svg>Ακύρωση</div></div></div>
+        </div>
+      </div>
+      <div class="cap"><b>3 · Συμφωνημένη</b>Χρονολόγιο στάσεων: η παραλαβή ξεχωρίζει με κεχριμπαρί. Τα καθίσματα δείχνουν πόσες θέσεις μένουν.<br><code>trip_screen.dart · GET /v1/trips/{id}</code></div>
+    </div>
+  </div>
+
+  <div class="sec">Επιβάτης · 3 οθόνες</div>
+  <div class="grid">
+    <!-- P1 search -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">20:55<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="hd"><span class="back"><svg class="ic s"><use href="#back"/></svg></span>Θέλω θέση<span class="dots"><span class="on"></span><span></span><span></span></span></div>
+          <h2 class="big" style="font-size:23px">Πού θες να πας;</h2>
+          <div class="card" style="position:relative">
+            <div class="fr"><span class="fi"><svg class="ic s"><use href="#pin"/></svg></span><div><small>Από</small><b>Λιμάνι, Αλεξ/πολη</b></div></div>
+            <div class="fr"><span class="fi a"><svg class="ic s"><use href="#flag"/></svg></span><div><small>Προς</small><b>Κομοτηνή</b></div></div>
+            <span class="swap"><svg class="ic s"><use href="#swap"/></svg></span>
+          </div>
+          <div class="seg"><span>Σήμερα</span><span class="on">Αύριο</span><span>Άλλη μέρα</span></div>
+          <div class="card range">
+            <div class="rh"><span class="label">ΦΕΥΓΩ ΜΕΤΑΞΥ</span><b>07:00–08:00</b></div>
+            <div class="track"><span class="sel" style="left:25%;width:25%"></span></div>
+            <div class="ticks"><span>06</span><span>07</span><span>08</span><span>09</span><span>10</span></div>
+          </div>
+          <div class="note"><svg class="ic s"><use href="#bell"/></svg>Σου στέλνουμε ειδοποίηση μόλις δεχτεί ένας οδηγός. Δεν χρειάζεται να ανοίγεις την εφαρμογή.</div>
+          <div class="push"><div class="btn amb"><svg class="ic"><use href="#seat"/></svg>Ζήτησε θέση</div></div>
+        </div>
+      </div>
+      <div class="cap"><b>1 · Αναζήτηση</b>Ίδια φόρμα με του οδηγού, άλλο χρώμα κουμπιού. Ο άξονας ώρας δείχνει ότι ζητάς διάστημα, όχι ακριβή ώρα.<br><code>search_screen.dart + journey_fields.dart · POST /v1/requests</code></div>
+    </div>
+
+    <!-- P2 waiting -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">20:56<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="hd"><span class="back"><svg class="ic s"><use href="#back"/></svg></span>Το αίτημά σου<span class="dots"><span class="on"></span><span class="on"></span><span></span></span></div>
+          <div class="radar"><span class="w"></span><span class="w"></span><span class="w"></span><div class="core"><svg class="ic l"><use href="#car"/></svg></div></div>
+          <div class="center"><h3>Ρωτήσαμε τη Μαρία</h3><p>Φεύγει 07:30 για Κομοτηνή.<br>Θα σου στείλουμε ειδοποίηση μόλις απαντήσει.</p></div>
+          <div class="prog">
+            <div class="done"><i><svg class="ic s"><use href="#check"/></svg></i>Στάλθηκε</div>
+            <div class="now"><i></i>Περιμένει απάντηση</div>
+            <div><i><svg class="ic s" style="color:#CFC8BA"><use href="#seat"/></svg></i>Έχεις θέση</div>
+          </div>
+          <div class="note" style="justify-content:center"><svg class="ic s" style="color:var(--mut)"><use href="#clock"/></svg>Απάντηση έως 21:25</div>
+          <div class="push"><div class="btn pri">Εντάξει</div><div class="btn ghost" style="color:var(--red)">Ακύρωσε το αίτημα</div></div>
+        </div>
+      </div>
+      <div class="cap"><b>2 · Αναμονή</b>Ζωντανός παλμός = «κάτι γίνεται». Η πρόοδος σε 3 βήματα λέει πού είσαι χωρίς λέξεις όπως ask ή booking.<br><code>request_screen.dart · GET /v1/requests/{id}</code></div>
+    </div>
+
+    <!-- P3 confirmed -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">21:02<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="burst"><svg width="200" height="96" viewBox="0 0 200 96" style="position:absolute"><g stroke="#F5A524" stroke-width="3" stroke-linecap="round"><path d="M52 30l-10-6M48 52h-12M54 72l-9 7M148 30l10-6M152 52h12M146 72l9 7"/></g><g fill="#14A06A"><circle cx="40" cy="40" r="3"/><circle cx="162" cy="62" r="3"/></g></svg><div class="cc"><svg class="ic l" style="stroke-width:2.6"><use href="#check"/></svg></div></div>
+          <div class="center"><h3>Έχεις θέση!</h3><p>Η Μαρία σε περιμένει αύριο.</p></div>
+          <div class="mini">
+            <div class="mh"><div><small>ΠΑΡΑΛΑΒΗ · ΑΥΡΙΟ</small><span class="time">07:35</span></div><span class="pill okl"><svg class="ic s"><use href="#shield"/></svg>Κλειδωμένη</span></div>
+            <svg width="100%" height="92" viewBox="0 0 294 92" preserveAspectRatio="xMidYMid slice" style="display:block"><rect width="294" height="92" fill="#E8EDF3"/><path d="M0 30 L294 52 M110 0 L130 92 M0 76 L294 70" stroke="#fff" stroke-width="7"/><path d="M200 0 L215 92" stroke="#fff" stroke-width="4"/><path d="M0 80 Q 60 70 294 86 L294 92 L0 92Z" fill="#CFE0F1"/><circle cx="147" cy="46" r="18" fill="#F5A524" opacity=".25"/><g transform="translate(135 22)"><path d="M12 30s-10-9-10-16a10 10 0 0 1 20 0c0 7-10 16-10 16z" fill="#F5A524" stroke="#0F1B2D" stroke-width="2"/><circle cx="12" cy="14" r="4" fill="#0F1B2D"/></g></svg>
+            <div class="mf"><svg class="ic s" style="color:#B26B00"><use href="#pin"/></svg><div class="mt">Λιμάνι, μπροστά στον Φάρο<small>Αλεξανδρούπολη</small></div></div>
+            <div class="mf"><div class="av a" style="width:30px;height:30px;font-size:11px">ΜΚ</div><div class="mt">Μαρία<small>Toyota Yaris · λευκό</small></div><span class="plate"><b>GR</b><span>ΑΒΗ 1234</span></span></div>
+          </div>
+          <div class="push"><div class="btn pri"><svg class="ic"><use href="#map"/></svg>Δες το σημείο</div><div class="row2"><div class="sbtn"><svg class="ic s"><use href="#chat"/></svg>Μήνυμα</div><div class="sbtn red">Δεν θα έρθω</div></div></div>
+        </div>
+      </div>
+      <div class="cap"><b>3 · Επιβεβαίωση</b>Μία στιγμή χαράς, μετά ό,τι χρειάζεσαι το πρωί: ώρα, σημείο στον χάρτη, αμάξι, πινακίδα.<br><code>trip_screen.dart · GET /v1/requests/{id} → occurrence_id</code></div>
+    </div>
+  </div>
+
+  <div class="sec">Όταν κάτι πάει στραβά</div>
+  <div class="grid">
+    <!-- offline -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">06:50<i><span style="height:5px;opacity:.3"></span><span style="height:8px;opacity:.3"></span><span style="height:11px;opacity:.3"></span></i></div>
+        <div class="scr">
+          <div class="banner"><svg class="ic" style="color:var(--amber)"><use href="#wifioff"/></svg><div>Δεν ενημερώθηκε<small>Τελευταία ενημέρωση χθες 21:02</small></div><span class="rt"><svg class="ic s"><use href="#refresh"/></svg>Ξανά</span></div>
+          <div class="ticket stale">
+            <div class="tk-top">
+              <div class="tk-row"><span class="pill ok"><svg class="ic s"><use href="#check"/></svg>Έχεις θέση</span><span class="tk-day">Σήμερα · Δευ 14 Δεκ</span></div>
+              <div class="time">07:35<small>παραλαβή · σε 45′</small></div>
+              <div class="stops">
+                <span class="dot"></span><span><b>Λιμάνι</b> <small>Αλεξανδρούπολη</small></span><span></span>
+                <span class="bar"></span><span></span><span class="dur">~45′</span>
+                <span class="dot end"></span><span><b>Κέντρο</b> <small>Κομοτηνή</small></span><span></span>
+              </div>
+            </div>
+            <div class="perf"></div>
+            <div class="tk-bot"><div class="av a">ΜΚ</div><div class="who">Μαρία<small>Toyota Yaris · λευκό</small></div><span class="plate"><b>GR</b><span>ΑΒΗ 1234</span></span></div>
+          </div>
+          <div class="note"><svg class="ic s"><use href="#shield"/></svg>Η θέση σου δεν χάθηκε. Δείχνουμε την τελευταία κατάσταση που ξέρουμε μέχρι να επανέλθει το δίκτυο.</div>
+          <div class="push" style="padding-bottom:12px"><div class="btn pri"><svg class="ic"><use href="#map"/></svg>Δες το σημείο</div></div>
+        </div>
+        <div class="nav"><a class="on"><svg class="ic"><use href="#home"/></svg>Αρχική</a><a><svg class="ic"><use href="#route"/></svg>Διαδρομές μου</a><a><svg class="ic"><use href="#user"/></svg>Προφίλ</a></div>
+      </div>
+      <div class="cap"><b>Σφάλμα δικτύου</b>Ποτέ κενή οθόνη στη θέση μιας κράτησης. Το εισιτήριο μένει, ξεθωριασμένο, με σαφή ένδειξη πότε ενημερώθηκε.<br><code>home_screen.dart · τελευταίο snapshot του /v1/home</code></div>
+    </div>
+
+    <!-- expired -->
+    <div class="cell">
+      <div class="phone">
+        <div class="sb">06:00<i><span style="height:5px"></span><span style="height:8px"></span><span style="height:11px"></span></i></div>
+        <div class="scr">
+          <div class="hd"><span class="back"><svg class="ic s"><use href="#back"/></svg></span>Το αίτημά σου</div>
+          <svg width="100%" height="200" viewBox="0 0 294 200" style="border-radius:20px;display:block">
+            <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1D3152"/><stop offset="1" stop-color="#F3B65A"/></linearGradient></defs>
+            <rect width="294" height="200" rx="20" fill="url(#sky)"/>
+            <circle cx="147" cy="128" r="30" fill="#FFD58A"/>
+            <path d="M0 128 L80 96 L130 120 L190 88 L294 124 L294 200 L0 200Z" fill="#14233A" opacity=".55"/>
+            <path d="M0 140 H294 V200 H0Z" fill="#0F1B2D"/>
+            <path d="M120 140 L174 140 L230 200 L64 200Z" fill="#26395A"/>
+            <path d="M147 146 v8 M147 162 v10 M147 180 v14" stroke="#F5A524" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="40" cy="30" r="1.5" fill="#fff"/><circle cx="250" cy="24" r="1.2" fill="#fff"/><circle cx="210" cy="50" r="1" fill="#fff"/>
+          </svg>
+          <div class="center"><h3>Δεν βρέθηκε θέση</h3><p>Κανένας οδηγός για Κομοτηνή<br>αύριο 07:00–08:00.</p></div>
+          <div class="push">
+            <div class="btn amb"><svg class="ic"><use href="#repeat"/></svg>Ψάξε ξανά</div>
+            <div class="row2"><div class="sbtn"><svg class="ic s"><use href="#clock"/></svg>Άλλη ώρα</div><div class="sbtn"><svg class="ic s"><use href="#cal"/></svg>Άλλη μέρα</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>Έληξε η αναζήτηση</b>Άδειος δρόμος την αυγή: η εικόνα λέει «κανείς δεν πήγε» πριν διαβάσεις. Δύο γρήγορες διορθώσεις: ώρα ή μέρα.<br><code>request_screen.dart · status = expired</code></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
