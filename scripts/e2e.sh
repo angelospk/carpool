@@ -197,4 +197,12 @@ STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/auth/refresh" \
 [ "$STATUS" = "200" ] || { echo "   the session did not survive the retry ($STATUS)"; exit 1; }
 echo "   the session is still alive"
 
+step "15. the booking tables are consistent after all of the above"
+# Overbooking, a second live booking for one request, an offer left pending on a
+# cancelled trip, a confirmed seat on a trip that is gone, and a seat counter
+# that disagrees with the bookings. Any row fails the run.
+psql "$DSN" -v ON_ERROR_STOP=1 -f "$(dirname "$0")/check-booking-invariants.sql" \
+  || { echo "   a booking invariant is violated"; exit 1; }
+echo "   no violations"
+
 printf '\n\033[32me2e scenario passed\033[0m\n'

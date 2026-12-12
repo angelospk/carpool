@@ -35,6 +35,12 @@ import (
 type Event string
 
 const (
+	// AskCreated reaches a driver: somebody on their road wants a seat, and the
+	// offer is theirs to answer.
+	AskCreated Event = "ask_created"
+	// BookingConfirmed reaches the passenger whose request a driver accepted.
+	BookingConfirmed Event = "booking_confirmed"
+
 	// BookingCancelledForPassenger is a seat that no longer exists, told to the
 	// person who was going to sit in it. A driver calling off the departure,
 	// their account closing, and their being suspended all reach the passenger
@@ -77,6 +83,8 @@ const (
 // added without the dispatcher's test noticing that nobody wrote its words.
 func All() []Event {
 	return []Event{
+		AskCreated,
+		BookingConfirmed,
 		BookingCancelledForPassenger,
 		BookingCancelledForDriver,
 		ArrangementRequested,
@@ -95,6 +103,9 @@ func All() []Event {
 // what they are being told about, and which one is present depends on the
 // event.
 type Payload struct {
+	// Version is the contract the payload was built under. Rows queued before
+	// there was one have none, and are still read.
+	Version     string    `json:"version,omitempty"`
 	Event       Event     `json:"event"`
 	RecipientID uuid.UUID `json:"recipient_id"`
 
@@ -103,6 +114,11 @@ type Payload struct {
 	// array, and an array of zeroes is not empty — so a value type here would
 	// put "booking_id":"00000000-…" on every arrangement notice, and the app
 	// would be handed an id to a booking that does not exist.
+	// RequestID and TraceID tie a booking's notices to the request that began
+	// it. A seat from a standing arrangement has no request, and is traced by
+	// its booking.
+	RequestID     *uuid.UUID `json:"request_id,omitempty"`
+	TraceID       *uuid.UUID `json:"trace_id,omitempty"`
 	BookingID     *uuid.UUID `json:"booking_id,omitempty"`
 	ArrangementID *uuid.UUID `json:"arrangement_id,omitempty"`
 	OccurrenceID  *uuid.UUID `json:"occurrence_id,omitempty"`
@@ -114,6 +130,10 @@ type Payload struct {
 	Day    string `json:"day,omitempty"`
 	// Count is how many people a nudge is about.
 	Count int `json:"count,omitempty"`
+	// DetourMin is the minutes an ask costs the driver, and Drive marks an ask
+	// on a drive, which is answered from the notification itself.
+	DetourMin float64 `json:"detour_min,omitempty"`
+	Drive     bool    `json:"drive,omitempty"`
 }
 
 // Validate refuses a payload that could not be delivered to anybody, or that
@@ -126,7 +146,7 @@ func (p Payload) Validate() error {
 	switch p.Event {
 	case "":
 		return fmt.Errorf("notices: the payload names no event")
-	case BookingCancelledForPassenger, BookingCancelledForDriver, DriveRetimed, PassengerHere:
+	case BookingCancelledForPassenger, BookingCancelledForDriver, BookingConfirmed, DriveRetimed, PassengerHere:
 		if p.BookingID == nil || *p.BookingID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no booking", p.Event)
 		}
@@ -140,6 +160,10 @@ func (p Payload) Validate() error {
 		}
 		if p.Count < 1 {
 			return fmt.Errorf("notices: %s is about nobody", p.Event)
+		}
+	case AskCreated:
+		if p.AskID == nil || *p.AskID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no ask", p.Event)
 		}
 	case WeekendAsk:
 		if p.PlanID == nil || *p.PlanID == uuid.Nil {
@@ -161,18 +185,62 @@ func (p Payload) Validate() error {
 	return nil
 }
 
-// BookingCancelled builds the notice for a seat that has gone.
+// Trip is what a booking notice says it is about beyond the booking itself: the
+// departure, and the request the seat came from. Request is nil for a seat that
+// came from a standing arrangement.
+type Trip struct {
+	Occurrence uuid.UUID
+	Request    *uuid.UUID
+}
+
+// BookingCancelled builds the notice for a seat that has gone, when the caller
+// knows only the booking. The dispatcher fills in the departure and the request
+// from the booking before the phone sees it.
 //
 // The idempotency key is the booking rather than the booking and the audience,
 // because only one side of a booking is ever told: whoever did not do the
 // cancelling. A booking cancelled twice is a booking that was already not
 // confirmed the second time.
 func BookingCancelled(event Event, recipient, booking uuid.UUID) (outbox.Message, error) {
+	return BookingCancelledOn(event, recipient, booking, Trip{})
+}
+
+// BookingCancelledOn is BookingCancelled for a caller that holds the departure
+// and the request, and so writes them into the notice.
+func BookingCancelledOn(event Event, recipient, booking uuid.UUID, trip Trip) (outbox.Message, error) {
 	if event != BookingCancelledForPassenger && event != BookingCancelledForDriver {
 		return outbox.Message{}, fmt.Errorf("notices: %q is not a cancellation", event)
 	}
-	return message(Payload{Event: event, RecipientID: recipient, BookingID: &booking},
-		"booking_cancelled:"+booking.String())
+	p := Payload{Event: event, RecipientID: recipient, BookingID: &booking, RequestID: trip.Request}
+	if trip.Occurrence != uuid.Nil {
+		p.OccurrenceID = &trip.Occurrence
+	}
+	return message(p, "booking_cancelled:"+booking.String())
+}
+
+// Confirmation builds the notice that a driver accepted. It names the
+// departure and the request as well as the booking, because the app opens the
+// trip from them and a confirmation that names only the booking cannot be
+// opened at all. The key is the booking, so a retried accept tells once.
+func Confirmation(passenger, booking, occurrence, request uuid.UUID) (outbox.Message, error) {
+	if occurrence == uuid.Nil || request == uuid.Nil {
+		return outbox.Message{}, fmt.Errorf("notices: %s names no departure or request", BookingConfirmed)
+	}
+	return message(Payload{Event: BookingConfirmed, RecipientID: passenger, BookingID: &booking,
+		OccurrenceID: &occurrence, RequestID: &request},
+		"booking_confirmed:"+booking.String())
+}
+
+// Ask builds the notice that a driver has an offer to answer. detourMin
+// is what the driver is told it costs, and drive marks an offer on a drive,
+// which is answered from the notification. One per ask.
+func Ask(driver, ask, occurrence, request uuid.UUID, detourMin float64, drive bool) (outbox.Message, error) {
+	if occurrence == uuid.Nil || request == uuid.Nil {
+		return outbox.Message{}, fmt.Errorf("notices: %s names no departure or request", AskCreated)
+	}
+	return message(Payload{Event: AskCreated, RecipientID: driver, AskID: &ask,
+		OccurrenceID: &occurrence, RequestID: &request, DetourMin: detourMin, Drive: drive},
+		"ask:"+ask.String())
 }
 
 // Arrangement builds the notice for one of the four things that can happen to a
@@ -218,6 +286,15 @@ func Offer(passenger, ask uuid.UUID, driver, day string) (outbox.Message, error)
 }
 
 func message(p Payload, key string) (outbox.Message, error) {
+	p.Version = "1"
+	// One correlation id for the life of a booking: the request that began it,
+	// or the booking itself when there was no request.
+	switch {
+	case p.RequestID != nil:
+		p.TraceID = p.RequestID
+	case p.BookingID != nil:
+		p.TraceID = p.BookingID
+	}
 	if err := p.Validate(); err != nil {
 		return outbox.Message{}, err
 	}

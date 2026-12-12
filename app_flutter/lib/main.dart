@@ -6,6 +6,7 @@ import 'core/athens_time.dart';
 import 'data/api.dart';
 import 'data/models.dart';
 import 'platform/drive_tracker.dart';
+import 'platform/notification_router.dart';
 import 'platform/push.dart';
 import 'ui/app_scope.dart';
 import 'ui/ask_screen.dart';
@@ -28,7 +29,38 @@ final RouteObserver<ModalRoute<void>> carpoolRouteObserver = RouteObserver<Modal
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   initAthensTime();
-  runApp(const CarpoolApp());
+  final String baseUrl;
+  try {
+    baseUrl = requireApiUrl();
+  } on StateError catch (error) {
+    // A build with no API_URL has no server to talk to, and must not borrow
+    // one. Say so on the screen and in the log instead of guessing.
+    debugPrint(error.message);
+    runApp(_MissingApiUrl(error.message));
+    return;
+  }
+  runApp(CarpoolApp(baseUrl: baseUrl));
+}
+
+/// What a build without `API_URL` shows in place of the app.
+class _MissingApiUrl extends StatelessWidget {
+  const _MissingApiUrl(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(child: Text(message, textDirection: TextDirection.ltr)),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The app's shell: one Api, one session, one navigator.
@@ -36,7 +68,10 @@ void main() {
 /// Screens are pushed on top of the home screen rather than switched between,
 /// so nobody loses their place in the map when a driver is answered.
 class CarpoolApp extends StatefulWidget {
-  const CarpoolApp({super.key});
+  const CarpoolApp({super.key, required this.baseUrl});
+
+  /// The server this build talks to; see `requireApiUrl`.
+  final String baseUrl;
 
   @override
   State<CarpoolApp> createState() => _CarpoolAppState();
@@ -48,9 +83,9 @@ class _CarpoolAppState extends State<CarpoolApp> {
   /// Null until the stored tokens have been read; then whether a session is on.
   bool? _signedIn;
 
-  /// A notification tapped before sign-in finished. It opens once the home
-  /// screen is up, not while the phone screen is still asking for a number.
-  String? _pendingRoute;
+  /// Turns a tapped notification into a screen once the session is known; one
+  /// tapped before that waits, and one with nobody signed in is dropped.
+  late final TapRouter _taps;
 
   /// Between «Αποσύνδεση» and the tokens being gone: a notification tapped
   /// now belongs to the account leaving, and opens nothing.
@@ -60,13 +95,15 @@ class _CarpoolAppState extends State<CarpoolApp> {
   void initState() {
     super.initState();
     _api = Api(
-      baseUrl: apiUrl,
+      baseUrl: widget.baseUrl,
       tokens: SecureTokenStore(),
+      pushTokens: SecurePushTokenStore(),
       onSessionEnded: _onSessionEnded,
     );
+    _taps = TapRouter(readRequest: _api.requestStatus, open: _openRoute);
     // Registered before the session is read: the callback is what a tap needs,
     // and the tap may have launched the app.
-    Push.listen(_openRoute);
+    Push.listen(_taps.handle);
     _restoreSession();
   }
 
@@ -89,7 +126,9 @@ class _CarpoolAppState extends State<CarpoolApp> {
       // A drive the system killed the app during goes on sharing; one the
       // server already closed stops at its first refused position.
       DriveTracker.resume(_api);
-      _openPendingRoute();
+      _taps.sessionReady();
+    } else {
+      _taps.sessionEnded();
     }
   }
 
@@ -98,6 +137,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
   void _onSessionEnded() {
     // No session, so no position goes anywhere; the service must not run on.
     DriveTracker.stop(_api, null);
+    _taps.sessionEnded();
     carpoolNavigatorKey.currentState?.popUntil((route) => route.isFirst);
     if (!mounted) return;
     setState(() => _signedIn = false);
@@ -111,42 +151,31 @@ class _CarpoolAppState extends State<CarpoolApp> {
     // Not awaited: nothing on any screen waits for a push token, and a launch
     // that cannot get one must still open.
     Push.register(_api);
-    _openPendingRoute();
+    _taps.sessionReady();
   }
 
   Future<void> _onSignedOut() async {
     _signingOut = true;
-    _pendingRoute = null;
+    _taps.sessionEnded();
     final navigator = carpoolNavigatorKey.currentState;
     navigator?.popUntil((route) => route.isFirst);
     // A drive in progress stops sharing the car's position with the person who
     // started it, and says so while the session can still say anything.
     await DriveTracker.stop(_api, null);
+    // Takes this phone's push token back with the leaving session, then ends it.
     await _api.signOut();
+    // What was drawn for the account that left must not outlive it.
+    await Push.cancelLocal();
     _signingOut = false;
     if (!mounted) return;
     setState(() => _signedIn = false);
   }
 
-  void _openPendingRoute() {
-    final route = _pendingRoute;
-    if (route == null || _signedIn != true) return;
-    _pendingRoute = null;
-    _openRoute(route);
-  }
-
-  /// Opens `'/ask/<id>'`, `'/trip/<id>'`, or the home screen for anything else.
+  /// Opens `'/ask/<id>'`, `'/trip/<id>'`, `'/request/<id>'`, or the home screen for anything else.
   void _openRoute(String route) {
-    if (_signingOut) return;
-    if (_signedIn != true) {
-      _pendingRoute = route;
-      return;
-    }
+    if (_signingOut || _signedIn != true) return;
     final navigator = carpoolNavigatorKey.currentState;
-    if (navigator == null) {
-      _pendingRoute = route;
-      return;
-    }
+    if (navigator == null) return;
     final ask = RegExp(r'^/ask/([0-9a-fA-F-]{1,64})$').firstMatch(route);
     if (ask != null) {
       _openAsk(ask.group(1)!);
@@ -155,6 +184,11 @@ class _CarpoolAppState extends State<CarpoolApp> {
     final trip = RegExp(r'^/trip/([0-9a-fA-F-]{1,64})$').firstMatch(route);
     if (trip != null) {
       _openTrip(trip.group(1)!);
+      return;
+    }
+    final request = RegExp(r'^/request/([0-9a-fA-F-]{1,64})$').firstMatch(route);
+    if (request != null) {
+      _openRequest(request.group(1)!);
       return;
     }
     navigator.popUntil((r) => r.isFirst);

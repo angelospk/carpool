@@ -441,6 +441,61 @@ class OpenRequest {
   final bool askingNow;
 }
 
+/// What the server says about one request: its exact state, and, once a driver
+/// accepted, the booking and trip it became.
+class RequestStatus {
+  const RequestStatus({
+    required this.id,
+    required this.status,
+    required this.originLabel,
+    required this.destinationLabel,
+    required this.windowStart,
+    required this.windowEnd,
+    required this.seats,
+    this.askExpiresAt,
+    this.bookingId,
+    this.occurrenceId,
+    this.serverTime,
+  });
+
+  factory RequestStatus.fromJson(Map<String, dynamic> json) => RequestStatus(
+        id: json['id'] as String,
+        status: json['status'] as String? ?? 'open',
+        originLabel: _label(json['origin_label'], 'Σημείο παραλαβής'),
+        destinationLabel: _label(json['destination_label'], 'Προορισμός'),
+        windowStart: _t(json['window_start']),
+        windowEnd: _t(json['window_end']),
+        seats: (json['seats'] as num?)?.toInt() ?? 1,
+        askExpiresAt: _tn(json['ask_expires_at']),
+        bookingId: json['booking_id'] as String?,
+        occurrenceId: json['occurrence_id'] as String?,
+        serverTime: _tn(json['server_time']),
+      );
+
+  /// A place name, or [fallback] when the server sent none.
+  static String _label(Object? value, String fallback) =>
+      value is String && value.trim().isNotEmpty ? value : fallback;
+
+  final String id;
+
+  /// `open`, `asking`, `matched`, `cancelled`, `expired` or `completed`.
+  final String status;
+  final String originLabel;
+  final String destinationLabel;
+  final DateTime windowStart;
+  final DateTime windowEnd;
+  final int seats;
+  final DateTime? askExpiresAt;
+  final String? bookingId;
+  final String? occurrenceId;
+  final DateTime? serverTime;
+
+  bool get isMatched => status == 'matched' || status == 'completed';
+
+  /// Nothing more will change: the screen stops asking.
+  bool get isFinal => status != 'open' && status != 'asking';
+}
+
 /// A road the preview offers, with the via that makes it an alternative.
 class RouteOption {
   const RouteOption({

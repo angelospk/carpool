@@ -35,6 +35,14 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 		title string
 		body  string
 	}{
+		notices.BookingConfirmed: {
+			"Η διαδρομή σου επιβεβαιώθηκε",
+			"Ο οδηγός δέχτηκε το αίτημά σου.",
+		},
+		notices.AskCreated: {
+			"Νέο αίτημα διαδρομής",
+			"Ένας επιβάτης ζητά μεταφορά, +4 λεπτά.",
+		},
 		notices.BookingCancelledForPassenger: {
 			"Η διαδρομή ακυρώθηκε",
 			"Η κράτησή σου δεν ισχύει πια. Αν το αίτημά σου ισχύει ακόμα, ψάχνουμε ήδη άλλον οδηγό.",
@@ -129,13 +137,13 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			field := "arrangement_id"
 			switch event {
 			case notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver, notices.DriveRetimed,
-				notices.PassengerHere:
+				notices.PassengerHere, notices.BookingConfirmed:
 				field = "booking_id"
 			case notices.DriveNudge:
 				field = "occurrence_id"
 			case notices.WeekendAsk:
 				field = "plan_id"
-			case notices.DriverOffer:
+			case notices.DriverOffer, notices.AskCreated:
 				field = "ask_id"
 			}
 			if got.Data[field] != resource.String() {
@@ -143,7 +151,15 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			}
 			// And nothing else. An id the event does not use has to be absent
 			// rather than present and zero, or the app follows it to a booking
-			// that was never made.
+			// that was never made. The four booking events are the exception
+			// since they became one contract: every id is present, "" when the
+			// event has none, which TestTheBookingNoticesReachTheDeviceAsOneContract
+			// checks exactly.
+			switch event {
+			case notices.BookingConfirmed, notices.AskCreated,
+				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
+				return
+			}
 			for _, absent := range []string{"booking_id", "arrangement_id", "occurrence_id", "plan_id"} {
 				if _, ok := got.Data[absent]; ok && absent != field {
 					t.Errorf("carried %s %v, which this event has none of", absent, got.Data[absent])
@@ -157,6 +173,10 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 	switch event {
 	case notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
 		return notices.BookingCancelled(event, recipient, resource)
+	case notices.BookingConfirmed:
+		return notices.Confirmation(recipient, resource, uuid.New(), uuid.New())
+	case notices.AskCreated:
+		return notices.Ask(recipient, resource, uuid.New(), uuid.New(), 4, false)
 	case notices.DriveRetimed:
 		return notices.Retimed(recipient, resource, time.Date(2026, time.July, 30, 7, 0, 0, 0, time.UTC))
 	case notices.DriveNudge:

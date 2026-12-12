@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"carpool/internal/notices"
+	"carpool/internal/outbox"
 )
 
 // A notice that could not be delivered must not be buildable.
@@ -108,5 +109,97 @@ func TestWhatIsBuiltIsWhatIsRead(t *testing.T) {
 	}
 	if p.BookingID == nil || *p.BookingID != booking {
 		t.Errorf("came back naming %v, want %s", p.BookingID, booking)
+	}
+}
+
+// The four booking notices carry one contract: every id the app needs to open
+// the right screen, built once here so no producer hand-rolls a subset of them.
+// The bug this closes: the passenger's confirmation named a booking and a
+// request but not the departure, so the app could not open the trip.
+func TestTheBookingNoticesCarryTheWholeContract(t *testing.T) {
+	recipient, request, booking, occurrence, ask := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	detour := 4.0
+
+	confirmed, err := notices.Confirmation(recipient, booking, occurrence, request)
+	if err != nil {
+		t.Fatalf("BookingConfirmed: %v", err)
+	}
+	cancelled, err := notices.BookingCancelledOn(notices.BookingCancelledForDriver, recipient, booking,
+		notices.Trip{Occurrence: occurrence, Request: &request})
+	if err != nil {
+		t.Fatalf("BookingCancelledOn: %v", err)
+	}
+	asked, err := notices.Ask(recipient, ask, occurrence, request, detour, true)
+	if err != nil {
+		t.Fatalf("AskCreated: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		msg  outbox.Message
+		key  string
+		want map[string]string
+	}{
+		{"confirmed", confirmed, "booking_confirmed:" + booking.String(), map[string]string{
+			"version": "1", "event": "booking_confirmed", "recipient_id": recipient.String(),
+			"request_id": request.String(), "booking_id": booking.String(),
+			"occurrence_id": occurrence.String(), "trace_id": request.String(),
+		}},
+		{"cancelled", cancelled, "booking_cancelled:" + booking.String(), map[string]string{
+			"version": "1", "event": "booking_cancelled_for_driver", "recipient_id": recipient.String(),
+			"request_id": request.String(), "booking_id": booking.String(),
+			"occurrence_id": occurrence.String(), "trace_id": request.String(),
+		}},
+		{"asked", asked, "ask:" + ask.String(), map[string]string{
+			"version": "1", "event": "ask_created", "recipient_id": recipient.String(),
+			"request_id": request.String(), "ask_id": ask.String(),
+			"occurrence_id": occurrence.String(), "trace_id": request.String(),
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.msg.IdempotencyKey != tc.key {
+				t.Errorf("keyed %q, want %q", tc.msg.IdempotencyKey, tc.key)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(tc.msg.Payload, &got); err != nil {
+				t.Fatal(err)
+			}
+			for k, v := range tc.want {
+				if got[k] != v {
+					t.Errorf("%s = %v, want %s (payload %s)", k, got[k], v, tc.msg.Payload)
+				}
+			}
+		})
+	}
+}
+
+// A confirmation or an offer that cannot name its departure and request is the
+// bug itself, so it is not built.
+func TestABookingNoticeThatCannotNameItsTripIsNotBuilt(t *testing.T) {
+	a, b, c, d := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for name, build := range map[string]func() error{
+		"a confirmation with no departure": func() error {
+			_, err := notices.Confirmation(a, b, uuid.Nil, d)
+			return err
+		},
+		"a confirmation with no request": func() error {
+			_, err := notices.Confirmation(a, b, c, uuid.Nil)
+			return err
+		},
+		"an ask with no departure": func() error {
+			_, err := notices.Ask(a, b, uuid.Nil, d, 3, false)
+			return err
+		},
+		"an ask for nobody": func() error {
+			_, err := notices.Ask(uuid.Nil, b, c, d, 3, false)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := build(); err == nil {
+				t.Fatal("it was built and would have been queued")
+			}
+		})
 	}
 }

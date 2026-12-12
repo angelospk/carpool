@@ -11,6 +11,11 @@ export function destinationOf(data: Record<string, unknown> | undefined | null):
   if (!data) return null;
   const ask = data.ask_id;
   if (typeof ask === 'string' && ID.test(ask)) return `/ask/${ask}`;
+  // These two reach a passenger and name the departure too, but it is the
+  // driver's: /trip/<id> is not theirs to open. Their booking is on home.
+  if (data.event === 'booking_cancelled_for_passenger' || data.event === 'booking_confirmed') {
+    return '/(tabs)';
+  }
   // A nudge is about one of the driver's own departures: open it, where the
   // «Φεύγω» card is.
   const occurrence = data.occurrence_id;

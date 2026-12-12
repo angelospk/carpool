@@ -250,6 +250,7 @@ func NewRouter(deps Deps) http.Handler {
 				r.Delete("/me", deps.handleDeleteMe)
 			}
 			r.Put("/me/push-token", deps.handlePutPushToken)
+			r.Delete("/me/push-token", deps.handleDeletePushToken)
 
 			// A driver seeing and retiring their own routes. Reads and writes
 			// the pool directly, so there is no collaborator to guard on.
@@ -258,6 +259,9 @@ func NewRouter(deps Deps) http.Handler {
 			// What the caller is still waiting on. Read-only over the pool, so
 			// it sits outside the matcher's guard below — see the handler.
 			r.Get("/requests/mine", deps.handleMyRequests)
+			// One request, with the state the server derives for it. Read-only
+			// too; the static /mine above wins over the {id} here.
+			r.Get("/requests/{id}", deps.handleGetRequest)
 
 			// The other direction: which roads people are waiting on, for a
 			// driver deciding whether publishing is worth it. Counts only, and

@@ -2,7 +2,9 @@ package asks_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +14,9 @@ import (
 
 	"carpool/internal/asks"
 	"carpool/internal/clock"
+	"carpool/internal/dispatch"
+	"carpool/internal/outbox"
+	"carpool/internal/push"
 	"carpool/internal/store"
 	"carpool/internal/store/testdb"
 )
@@ -181,6 +186,77 @@ func TestAcceptQueuesAConfirmationForThePassenger(t *testing.T) {
 		Scan(&queued), "outbox")
 	if queued != 1 {
 		t.Fatalf("queued %d confirmations, want 1", queued)
+	}
+
+	// The row names the booking, the request and the exact departure, so the
+	// app can open the trip the confirmation is about.
+	bookingID := f.bookingOf(f.askID)
+	var raw []byte
+	must(t, f.pool.QueryRow(context.Background(),
+		`SELECT payload FROM outbox WHERE idempotency_key = $1`, "booking_confirmed:"+bookingID.String()).
+		Scan(&raw), "outbox payload")
+	var got map[string]any
+	must(t, json.Unmarshal(raw, &got), "payload json")
+	for field, want := range map[string]string{
+		"version": "1", "event": "booking_confirmed", "recipient_id": f.passengerID.String(),
+		"request_id": f.requestID.String(), "booking_id": bookingID.String(),
+		"occurrence_id": f.occurrenceID.String(), "trace_id": f.requestID.String(),
+	} {
+		if got[field] != want {
+			t.Errorf("payload %s = %v, want %s", field, got[field], want)
+		}
+	}
+}
+
+func (f *fixture) bookingOf(askID uuid.UUID) uuid.UUID {
+	f.t.Helper()
+	var id uuid.UUID
+	must(f.t, f.pool.QueryRow(context.Background(),
+		`SELECT id FROM bookings WHERE ask_id = $1`, askID).Scan(&id), "booking of the ask")
+	return id
+}
+
+// The bug this step exists for: the phone got a confirmation and could not open
+// the trip, because what reached it named a booking and a request but not the
+// departure. Checked on what the push provider is handed after the dispatcher
+// has read the row, since the row is not what the phone sees.
+func TestBookingConfirmedPushContainsExactOccurrence(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO push_tokens (token, user_id, platform) VALUES ('passenger-phone', $1, 'android')`,
+		f.passengerID); err != nil {
+		t.Fatalf("seeding the passenger's device: %v", err)
+	}
+	if _, err := f.service().Accept(ctx, f.askID, f.driverID); err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	bookingID := f.bookingOf(f.askID)
+
+	var msg outbox.Message
+	must(t, f.pool.QueryRow(ctx, `
+		SELECT kind, idempotency_key, payload FROM outbox WHERE idempotency_key = $1`,
+		"booking_confirmed:"+bookingID.String()).Scan(&msg.Kind, &msg.IdempotencyKey, &msg.Payload), "outbox row")
+
+	sender := &push.Fake{}
+	router := dispatch.NewRouter(f.pool, f.clock, sender, func(context.Context, uuid.UUID) error { return nil })
+	if err := router.Handle(ctx, msg); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	sent := sender.Sent()
+	if len(sent) != 1 || sent[0].Token != "passenger-phone" {
+		t.Fatalf("sent %+v, want one notification to the passenger's phone", sent)
+	}
+	want := map[string]any{
+		"version": "1", "event": "booking_confirmed",
+		"idempotency_key": "booking_confirmed:" + bookingID.String(),
+		"request_id":      f.requestID.String(), "ask_id": "",
+		"booking_id":    bookingID.String(),
+		"occurrence_id": f.occurrenceID.String(), "trace_id": f.requestID.String(),
+	}
+	if !reflect.DeepEqual(sent[0].Data, want) {
+		t.Errorf("the phone got\n  %v\nwant\n  %v", sent[0].Data, want)
 	}
 }
 

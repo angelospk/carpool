@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -168,7 +169,8 @@ func (s *Service) Cancel(ctx context.Context, bookingID, userID uuid.UUID) error
 	if !byDriver {
 		recipient, event = driverID, notices.BookingCancelledForDriver
 	}
-	notice, err := notices.BookingCancelled(event, recipient, bookingID)
+	notice, err := notices.BookingCancelledOn(event, recipient, bookingID,
+		notices.Trip{Occurrence: occurrenceID, Request: request})
 	if err != nil {
 		return fmt.Errorf("bookings: %w", err)
 	}
@@ -189,7 +191,27 @@ func (s *Service) Cancel(ctx context.Context, bookingID, userID uuid.UUID) error
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("bookings: commit: %w", err)
 	}
+	actor := "passenger"
+	if byDriver {
+		actor = "driver"
+	}
+	slog.Info("booking.cancelled", bookingTrace(bookingID, occurrenceID, request, "by", actor)...)
+	slog.Info("push.enqueued", bookingTrace(bookingID, occurrenceID, request, "event", string(event))...)
 	return nil
+}
+
+// bookingTrace is what every log line about one booking carries, so the story
+// of a request can be followed across the services by any id on it. Ids and
+// plain words only. The trace is the request, or the booking when the seat came
+// from a standing arrangement and had none.
+func bookingTrace(booking, occurrence uuid.UUID, request *uuid.UUID, more ...any) []any {
+	trace, req := booking.String(), ""
+	if request != nil {
+		trace, req = request.String(), request.String()
+	}
+	return append([]any{
+		"request_id", req, "booking_id", booking, "occurrence_id", occurrence, "trace_id", trace,
+	}, more...)
 }
 
 // CancelOccurrence is a driver calling off one departure.
@@ -322,8 +344,9 @@ func (s *Service) CancelOccurrence(ctx context.Context, occurrenceID, userID uui
 	}
 
 	for _, c := range affected {
-		notice, err := notices.BookingCancelled(
-			notices.BookingCancelledForPassenger, c.passenger, c.booking)
+		notice, err := notices.BookingCancelledOn(
+			notices.BookingCancelledForPassenger, c.passenger, c.booking,
+			notices.Trip{Occurrence: occurrenceID, Request: c.request})
 		if err != nil {
 			return fmt.Errorf("bookings: %w", err)
 		}
@@ -340,6 +363,11 @@ func (s *Service) CancelOccurrence(ctx context.Context, occurrenceID, userID uui
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("bookings: commit: %w", err)
+	}
+	for _, c := range affected {
+		slog.Info("booking.cancelled", bookingTrace(c.booking, occurrenceID, c.request, "by", "driver")...)
+		slog.Info("push.enqueued", bookingTrace(c.booking, occurrenceID, c.request,
+			"event", string(notices.BookingCancelledForPassenger))...)
 	}
 	return nil
 }

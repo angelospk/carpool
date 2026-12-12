@@ -25,3 +25,19 @@ test('a nudge opens the departure it is about', () => {
   expect(destinationOf({ occurrence_id: 'c0ffee-1' })).toBe('/trip/c0ffee-1');
   expect(destinationOf({ occurrence_id: '../x' })).toBe('/(tabs)');
 });
+
+// The four booking events carry every id, occurrence_id included. For the two
+// that reach a passenger, that departure is somebody else's: /trip/<id> is the
+// driver's own screen and 404s for them. They land on home, where the booking
+// is listed, as they did before the ids were there.
+test('a passenger notice opens home even though it names the departure', () => {
+  const ids = { ask_id: '', booking_id: 'b-1', occurrence_id: 'c0ffee-1', request_id: 'r-1', trace_id: 'r-1' };
+  expect(destinationOf({ ...ids, event: 'booking_cancelled_for_passenger' })).toBe('/(tabs)');
+  expect(destinationOf({ ...ids, event: 'booking_confirmed' })).toBe('/(tabs)');
+});
+
+// The driver's side of the same events still opens the departure.
+test('a driver notice that names the departure opens it', () => {
+  const ids = { ask_id: '', booking_id: 'b-1', occurrence_id: 'c0ffee-1', request_id: 'r-1', trace_id: 'r-1' };
+  expect(destinationOf({ ...ids, event: 'booking_cancelled_for_driver' })).toBe('/trip/c0ffee-1');
+});

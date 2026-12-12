@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:carpool/data/api.dart';
 import 'package:carpool/ui/messages.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -85,6 +86,263 @@ void main() {
       );
       await api.signOut();
       expect(seen, isEmpty);
+    });
+  });
+
+  group('sign-out and this device\'s push token', () {
+    const pushToken = 'ExponentPushToken[synthetic-device-token]';
+
+    test('logoutRevokesTokenBeforeClearingSession', () async {
+      final seen = <String>[];
+      final bodies = <String, Object?>{};
+      final accessAtRevoke = <String?>[];
+      final tokens = MemoryTokenStore(access: 'a-A', refresh: 'r-A');
+      final pushTokens = MemoryPushTokenStore();
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        pushTokens: pushTokens,
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? ''}');
+          if (req.body.isNotEmpty) bodies['${req.method} ${req.url.path}'] = jsonDecode(req.body);
+          if (req.method == 'DELETE') accessAtRevoke.add((await tokens.read())?.access);
+          return http.Response('', 204);
+        }),
+      );
+      await api.registerPushToken(pushToken, 'android');
+      await api.signOut();
+
+      expect(seen, [
+        'PUT /v1/me/push-token Bearer a-A',
+        'DELETE /v1/me/push-token Bearer a-A',
+        'POST /v1/auth/logout ',
+      ]);
+      expect(bodies['DELETE /v1/me/push-token'], {'token': pushToken});
+      // The old session was still on the phone when the revoke went out.
+      expect(accessAtRevoke, ['a-A']);
+      expect(await tokens.read(), isNull);
+      expect(await pushTokens.read(), isNull);
+      expect(api.lastPushRevokeError, isNull);
+    });
+
+    test('revokes with a fresh access token when the old one expired', () async {
+      final seen = <String>[];
+      final tokens = MemoryTokenStore(access: 'old', refresh: 'r1');
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        pushTokens: MemoryPushTokenStore(pushToken),
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? ''}');
+          if (req.url.path == '/v1/auth/refresh') {
+            return json({'access_token': 'new', 'refresh_token': 'r2'});
+          }
+          if (req.method == 'DELETE' && req.headers['authorization'] == 'Bearer old') {
+            return json({}, 401);
+          }
+          return http.Response('', 204);
+        }),
+      );
+      await api.signOut();
+      expect(seen, [
+        'DELETE /v1/me/push-token Bearer old',
+        'POST /v1/auth/refresh ',
+        'DELETE /v1/me/push-token Bearer new',
+        'POST /v1/auth/logout ',
+      ]);
+      expect(await tokens.read(), isNull);
+      expect(api.lastPushRevokeError, isNull);
+    });
+
+    test('offlineLogoutClearsLocalState', () async {
+      final tokens = MemoryTokenStore(access: 'a-A', refresh: 'r-A');
+      final pushTokens = MemoryPushTokenStore(pushToken);
+      var ended = 0;
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        pushTokens: pushTokens,
+        onSessionEnded: () => ended++,
+        client: MockClient((req) async => throw http.ClientException('offline')),
+      );
+      final session = api.session;
+      await api.signOut();
+      expect(await tokens.read(), isNull);
+      expect(await pushTokens.read(), isNull);
+      expect(api.session, isNot(session));
+      // The limit is recorded: the server still holds this phone's token for
+      // the account that left, until the next sign-in moves it.
+      expect(api.lastPushRevokeError, contains('offline'));
+      expect(ended, 0);
+    });
+
+    test('a server that refuses the revoke is recorded, and sign-out finishes', () async {
+      final tokens = MemoryTokenStore(access: 'a-A', refresh: 'r-A');
+      final pushTokens = MemoryPushTokenStore(pushToken);
+      final seen = <String>[];
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        pushTokens: pushTokens,
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path}');
+          if (req.method == 'DELETE') return refusal(500, 'internal');
+          return http.Response('', 204);
+        }),
+      );
+      await api.signOut();
+      expect(seen, ['DELETE /v1/me/push-token', 'POST /v1/auth/logout']);
+      expect(await tokens.read(), isNull);
+      expect(await pushTokens.read(), isNull);
+      expect(api.lastPushRevokeError, isNotNull);
+    });
+
+    test('with no push token held, nothing is revoked', () async {
+      final seen = <String>[];
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: MemoryTokenStore(access: 'a', refresh: 'r'),
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path}');
+          return http.Response('', 204);
+        }),
+      );
+      await api.signOut();
+      expect(seen, ['POST /v1/auth/logout']);
+      expect(api.lastPushRevokeError, isNull);
+    });
+
+    test('a registration still on the wire at sign-out is settled, then revoked', () async {
+      final seen = <String>[];
+      final putAnswer = Completer<http.Response>();
+      final tokens = MemoryTokenStore(access: 'a-A', refresh: 'r-A');
+      final pushTokens = MemoryPushTokenStore();
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        pushTokens: pushTokens,
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? ''}');
+          if (req.method == 'PUT') return putAnswer.future;
+          if (req.url.path == '/v1/auth/otp/verify') {
+            return json({'access_token': 'a-B', 'refresh_token': 'r-B'});
+          }
+          return http.Response('', 204);
+        }),
+      );
+      final registering = api.registerPushToken(pushToken, 'android');
+      await pumpEventQueue();
+      expect(seen, ['PUT /v1/me/push-token Bearer a-A']);
+
+      final signingOut = api.signOut();
+      await pumpEventQueue();
+      // Nothing is revoked while the server may still be taking the token.
+      expect(seen, ['PUT /v1/me/push-token Bearer a-A']);
+
+      // A registration that starts during sign-out is refused here.
+      await api.registerPushToken('ExponentPushToken[other]', 'android');
+      expect(seen, ['PUT /v1/me/push-token Bearer a-A']);
+
+      putAnswer.complete(http.Response('', 204));
+      await registering;
+      await signingOut;
+
+      // The late PUT landed for account A, so the revoke still goes out, with A's session.
+      expect(seen, [
+        'PUT /v1/me/push-token Bearer a-A',
+        'DELETE /v1/me/push-token Bearer a-A',
+        'POST /v1/auth/logout ',
+      ]);
+      expect(await pushTokens.read(), isNull);
+      expect(await tokens.read(), isNull);
+      expect(api.lastPushRevokeError, isNull);
+
+      // The next account registers the token again and keeps it.
+      await api.verifyOtp('+30690', '123456');
+      await api.registerPushToken(pushToken, 'android');
+      expect(seen.last, 'PUT /v1/me/push-token Bearer a-B');
+      expect(await pushTokens.read(), pushToken);
+    });
+
+    test('a registration that never answers is still revoked at sign-out', () {
+      fakeAsync((async) {
+        final seen = <String>[];
+        final pushTokens = MemoryPushTokenStore();
+        final api = Api(
+          baseUrl: 'http://api',
+          tokens: MemoryTokenStore(access: 'a-A', refresh: 'r-A'),
+          pushTokens: pushTokens,
+          client: MockClient((req) async {
+            seen.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? ''}');
+            if (req.method == 'PUT') return Completer<http.Response>().future;
+            return http.Response('', 204);
+          }),
+        );
+        api.registerPushToken(pushToken, 'android').ignore();
+        async.flushMicrotasks();
+        var done = false;
+        api.signOut().then((_) => done = true);
+        // Well past the old five-second wait: still waiting for the PUT.
+        async.elapse(const Duration(seconds: 10));
+        expect(seen, ['PUT /v1/me/push-token Bearer a-A']);
+        async.elapse(const Duration(seconds: 25));
+        async.flushMicrotasks();
+        expect(done, isTrue);
+        // The token whose registration never answered is revoked as account A.
+        expect(seen, [
+          'PUT /v1/me/push-token Bearer a-A',
+          'DELETE /v1/me/push-token Bearer a-A',
+          'POST /v1/auth/logout ',
+        ]);
+      });
+    });
+
+    test('a registration that fails while sign-out waits is not revoked', () async {
+      final seen = <String>[];
+      final putAnswer = Completer<http.Response>();
+      final pushTokens = MemoryPushTokenStore();
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: MemoryTokenStore(access: 'a-A', refresh: 'r-A'),
+        pushTokens: pushTokens,
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path}');
+          if (req.method == 'PUT') return putAnswer.future;
+          return http.Response('', 204);
+        }),
+      );
+      final registering = api.registerPushToken(pushToken, 'android');
+      registering.ignore();
+      await pumpEventQueue();
+      final signingOut = api.signOut();
+      await pumpEventQueue();
+      putAnswer.complete(refusal(500, 'internal'));
+      await signingOut;
+      expect(seen, ['PUT /v1/me/push-token', 'POST /v1/auth/logout']);
+      expect(await pushTokens.read(), isNull);
+    });
+
+    test('the next sign-in registers the token again, as the new account', () async {
+      final seen = <String>[];
+      final tokens = MemoryTokenStore(access: 'a-A', refresh: 'r-A');
+      final pushTokens = MemoryPushTokenStore(pushToken);
+      final api = Api(
+        baseUrl: 'http://api',
+        tokens: tokens,
+        pushTokens: pushTokens,
+        client: MockClient((req) async {
+          seen.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? ''}');
+          if (req.url.path == '/v1/auth/otp/verify') {
+            return json({'access_token': 'a-B', 'refresh_token': 'r-B'});
+          }
+          return http.Response('', 204);
+        }),
+      );
+      await api.signOut();
+      await api.verifyOtp('+30690', '123456');
+      await api.registerPushToken(pushToken, 'android');
+      expect(seen.last, 'PUT /v1/me/push-token Bearer a-B');
+      expect(await pushTokens.read(), pushToken);
     });
   });
 

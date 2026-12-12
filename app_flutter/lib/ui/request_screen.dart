@@ -22,83 +22,120 @@ class RequestScreen extends StatefulWidget {
   State<RequestScreen> createState() => _RequestScreenState();
 }
 
-class _RequestScreenState extends State<RequestScreen> {
+class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserver {
   Timer? _poll;
 
-  OpenRequest? _request;
-  TripSummary? _matched;
+  RequestStatus? _status;
 
-  bool _loaded = false;
   bool _failed = false;
+  bool _reading = false;
+  bool _opened = false;
   String? _outcome;
+
+  /// The app is in the foreground.
+  bool _resumed = true;
+
+  /// This screen is the one on top: no other route covers it.
+  bool _onTop = true;
+
+  /// Only a screen the person can see reads, and opens another one.
+  bool get _live => _resumed && _onTop;
+
+  /// Nothing more to read, and nothing left to open.
+  bool get _done {
+    final status = _status;
+    return status != null && status.isFinal && (!status.isMatched || _opened);
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
-    // Every fifteen seconds: the count of drivers asked climbs while somebody
-    // sits here, and a driver accepting is what closes the request.
-    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _refresh());
+    _startPolling();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs again when a route is pushed over this one, and when it is popped.
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    final returned = onTop && !_onTop;
+    _onTop = onTop;
+    // The answer may have come while another screen was on top.
+    if (returned && _resumed && !_done) {
+      _refresh();
+      if (_poll == null) _startPolling();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasResumed = _resumed;
+    _resumed = state == AppLifecycleState.resumed;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        // Read at once: the answer may have come while the phone was away.
+        if (!wasResumed && !_done) _refresh();
+        if (_poll == null && !_done) _startPolling();
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _stopPolling();
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
+  // Every fifteen seconds: the count of drivers asked climbs while somebody
+  // sits here, and a driver accepting is what closes the request.
+  void _startPolling() {
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _refresh());
+  }
+
+  void _stopPolling() {
+    _poll?.cancel();
+    _poll = null;
+  }
+
+  /// Asks the server for the exact state of this request. Nothing is guessed
+  /// from other lists: a matched request names its own trip.
+  ///
+  /// It does not read while the screen is covered or the app is away, and an
+  /// answer that arrives then is kept but opens nothing: coming back reads
+  /// again and opens the trip the server names.
   Future<void> _refresh() async {
+    if (_reading || !_live) return;
+    _reading = true;
     try {
-      final requests = await widget.api.myRequests();
+      final status = await widget.api.requestStatus(widget.requestId);
       if (!mounted) return;
-      OpenRequest? mine;
-      for (final request in requests) {
-        if (request.id == widget.requestId) mine = request;
-      }
-      if (mine != null) {
-        setState(() {
-          _request = mine;
-          _matched = null;
-          _loaded = true;
-          _failed = false;
-        });
-        return;
-      }
-      // It left the open list: a driver took it, or it was cancelled or
-      // expired. Only the first of those has somewhere to go. Once found, the
-      // match stays: the request it was found from is gone by the next poll.
-      if (_matched != null) return;
-      final trips = await widget.api.upcomingTrips();
-      if (!mounted) return;
-      TripSummary? match;
-      final known = _request;
-      if (known != null) {
-        for (final trip in trips) {
-          // The same road is not enough: another day's ride on it is not this
-          // request's. The server names no link, so the window has to agree.
-          if (trip.originLabel == known.originLabel &&
-              trip.destinationLabel == known.destinationLabel &&
-              !trip.departEarliest.isAfter(known.windowEnd) &&
-              !trip.departLatest.isBefore(known.windowStart)) {
-            match = trip;
-            break;
-          }
-        }
-      }
       setState(() {
-        _request = null;
-        _matched = match;
-        _loaded = true;
+        _status = status;
         _failed = false;
       });
+      // A match seen while covered is not done until its trip opens.
+      if (_done) _stopPolling();
+      final trip = status.occurrenceId;
+      if (status.isMatched && trip != null && !_opened && _live) {
+        _opened = true;
+        _openTrip(trip);
+      }
     } catch (_) {
       if (!mounted) return;
       // A failed poll keeps whatever the screen already shows. Only a first
-      // load that fails replaces the request with news that it could not be
-      // read.
-      setState(() {
-        if (!_loaded) _failed = true;
-      });
+      // read that fails says the request could not be read.
+      if (_status == null) setState(() => _failed = true);
+    } finally {
+      _reading = false;
     }
   }
 
@@ -152,7 +189,8 @@ class _RequestScreenState extends State<RequestScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final request = _request;
+    final status = _status;
+    final waiting = status != null && !status.isFinal;
     return Scaffold(
       appBar: AppBar(title: const Text('Το αίτημά σου')),
       body: SafeArea(
@@ -161,66 +199,49 @@ class _RequestScreenState extends State<RequestScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!_loaded && !_failed)
+              if (status == null && !_failed)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (_failed && request == null)
+              else if (status == null)
                 Text('Δεν φόρτωσε το αίτημά σου.', style: TextStyle(color: theme.colorScheme.error))
-              else if (request != null) ...[
+              else ...[
                 Text(
-                  '${request.originLabel} → ${request.destinationLabel}',
+                  '${status.originLabel} → ${status.destinationLabel}',
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${athensDay(request.windowStart)} · '
-                  '${athensHm(request.windowStart)}–${athensHm(request.windowEnd)}'
-                  ' · ${request.seats} ${request.seats == 1 ? "θέση" : "θέσεις"}',
+                  '${athensDay(status.windowStart)} · '
+                  '${athensHm(status.windowStart)}–${athensHm(status.windowEnd)}'
+                  ' · ${status.seats} ${status.seats == 1 ? "θέση" : "θέσεις"}',
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 20),
                 Row(
                   children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary,
-                        shape: BoxShape.circle,
+                    if (waiting)
+                      Container(
+                        width: 10,
+                        height: 10,
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        request.askingNow
-                            ? 'Ρωτάμε οδηγό… (${request.driversAsked} ρωτήθηκαν)'
-                            : 'Περιμένουμε οδηγό στον δρόμο σου',
-                        style: theme.textTheme.titleSmall,
-                      ),
+                      child: Text(_stateText(status), style: theme.textTheme.titleSmall),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'Μπορείς να κλείσεις την εφαρμογή. Θα σου έρθει ειδοποίηση μόλις '
-                  'κάποιος οδηγός δεχτεί.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ] else ...[
-                Text(
-                  _matched != null
-                      ? 'Ένας οδηγός ανέλαβε τη διαδρομή σου.'
-                      : 'Αυτό το αίτημα δεν είναι πια ανοιχτό.',
-                  style: theme.textTheme.titleMedium,
-                ),
-                if (_matched != null) ...[
-                  const SizedBox(height: 8),
+                if (waiting) ...[
+                  const SizedBox(height: 12),
                   Text(
-                    '${_matched!.originLabel} → ${_matched!.destinationLabel} · '
-                    '${athensHm(_matched!.departEarliest)}',
-                    style: theme.textTheme.bodyMedium,
+                    'Μπορείς να κλείσεις την εφαρμογή. Θα σου έρθει ειδοποίηση μόλις '
+                    'κάποιος οδηγός δεχτεί.',
+                    style: theme.textTheme.bodySmall,
                   ),
                 ],
               ],
@@ -229,15 +250,15 @@ class _RequestScreenState extends State<RequestScreen> {
                 Text(_outcome!, style: TextStyle(color: theme.colorScheme.error)),
               ],
               const SizedBox(height: 24),
-              if (request != null)
+              if (waiting)
                 OutlinedButton(
                   onPressed: _cancel,
                   child: const Text('Ακύρωση αιτήματος'),
                 ),
-              if (_matched != null) ...[
+              if (status != null && status.isMatched && status.occurrenceId != null) ...[
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: () => _openTrip(_matched!.id),
+                  onPressed: () => _openTrip(status.occurrenceId!),
                   child: const Text('Άνοιξε τη διαδρομή'),
                 ),
               ],
@@ -252,4 +273,13 @@ class _RequestScreenState extends State<RequestScreen> {
       ),
     );
   }
+
+  String _stateText(RequestStatus status) => switch (status.status) {
+        'asking' => 'Ρωτάμε οδηγό…',
+        'matched' => 'Ένας οδηγός ανέλαβε τη διαδρομή σου.',
+        'completed' => 'Η διαδρομή ολοκληρώθηκε.',
+        'cancelled' => 'Το αίτημα ακυρώθηκε.',
+        'expired' => 'Το αίτημα έληξε χωρίς οδηγό.',
+        _ => 'Περιμένουμε οδηγό στον δρόμο σου',
+      };
 }

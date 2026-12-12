@@ -72,9 +72,12 @@ func (r *Router) Handle(ctx context.Context, m outbox.Message) error {
 // oldest producers write, and it is read here so that a row queued by the
 // version running before a deploy is still deliverable by the version after it.
 type pushPayload struct {
+	Version       string        `json:"version"`
 	Event         notices.Event `json:"event"`
 	RecipientID   uuid.UUID     `json:"recipient_id"`
 	ArrangementID *uuid.UUID    `json:"arrangement_id"`
+	RequestID     *uuid.UUID    `json:"request_id"`
+	TraceID       *uuid.UUID    `json:"trace_id"`
 
 	AskID       *uuid.UUID `json:"ask_id"`
 	DriverID    *uuid.UUID `json:"driver_id"`
@@ -97,10 +100,24 @@ type pushPayload struct {
 // «Όχι». The app and this name have to agree.
 const DriveOfferCategory = "drive_offer"
 
+// What the router returns for a provider failure in place of the provider's own
+// error, whose text can quote the device token. The permanent one keeps
+// outbox.ErrPermanent in its chain, so the dispatcher's retry-or-dead-letter
+// decision is the one the provider's error would have produced.
+var (
+	errPushFailed   = errors.New("dispatch: the push provider failed to deliver")
+	errPushRejected = fmt.Errorf("%w: the push provider rejected the notification", outbox.ErrPermanent)
+)
+
 func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 	var p pushPayload
 	if err := json.Unmarshal(m.Payload, &p); err != nil {
 		return fmt.Errorf("%w: undecodable push payload: %v", outbox.ErrPermanent, err)
+	}
+
+	p.upgradeLegacy()
+	if err := r.fillTrip(ctx, &p); err != nil {
+		return err
 	}
 
 	recipient, title, body, err := p.notification()
@@ -123,7 +140,7 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 			return err
 		}
 		if !still {
-			slog.Info("dropping a nudge that is no longer true", "key", m.IdempotencyKey)
+			slog.Info("dropping a nudge that is no longer true", p.logArgs(m.IdempotencyKey)...)
 			return nil
 		}
 	}
@@ -134,8 +151,10 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 	}
 	if len(tokens) == 0 {
 		// Nothing to deliver to. Retrying will not conjure a device; the user
-		// reconciles over REST when they next open the app.
-		slog.Info("no live push tokens for recipient", "user", recipient, "key", m.IdempotencyKey)
+		// reconciles over REST when they next open the app. It is not success
+		// either, and the log says so under its own name: a booking confirmation
+		// nobody could be told about must not read like one the provider took.
+		slog.Warn("push.no_token", append(p.logArgs(m.IdempotencyKey), "recipient_id", recipient)...)
 		return nil
 	}
 
@@ -143,21 +162,35 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 	// deduplicate a push it has already acted on, and the id of whatever it is
 	// about so the app can open that rather than the front page.
 	data := map[string]any{"idempotency_key": m.IdempotencyKey}
-	if p.AskID != nil {
-		data["ask_id"] = p.AskID.String()
+	if p.hasContract() {
+		// The four booking events are one contract: every id is present, as a
+		// string, and "" where the event has none. The app switches on the
+		// event and reads the ids it needs, with nothing to test for absence.
+		data["version"] = "1"
+		data["event"] = string(p.Event)
+		data["request_id"] = idString(p.RequestID)
+		data["ask_id"] = idString(p.AskID)
+		data["booking_id"] = idString(p.BookingID)
+		data["occurrence_id"] = idString(p.OccurrenceID)
+		data["trace_id"] = p.trace()
+	} else {
+		if p.AskID != nil {
+			data["ask_id"] = p.AskID.String()
+		}
+		if p.BookingID != nil {
+			data["booking_id"] = p.BookingID.String()
+		}
+		if p.ArrangementID != nil {
+			data["arrangement_id"] = p.ArrangementID.String()
+		}
+		if p.OccurrenceID != nil {
+			data["occurrence_id"] = p.OccurrenceID.String()
+		}
+		if p.PlanID != nil {
+			data["plan_id"] = p.PlanID.String()
+		}
 	}
-	if p.BookingID != nil {
-		data["booking_id"] = p.BookingID.String()
-	}
-	if p.ArrangementID != nil {
-		data["arrangement_id"] = p.ArrangementID.String()
-	}
-	if p.OccurrenceID != nil {
-		data["occurrence_id"] = p.OccurrenceID.String()
-	}
-	if p.PlanID != nil {
-		data["plan_id"] = p.PlanID.String()
-	}
+	logArgs := p.logArgs(m.IdempotencyKey)
 
 	// One message fans out to every device the user has, and the devices fail
 	// independently. The two kinds of failure are kept apart because joining
@@ -167,7 +200,7 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 	var transient, permanent error
 	for _, token := range tokens {
 		n := push.Notification{Token: token, Title: title, Body: body, Data: data}
-		if p.Event == "" && p.AskID != nil && p.Drive {
+		if p.Event == notices.AskCreated && p.Drive {
 			n.CategoryID = DriveOfferCategory
 		}
 		err := r.push.Send(ctx, n)
@@ -186,6 +219,7 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 			// delivered; turning a bookkeeping error into a retry would send it
 			// twice, and the cost of losing one such write is that a live token
 			// looks a few hours staler than it is against a two-year cutoff.
+			slog.Info("push.provider_accepted", logArgs...)
 			if _, dbErr := r.pool.Exec(ctx,
 				`UPDATE push_tokens
 				    SET last_used_at = GREATEST($2, COALESCE(last_used_at, $2))
@@ -196,6 +230,7 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 		case errors.Is(err, push.ErrDeviceNotRegistered):
 			// Prune the dead token, but do not fail the message: the user's
 			// other devices may have received it.
+			slog.Warn("push.provider_rejected", append(logArgs, "reason", "device_not_registered")...)
 			if _, dbErr := r.pool.Exec(ctx,
 				`UPDATE push_tokens SET disabled_at = $2 WHERE token = $1`,
 				token, r.clock.Now()); dbErr != nil {
@@ -205,20 +240,24 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 				transient = errors.Join(transient, fmt.Errorf("dispatch: retiring a dead push token: %w", dbErr))
 			}
 		case errors.Is(err, outbox.ErrPermanent):
-			permanent = errors.Join(permanent, err)
+			slog.Warn("push.provider_rejected", append(logArgs, "reason", "permanent")...)
+			permanent = errPushRejected
 		default:
-			transient = errors.Join(transient, err)
+			transient = errors.Join(transient, errPushFailed)
 		}
 	}
 
 	// A device that can still be reached outranks one that cannot. Retrying
 	// costs the reachable devices a duplicate, which the app drops on the
 	// idempotency key; dead-lettering costs them the notification outright.
+	//
+	// Neither provider error is returned, or logged, as text: a provider's
+	// message can carry the device token, and the outbox logs whatever this
+	// returns and stores it in last_error. What comes back says which kind of
+	// failure it was, which is all the outbox acts on, and the log lines above
+	// name what happened rather than quoting it.
 	if transient != nil {
-		if permanent != nil {
-			slog.Warn("giving up on a device but retrying the message",
-				"key", m.IdempotencyKey, "error", permanent)
-		}
+		slog.Warn("push.retry_scheduled", append(logArgs, "gave_up_on_other_device", permanent != nil)...)
 		return transient
 	}
 	return permanent
@@ -234,26 +273,7 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 // kept only for the rows written before there was anything better.
 func (p pushPayload) notification() (recipient uuid.UUID, title, body string, err error) {
 	if p.Event == "" {
-		var to uuid.UUID
-		switch {
-		case p.BookingID != nil && p.PassengerID != nil:
-			to, title, body = *p.PassengerID, "Η διαδρομή σου επιβεβαιώθηκε",
-				"Ο οδηγός δέχτηκε το αίτημά σου."
-		case p.AskID != nil && p.DriverID != nil && p.Drive:
-			// Read at a glance, in a car: who is where costs what, and what
-			// the two buttons do. No name and no place on a lock screen.
-			to, title, body = *p.DriverID, fmt.Sprintf("Επιβάτης στον δρόμο σου · +%.0f′", p.DetourMin),
-				"«Πάρ' τον» βάζει στάση στον χάρτη σου. Αν δεν απαντήσεις, δεν γίνεται τίποτα."
-		case p.AskID != nil && p.DriverID != nil:
-			to, title, body = *p.DriverID, "Νέο αίτημα διαδρομής",
-				fmt.Sprintf("Ένας επιβάτης ζητά μεταφορά, +%.0f λεπτά.", p.DetourMin)
-		default:
-			return uuid.Nil, "", "", errors.New("push payload names neither an event nor a recipient")
-		}
-		if to == uuid.Nil {
-			return uuid.Nil, "", "", errors.New("push payload names the zero user")
-		}
-		return to, title, body, nil
+		return uuid.Nil, "", "", errors.New("push payload names neither an event nor a recipient")
 	}
 
 	// What the words are is decided before the payload is checked to be
@@ -264,6 +284,16 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 		// The one notice that names a person: the passenger is being asked
 		// about somebody, and "a driver" would not tell them which.
 		body = fmt.Sprintf("Ο/Η %s μπορεί να σε πάρει %s. Το θέλεις;", p.Driver, p.Day)
+	}
+	if ok && p.Event == notices.AskCreated {
+		if p.Drive {
+			// Read at a glance, in a car: who is where costs what, and what
+			// the two buttons do. No name and no place on a lock screen.
+			title, body = fmt.Sprintf("Επιβάτης στον δρόμο σου · +%.0f′", p.DetourMin),
+				"«Πάρ' τον» βάζει στάση στον χάρτη σου. Αν δεν απαντήσεις, δεν γίνεται τίποτα."
+		} else {
+			body = fmt.Sprintf("Ένας επιβάτης ζητά μεταφορά, +%.0f λεπτά.", p.DetourMin)
+		}
 	}
 	if !ok {
 		return uuid.Nil, "", "", fmt.Errorf("nothing to say for event %q", p.Event)
@@ -279,6 +309,109 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	return p.RecipientID, title, body, nil
 }
 
+// upgradeLegacy gives the two shapes that predate the event envelope the event
+// they always meant, so one code path reads old and new rows. Which of the two
+// it was is told by the ids it carries, as it always was; nothing new is ever
+// written in that shape.
+func (p *pushPayload) upgradeLegacy() {
+	if p.Event != "" {
+		return
+	}
+	switch {
+	case p.BookingID != nil && p.PassengerID != nil:
+		p.Event, p.RecipientID = notices.BookingConfirmed, *p.PassengerID
+	case p.AskID != nil && p.DriverID != nil:
+		p.Event, p.RecipientID = notices.AskCreated, *p.DriverID
+	}
+}
+
+// hasContract reports whether the event is one of the four that reach the phone
+// as the single booking contract.
+func (p pushPayload) hasContract() bool {
+	switch p.Event {
+	case notices.AskCreated, notices.BookingConfirmed,
+		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
+		return true
+	}
+	return false
+}
+
+// fillTrip completes a booking notice that names less than the contract asks
+// for. A row queued by the version before this one, or by a producer that holds
+// only the booking, names the booking or the ask and not the departure or the
+// request; both are read from the row it points at, so the phone is never sent
+// a notice it cannot open.
+//
+// A row that is gone is not an error: the notice is still worth sending, and
+// the app resolves what it points at against the server when it is tapped.
+func (r *Router) fillTrip(ctx context.Context, p *pushPayload) error {
+	if !p.hasContract() || (p.OccurrenceID != nil && p.TraceID != nil) {
+		return nil
+	}
+	var query string
+	var id uuid.UUID
+	switch {
+	case p.BookingID != nil:
+		query, id = `SELECT occurrence_id, request_id FROM bookings WHERE id = $1`, *p.BookingID
+	case p.AskID != nil:
+		query, id = `SELECT occurrence_id, request_id FROM asks WHERE id = $1`, *p.AskID
+	default:
+		return nil
+	}
+	var occurrence uuid.UUID
+	var request *uuid.UUID
+	err := r.pool.QueryRow(ctx, query, id).Scan(&occurrence, &request)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("dispatch: completing a notice from its booking: %w", err)
+	}
+	if p.OccurrenceID == nil {
+		p.OccurrenceID = &occurrence
+	}
+	if p.RequestID == nil {
+		p.RequestID = request
+	}
+	// A producer that held only the booking wrote the booking as the trace. Once
+	// the request is known the booking is followed by it, as it is everywhere
+	// else; leaving it would split one story across two ids.
+	if p.RequestID != nil {
+		p.TraceID = p.RequestID
+	}
+	return nil
+}
+
+// trace is the id one booking's story is followed by in the logs: the request
+// that began it, or the booking or ask when there was no request.
+func (p pushPayload) trace() string {
+	for _, id := range []*uuid.UUID{p.TraceID, p.RequestID, p.BookingID, p.AskID} {
+		if id != nil {
+			return id.String()
+		}
+	}
+	return ""
+}
+
+func idString(id *uuid.UUID) string {
+	if id == nil {
+		return ""
+	}
+	return id.String()
+}
+
+// logArgs are the fields every push log line carries, so a booking can be
+// followed from the producer's log to this one by any of its ids. Ids only:
+// never a token, a phone, a name or the words of the notice.
+func (p pushPayload) logArgs(key string) []any {
+	return []any{
+		"event", string(p.Event), "key", key,
+		"request_id", idString(p.RequestID), "ask_id", idString(p.AskID),
+		"booking_id", idString(p.BookingID), "occurrence_id", idString(p.OccurrenceID),
+		"trace_id", p.trace(),
+	}
+}
+
 // say is the app's whole vocabulary: every event, and the words somebody reads
 // on a lock screen because of it.
 //
@@ -288,6 +421,12 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 // first of those is the driver's doing — so none of the three is claimed.
 func say(event notices.Event, count int) (title, body string, ok bool) {
 	switch event {
+	case notices.BookingConfirmed:
+		return "Η διαδρομή σου επιβεβαιώθηκε", "Ο οδηγός δέχτηκε το αίτημά σου.", true
+	case notices.AskCreated:
+		// The body names the detour, which only the payload knows: see
+		// notification.
+		return "Νέο αίτημα διαδρομής", "", true
 	case notices.PassengerHere:
 		return "Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.", true

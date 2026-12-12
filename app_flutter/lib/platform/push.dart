@@ -31,7 +31,7 @@ class Push {
 
   /// One token-refresh listener per process: register runs on every sign-in.
   static bool _refreshListened = false;
-  static void Function(String route)? _open;
+  static void Function(Map<String, dynamic> data)? _onTap;
 
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _deviceKey = 'carpool_push_device_id';
@@ -96,12 +96,24 @@ class Push {
     }
   }
 
-  /// Opens what a tapped notification is about.
+  /// Receives the `data` of every tapped notification.
   ///
   /// The callback is remembered before Firebase is even asked to exist, so a
-  /// tap that launched the app is still acted on once sign-in finishes.
-  static void listen(void Function(String route) open) {
-    _open = open;
+  /// tap that launched the app reaches it; it decides when the session allows
+  /// acting on it.
+  static void listen(void Function(Map<String, dynamic> data) onTap) {
+    _onTap = onTap;
+  }
+
+  /// Takes down the notifications this app drew itself, for the account that
+  /// just signed out. Nothing to do when push never started.
+  static Future<void> cancelLocal() async {
+    if (!_ready) return;
+    try {
+      await _notifications.cancelAll();
+    } catch (error) {
+      debugPrint('local notifications were not cancelled: $error');
+    }
   }
 
   static Future<void> _setUpNotifications() async {
@@ -159,40 +171,9 @@ class Push {
     }
   }
 
-  static void _openRoute(Map<String, dynamic> data) {
-    final open = _open;
-    if (open == null) return;
-    open(_routeOf(data));
-  }
-
-  /// Where a notification's payload says to land, checked for shape before it
-  /// becomes a path: the payload is data from outside the app.
-  static String _routeOf(Map<String, dynamic> data) {
-    final fields = _payloadFields(data);
-    const id = r'^[0-9a-fA-F-]{1,64}$';
-    final ask = fields['ask_id'];
-    if (ask is String && RegExp(id).hasMatch(ask)) return '/ask/$ask';
-    final occurrence = fields['occurrence_id'];
-    if (occurrence is String && RegExp(id).hasMatch(occurrence)) return '/trip/$occurrence';
-    return '';
-  }
-
-  /// The payload's fields, whichever way Expo packed them.
-  ///
-  /// Through Expo the server's data arrives as a JSON string under 'body'; a
-  /// notification the app itself drew has them at the top level.
-  static Map<String, dynamic> _payloadFields(Map<String, dynamic> data) {
-    final body = data['body'];
-    if (body is String && body.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(body);
-        if (decoded is Map) return decoded.cast<String, dynamic>();
-      } catch (_) {
-        // Not JSON, so it is somebody's text: no ids in it.
-      }
-    }
-    return data;
-  }
+  /// Hands a tapped notification's data to whoever [listen]s; reading it is
+  /// `TapRouter`'s work.
+  static void _openRoute(Map<String, dynamic> data) => _onTap?.call(data);
 
   static Future<void> _showForeground(RemoteMessage message) async {
     final notification = message.notification;

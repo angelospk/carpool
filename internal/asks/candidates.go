@@ -747,6 +747,11 @@ func (s *Service) createAsk(
 	// the itinerary as it stands then.
 	pickup, dropoff := req.Origin, req.Destination
 
+	// The start of a booking's trace: this request met this departure. Ids only,
+	// and logged under the request lock, so a race lost above says nothing.
+	slog.Info("match.selected", "request_id", req.ID, "occurrence_id", c.OccurrenceID,
+		"trace_id", req.ID, "offered_by", string(by))
+
 	var askID uuid.UUID
 	err = tx.QueryRow(ctx, `
 		INSERT INTO asks (request_id, occurrence_id, detour_min, detour_km,
@@ -785,22 +790,12 @@ func (s *Service) createAsk(
 			return uuid.Nil, err
 		}
 	} else {
-		payload, err := json.Marshal(map[string]any{
-			"ask_id":        askID,
-			"occurrence_id": c.OccurrenceID,
-			"driver_id":     c.DriverID,
-			"detour_min":    insertion.DetourMin,
-			// A drive's offer is answered with one tap on the notification.
-			"drive": pinned,
-		})
+		// A drive's offer is answered with one tap on the notification.
+		msg, err := notices.Ask(c.DriverID, askID, c.OccurrenceID, req.ID, insertion.DetourMin, pinned)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("asks: encoding ask notification: %w", err)
+			return uuid.Nil, err
 		}
-		if err := outbox.Enqueue(ctx, tx, outbox.Message{
-			Kind:           "push",
-			IdempotencyKey: "ask:" + askID.String(),
-			Payload:        payload,
-		}, s.clock.Now()); err != nil {
+		if err := outbox.Enqueue(ctx, tx, msg, s.clock.Now()); err != nil {
 			return uuid.Nil, err
 		}
 	}
@@ -808,6 +803,16 @@ func (s *Service) createAsk(
 	if err := tx.Commit(ctx); err != nil {
 		return uuid.Nil, fmt.Errorf("asks: commit: %w", err)
 	}
+	// After the commit, so the log never describes a rolled-back ask. Ids only.
+	trace := []any{
+		"request_id", req.ID, "ask_id", askID, "occurrence_id", c.OccurrenceID, "trace_id", req.ID,
+	}
+	slog.Info("ask.created", append(trace, "offered_by", string(by))...)
+	event := notices.AskCreated
+	if by == byDriver {
+		event = notices.DriverOffer
+	}
+	slog.Info("push.enqueued", append(trace, "event", string(event))...)
 	return askID, nil
 }
 

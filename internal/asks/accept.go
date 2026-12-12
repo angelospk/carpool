@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 
 	"carpool/internal/clock"
 	"carpool/internal/match"
+	"carpool/internal/notices"
 	"carpool/internal/outbox"
 	"carpool/internal/tolls"
 )
@@ -497,25 +499,29 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, by aske
 		return uuid.Nil, err
 	}
 
-	payload, err := json.Marshal(map[string]any{
-		"booking_id":   bookingID,
-		"request_id":   requestID,
-		"passenger_id": passengerID,
-	})
+	// The confirmation names the booking, the request and the exact departure:
+	// without the departure the app has nothing to open the trip with.
+	confirmation, err := notices.Confirmation(passengerID, bookingID, occurrenceID, requestID)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("asks: encoding notification: %w", err)
+		return uuid.Nil, fmt.Errorf("asks: building the confirmation: %w", err)
 	}
-	if err := outbox.Enqueue(ctx, tx, outbox.Message{
-		Kind:           "push",
-		IdempotencyKey: "booking_confirmed:" + bookingID.String(),
-		Payload:        payload,
-	}, s.clock.Now()); err != nil {
+	if err := outbox.Enqueue(ctx, tx, confirmation, s.clock.Now()); err != nil {
 		return uuid.Nil, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return uuid.Nil, fmt.Errorf("asks: commit: %w", err)
 	}
+	// Said after the commit, so the log never describes something that was
+	// rolled back. Ids only; the trace is the request.
+	trace := []any{
+		"request_id", requestID, "ask_id", askID, "booking_id", bookingID,
+		"occurrence_id", occurrenceID, "trace_id", requestID,
+	}
+	slog.Info("ask.accepted", trace...)
+	slog.Info("booking.confirmed", trace...)
+	slog.Info("seats.updated", append(trace, "seats_taken", seats, "seats_free", seatsFree-seats)...)
+	slog.Info("push.enqueued", append(trace, "event", string(notices.BookingConfirmed))...)
 	return bookingID, nil
 }
 

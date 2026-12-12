@@ -335,6 +335,9 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not save the request")
 		return
 	}
+	// First event of the booking trace; ids only. ask.created follows when a
+	// driver is selected (internal/asks/candidates.go).
+	slog.Info("request.created", "request_id", requestID, "trace_id", requestID)
 
 	// Approach the first driver straight away. A failure here is not fatal: the
 	// request stays open, and a trip appearing on its corridor wakes it —
@@ -433,6 +436,62 @@ func (d Deps) handleMyRequests(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"requests": out})
+}
+
+// handleGetRequest answers what state one request is in, for its owner. The
+// state is decided in store.ResolveRequestStatus and nowhere else, so the app
+// has nothing left to infer from lists.
+func (d Deps) handleGetRequest(w http.ResponseWriter, r *http.Request) {
+	userID, ok := callerID(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
+		return
+	}
+	requestID, err := uuid.Parse(chiURLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "the request id must be a uuid")
+		return
+	}
+
+	now := d.now()
+	got, err := store.ReadRequestStatus(r.Context(), d.Pool, requestID, userID, now)
+	if errors.Is(err, store.ErrRequestNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "no such request")
+		return
+	}
+	if err != nil {
+		slog.Error("reading request status", "request", requestID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal", "could not read the request")
+		return
+	}
+
+	// The app shows Greek time and the contract carries the zone, so the
+	// instants are written in it rather than in whatever the server runs in.
+	local := func(t time.Time) time.Time {
+		if d.Location != nil {
+			return t.In(d.Location)
+		}
+		return t
+	}
+	var askExpires *time.Time
+	if got.AskExpiresAt != nil {
+		t := local(*got.AskExpiresAt)
+		askExpires = &t
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":                got.ID,
+		"status":            got.Status,
+		"origin_label":      got.OriginLabel,
+		"destination_label": got.DestinationLabel,
+		"window_start":      local(got.WindowStart),
+		"window_end":        local(got.WindowEnd),
+		"seats":             got.Seats,
+		"ask_expires_at":    askExpires,
+		"booking_id":        got.BookingID,
+		"occurrence_id":     got.OccurrenceID,
+		"server_time":       local(now),
+	})
 }
 
 func (d Deps) handleCancelRequest(w http.ResponseWriter, r *http.Request) {
@@ -625,6 +684,39 @@ func (d Deps) handlePutPushToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleDeletePushToken switches off one device's token, for the account that
+// holds it now. The owner is in the WHERE: a token re-registered to somebody
+// else (a phone handed on) is theirs, and the previous owner's late sign-out
+// must not silence it. Anything that matches nothing is still a 204, so the
+// call is safe to repeat and says nothing about who holds which token.
+func (d Deps) handleDeletePushToken(w http.ResponseWriter, r *http.Request) {
+	userID, ok := callerID(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
+		return
+	}
+
+	var body struct {
+		Token string `json:"token"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.Token == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "token is required")
+		return
+	}
+
+	if _, err := d.Pool.Exec(r.Context(), `
+		UPDATE push_tokens SET disabled_at = now()
+		WHERE token = $1 AND user_id = $2 AND disabled_at IS NULL`,
+		body.Token, userID); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not revoke the token")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

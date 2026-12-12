@@ -111,6 +111,38 @@ func TestAskNextQueuesAPushForTheDriver(t *testing.T) {
 	}
 }
 
+// The driver's push names the request and the departure as well as the ask, so
+// the app opens the right offer and a log can follow it back to the request.
+func TestAskNextPushPayloadCarriesTheContract(t *testing.T) {
+	f := newFixture(t)
+	mustExec(t, f, `DELETE FROM asks`)
+	mustExec(t, f, `DELETE FROM outbox`)
+	mustExec(t, f, `UPDATE ride_requests SET status = 'open'`)
+
+	askID, err := f.matcher().AskNext(context.Background(), f.requestID)
+	if err != nil {
+		t.Fatalf("AskNext: %v", err)
+	}
+
+	var raw []byte
+	must(t, f.pool.QueryRow(context.Background(),
+		`SELECT payload FROM outbox WHERE idempotency_key = $1`, "ask:"+askID.String()).Scan(&raw), "payload")
+	var got map[string]any
+	must(t, json.Unmarshal(raw, &got), "json")
+	for field, want := range map[string]string{
+		"version": "1", "event": "ask_created", "recipient_id": f.driverID.String(),
+		"request_id": f.requestID.String(), "ask_id": askID.String(),
+		"occurrence_id": f.occurrenceID.String(), "trace_id": f.requestID.String(),
+	} {
+		if got[field] != want {
+			t.Errorf("payload %s = %v, want %s", field, got[field], want)
+		}
+	}
+	if _, ok := got["detour_min"]; !ok {
+		t.Errorf("payload lost the detour the driver is told about: %s", raw)
+	}
+}
+
 // The whole point of the sequential flow: a driver who declined is not asked
 // again about the same request.
 func TestAskNextNeverReAsksADriverWhoAlreadyDeclined(t *testing.T) {

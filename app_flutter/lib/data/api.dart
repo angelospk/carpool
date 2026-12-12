@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -71,6 +72,58 @@ class SecureTokenStore implements TokenStore {
   }
 }
 
+/// The Expo push token this installation last gave the server, kept so that
+/// signing out can take it back.
+abstract class PushTokenStore {
+  Future<String?> read();
+
+  Future<void> write(String token);
+
+  Future<void> clear();
+}
+
+/// A push token held in memory: for tests, and for a build with no secure storage.
+class MemoryPushTokenStore implements PushTokenStore {
+  MemoryPushTokenStore([this._token]);
+
+  String? _token;
+
+  @override
+  Future<String?> read() async => _token;
+
+  @override
+  Future<void> write(String token) async {
+    _token = token;
+  }
+
+  @override
+  Future<void> clear() async {
+    _token = null;
+  }
+}
+
+/// The push token in the platform's secure storage.
+class SecurePushTokenStore implements PushTokenStore {
+  SecurePushTokenStore({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  static const String _key = 'carpool_push_token';
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read() async {
+    final token = await _storage.read(key: _key);
+    return (token == null || token.isEmpty) ? null : token;
+  }
+
+  @override
+  Future<void> write(String token) => _storage.write(key: _key, value: token);
+
+  @override
+  Future<void> clear() => _storage.delete(key: _key);
+}
+
 /// What the server refused with: its envelope, as `{"error":{"code","message"}}`.
 class ApiException implements Exception {
   const ApiException(this.status, this.code, this.message);
@@ -97,13 +150,37 @@ class Api {
     required this.tokens,
     http.Client? client,
     this.onSessionEnded,
+    PushTokenStore? pushTokens,
   })  : _base = baseUrl.replaceAll(RegExp(r'/+$'), ''),
-        _client = client ?? http.Client();
+        _client = client ?? http.Client(),
+        pushTokens = pushTokens ?? MemoryPushTokenStore();
 
   final String _base;
   final http.Client _client;
   final TokenStore tokens;
   final void Function()? onSessionEnded;
+
+  /// The push token this phone gave the server; sign-out revokes it.
+  final PushTokenStore pushTokens;
+
+  /// Why the last sign-out could not take this phone's push token back at the
+  /// server (offline, refused), or null when it did or had none to take back.
+  /// The token stays with the old account there until the next sign-in on
+  /// this phone moves it.
+  String? lastPushRevokeError;
+
+  /// True while [signOut] runs: no push token is registered or kept then.
+  bool _signingOut = false;
+
+  /// Push registrations on the wire; sign-out waits for them.
+  final Set<Future<void>> _registering = {};
+
+  /// Tokens whose registration landed at the server after sign-out began.
+  final Set<String> _registeredLate = {};
+
+  /// Tokens whose registration is still on the wire. Sign-out revokes them
+  /// too, whether or not their answer has come back.
+  final Set<String> _registeringTokens = {};
 
   /// The single refresh in flight, shared by every request that gets a 401.
   Future<bool>? _refreshing;
@@ -228,25 +305,80 @@ class Api {
 
   /// Forgets the session on this phone.
   ///
-  /// The local session goes first; telling the server is best effort. A
-  /// refresh still on the wire is not waited for: its answer lands on a
-  /// session that has moved on, and is dropped.
+  /// This phone's push token is taken back first, with the session that is
+  /// leaving (the server reads the account from it). Then the local session
+  /// goes; telling the server it is over is best effort. A refresh still on
+  /// the wire is not waited for: its answer lands on a session that has moved
+  /// on, and is dropped.
   Future<void> signOut() async {
-    _session++;
-    _refreshing = null;
-    final stored = await tokens.read();
-    await tokens.clear();
-    if (stored == null || stored.refresh.isEmpty) return;
+    // New push registrations are refused from here until sign-out is over.
+    _signingOut = true;
     try {
-      await _client
-          .post(
-            Uri.parse('$_base/v1/auth/logout'),
-            headers: const {'content-type': 'application/json; charset=utf-8'},
-            body: jsonEncode({'refresh_token': stored.refresh}),
-          )
-          .timeout(const Duration(seconds: 5));
-    } catch (_) {
-      // The server could not be told; the session is gone here all the same.
+      await _revokePushToken();
+      _session++;
+      _refreshing = null;
+      final stored = await tokens.read();
+      await tokens.clear();
+      if (stored == null || stored.refresh.isEmpty) return;
+      try {
+        await _client
+            .post(
+              Uri.parse('$_base/v1/auth/logout'),
+              headers: const {'content-type': 'application/json; charset=utf-8'},
+              body: jsonEncode({'refresh_token': stored.refresh}),
+            )
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // The server could not be told; the session is gone here all the same.
+      }
+    } finally {
+      _signingOut = false;
+    }
+  }
+
+  /// `DELETE /v1/me/push-token` as the account that is leaving, then forgets
+  /// the token here. Never throws: offline or refused, sign-out goes on, and
+  /// the reason is kept in [lastPushRevokeError].
+  ///
+  /// A registration still on the wire is settled first: the server may take
+  /// its token after any earlier look, and a revoke sent before it would
+  /// leave the leaving account holding this phone.
+  Future<void> _revokePushToken() async {
+    lastPushRevokeError = null;
+    if (_registering.isNotEmpty) {
+      try {
+        // Long enough for any request to give up on its own, so the revoke
+        // below reaches the server after the registration it undoes.
+        await Future.wait(_registering.toList(), eagerError: false)
+            .timeout(const Duration(seconds: 30));
+      } catch (_) {
+        // A registration that failed, or hangs, has nothing to revoke here.
+      }
+    }
+    final revoke = <String>{..._registeredLate, ..._registeringTokens};
+    _registeredLate.clear();
+    try {
+      final token = await pushTokens.read();
+      if (token != null && token.isNotEmpty) revoke.add(token);
+    } catch (error) {
+      debugPrint('the push token could not be read for sign-out: $error');
+    }
+    if (revoke.isEmpty) return;
+    if ((await tokens.read()) != null) {
+      for (final token in revoke) {
+        try {
+          await _call('DELETE', '/v1/me/push-token', body: {'token': token})
+              .timeout(const Duration(seconds: 5));
+        } catch (error) {
+          lastPushRevokeError = '$error';
+          debugPrint('the push token was not revoked at the server: $error');
+        }
+      }
+    }
+    try {
+      await pushTokens.clear();
+    } catch (error) {
+      debugPrint('the push token could not be forgotten here: $error');
     }
   }
 
@@ -580,6 +712,9 @@ class Api {
     return [for (final r in _list(body, 'requests')) OpenRequest.fromJson(r)];
   }
 
+  Future<RequestStatus> requestStatus(String id) async =>
+      RequestStatus.fromJson(_map(await _call('GET', '/v1/requests/$id')));
+
   Future<void> cancelRequest(String id) async {
     await _call('DELETE', '/v1/requests/$id');
   }
@@ -610,8 +745,37 @@ class Api {
 
   // ------------------------------------------------------------------- me
 
-  Future<void> registerPushToken(String token, String platform) async {
-    await _call('PUT', '/v1/me/push-token', body: {'token': token, 'platform': platform});
+  /// Gives the server this phone's push token for the account signed in now.
+  /// Refused (silently) while a sign-out is under way.
+  Future<void> registerPushToken(String token, String platform) {
+    if (_signingOut) return Future.value();
+    final registration = _registerPushToken(token, platform);
+    _registering.add(registration);
+    registration.whenComplete(() => _registering.remove(registration)).ignore();
+    return registration;
+  }
+
+  Future<void> _registerPushToken(String token, String platform) async {
+    final session = _session;
+    _registeringTokens.add(token);
+    try {
+      await _call('PUT', '/v1/me/push-token', body: {'token': token, 'platform': platform});
+    } finally {
+      _registeringTokens.remove(token);
+    }
+    if (session != _session) return;
+    if (_signingOut) {
+      // The server has it for an account that is leaving: sign-out revokes
+      // it, and nothing is kept here.
+      _registeredLate.add(token);
+      return;
+    }
+    // Kept only once the server has it, for sign-out to take back.
+    try {
+      await pushTokens.write(token);
+    } catch (error) {
+      debugPrint('the push token could not be kept for sign-out: $error');
+    }
   }
 
   Future<void> putDriver({

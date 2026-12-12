@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -555,10 +556,29 @@ func ConfirmTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID u
 	if _, err := tx.Exec(ctx, sql, occurrenceID, userID); err != nil {
 		return fmt.Errorf("store: recording confirmation: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `
+	type completed struct {
+		booking uuid.UUID
+		request *uuid.UUID
+	}
+	var done []completed
+	rows, err := tx.Query(ctx, `
 		UPDATE bookings SET status = 'completed', updated_at = now()
 		WHERE occurrence_id = $1 AND status = 'confirmed'
-		  AND driver_confirmed AND passenger_confirmed`, occurrenceID); err != nil {
+		  AND driver_confirmed AND passenger_confirmed
+		RETURNING id, request_id`, occurrenceID)
+	if err != nil {
+		return fmt.Errorf("store: completing bookings: %w", err)
+	}
+	for rows.Next() {
+		var c completed
+		if err := rows.Scan(&c.booking, &c.request); err != nil {
+			rows.Close()
+			return fmt.Errorf("store: reading the completed bookings: %w", err)
+		}
+		done = append(done, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
 		return fmt.Errorf("store: completing bookings: %w", err)
 	}
 	// Once no confirmed booking is left, the trip itself is done.
@@ -573,6 +593,19 @@ func ConfirmTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID u
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
+	}
+	// After the commit, so the log never describes a rolled-back completion.
+	// Ids only, and the same ones the rest of the booking's story carries.
+	for _, c := range done {
+		trace := c.booking
+		if c.request != nil {
+			trace = *c.request
+		}
+		args := []any{"booking_id", c.booking, "occurrence_id", occurrenceID, "trace_id", trace}
+		if c.request != nil {
+			args = append(args, "request_id", *c.request)
+		}
+		slog.Info("booking.completed", args...)
 	}
 	return nil
 }
