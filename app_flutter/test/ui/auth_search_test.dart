@@ -244,13 +244,13 @@ void main() {
         }),
       ));
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτα θέση')).onPressed, isNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτησε θέση')).onPressed, isNull);
 
       await pickBoth(tester);
       expect(find.text('Αλεξανδρούπολη · Έβρος'), findsOneWidget);
       expect(find.text('Φέρες · Έβρος'), findsOneWidget);
 
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτα θέση'));
+      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body['origin_lon'], 25.87);
@@ -279,7 +279,7 @@ void main() {
       ));
       await pickBoth(tester);
       await _tapButton(tester, find.byTooltip('Μία περισσότερη'));
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτα θέση'));
+      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
 
       expect((f.bodies['POST /v1/requests'] as Map<String, dynamic>)['seats'], 2);
     });
@@ -293,12 +293,12 @@ void main() {
         home: SearchScreen(api: f.api, onRequested: (_) => requested++),
       ));
       await pickBoth(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτα θέση'));
+      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
 
       expect(f.calls, contains('POST /v1/requests'));
       expect(find.text('Το σημείο είναι εκτός Ελλάδας.'), findsOneWidget);
       expect(requested, 0);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτα θέση')).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτησε θέση')).onPressed, isNotNull);
     });
 
     testWidgets('invalid_request says to check the details', (tester) async {
@@ -310,7 +310,7 @@ void main() {
         home: SearchScreen(api: f.api, onRequested: (_) => requested++),
       ));
       await pickBoth(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτα θέση'));
+      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
 
       expect(find.text('Έλεγξε τα στοιχεία και δοκίμασε ξανά.'), findsOneWidget);
       expect(requested, 0);

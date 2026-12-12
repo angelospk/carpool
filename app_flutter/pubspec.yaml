@@ -75,6 +75,16 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Bundled, not fetched at run time. Both are variable fonts under the SIL
+  # Open Font License; the licence texts sit next to them in assets/fonts.
+  fonts:
+    - family: Commissioner
+      fonts:
+        - asset: assets/fonts/Commissioner.ttf
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono.ttf
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

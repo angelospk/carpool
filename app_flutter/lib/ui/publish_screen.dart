@@ -1,11 +1,11 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart' hide Ink;
 
 import '../core/format.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import 'driver_setup_screen.dart';
+import 'glyphs.dart';
+import 'journey_fields.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'messages.dart';
@@ -42,7 +42,8 @@ class _PublishScreenState extends State<PublishScreen> {
   bool _previewing = false;
 
   bool _weekly = false;
-  DateTime? _oneoffDate;
+  late DateTime _today;
+  late DateTime _oneoffDate;
   final Set<int> _weekdays = {DateTime.now().weekday};
 
   TimeOfDay _from = const TimeOfDay(hour: 7, minute: 30);
@@ -56,7 +57,8 @@ class _PublishScreenState extends State<PublishScreen> {
     _origin = widget.initialOrigin;
     _destination = widget.initialDestination;
     final today = widget.today ?? DateTime.now();
-    _oneoffDate = DateTime(today.year, today.month, today.day).add(const Duration(days: 1));
+    _today = DateTime(today.year, today.month, today.day);
+    _oneoffDate = DateTime(today.year, today.month, today.day + 1);
     if (_origin != null && _destination != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _preview());
     }
@@ -109,24 +111,17 @@ class _PublishScreenState extends State<PublishScreen> {
     return MapSpec(lines: lines, pins: pins);
   }
 
-  Future<void> _pickPlace({required bool origin}) async {
-    final place = await showDialog<Place>(
-      context: context,
-      builder: (context) => _PlaceDialog(api: widget.api, title: origin ? 'Από πού;' : 'Πού;'),
-    );
-    if (place == null) return;
+  Future<void> _placesChanged(Place? origin, Place? destination) async {
+    final changed = origin != _origin || destination != _destination;
     setState(() {
-      if (origin) {
-        _origin = place;
-      } else {
-        _destination = place;
-      }
+      _origin = origin;
+      _destination = destination;
     });
-    if (_origin != null && _destination != null) await _preview();
+    if (changed && _origin != null && _destination != null) await _preview();
   }
 
   String get _oneoffText {
-    final date = _oneoffDate ?? DateTime.now();
+    final date = _oneoffDate;
     final month = date.month.toString().padLeft(2, '0');
     final day = date.day.toString().padLeft(2, '0');
     return '${date.year}-$month-$day';
@@ -134,32 +129,6 @@ class _PublishScreenState extends State<PublishScreen> {
 
   String _hm(TimeOfDay time) =>
       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-
-  Future<void> _pickDate() async {
-    final now = widget.today ?? DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _oneoffDate ?? now,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 1, now.month, now.day),
-    );
-    if (picked != null) setState(() => _oneoffDate = picked);
-  }
-
-  Future<void> _pickTime({required bool from}) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: from ? _from : _to,
-    );
-    if (picked == null) return;
-    setState(() {
-      if (from) {
-        _from = picked;
-      } else {
-        _to = picked;
-      }
-    });
-  }
 
   Future<void> _publish() async {
     final origin = _origin;
@@ -260,8 +229,8 @@ class _PublishScreenState extends State<PublishScreen> {
             maxChildSize: 0.9,
             builder: (context, controller) => Container(
               decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                color: Ink.cream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(Ink.radiusTile)),
                 boxShadow: [
                   BoxShadow(color: Color(0x22000000), blurRadius: 16, offset: Offset(0, -2)),
                 ],
@@ -282,74 +251,58 @@ class _PublishScreenState extends State<PublishScreen> {
                     ),
                   ),
                   const Text(
-                    'Προσφέρω θέσεις',
-                    style: TextStyle(color: Ink.ink, fontSize: 22, fontWeight: FontWeight.w700),
+                    'Έχω θέση',
+                    style: TextStyle(color: Ink.ink, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5),
                   ),
                   const SizedBox(height: 14),
-                  _placeRow('Από', _origin?.name, () => _pickPlace(origin: true)),
-                  const SizedBox(height: 8),
-                  _placeRow('Πού', _destination?.name, () => _pickPlace(origin: false)),
-                  const SizedBox(height: 16),
-                  ..._routeRows(),
-                  const SizedBox(height: 18),
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Μία φορά')),
-                      ButtonSegment(value: true, label: Text('Κάθε εβδομάδα')),
-                    ],
-                    selected: {_weekly},
-                    onSelectionChanged: (values) => setState(() => _weekly = values.first),
+                  JourneyFields(
+                    api: widget.api,
+                    from: _origin,
+                    to: _destination,
+                    onPlacesChanged: _placesChanged,
+                    today: _today,
+                    lastDay: DateTime(_today.year + 1, _today.month, _today.day),
+                    day: _oneoffDate,
+                    onDayChanged: (day) => setState(() => _oneoffDate = day),
+                    windowStart: _from,
+                    windowEnd: _to,
+                    onWindowChanged: (from, to) => setState(() {
+                      _from = from;
+                      _to = to;
+                    }),
+                    seats: _seats,
+                    maxSeats: 8,
+                    onSeatsChanged: (seats) => setState(() => _seats = seats),
+                    betweenPlacesAndDay: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ..._routeRows(),
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('Μία φορά')),
+                            ButtonSegment(value: true, label: Text('Κάθε εβδομάδα')),
+                          ],
+                          selected: {_weekly},
+                          showSelectedIcon: false,
+                          onSelectionChanged: (values) => setState(() => _weekly = values.first),
+                        ),
+                      ],
+                    ),
+                    dayOverride: _weekly ? _weekdayChips() : null,
                   ),
-                  const SizedBox(height: 14),
-                  if (_weekly) ..._weekdayChips() else _dateRow(),
-                  const SizedBox(height: 8),
-                  _timeRow('Από', _from, () => _pickTime(from: true)),
-                  _timeRow('Έως', _to, () => _pickTime(from: false)),
-                  const SizedBox(height: 8),
-                  _seatsRow(),
                   const SizedBox(height: 22),
                   FilledButton(
                     onPressed: _busy ? null : _publish,
-                    child: const Text('Δημοσίευση'),
+                    child: IconLabel(
+                      icon: WheelGlyph(color: _busy ? Ink.muted : Ink.amber),
+                      label: 'Πρόσφερε θέση',
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _placeRow(String label, String? value, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          border: Border.all(color: Ink.line),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 48,
-              child: Text(label, style: const TextStyle(color: Ink.muted, fontSize: 14)),
-            ),
-            Expanded(
-              child: Text(
-                value ?? 'Διάλεξε τόπο',
-                style: TextStyle(
-                  color: value == null ? Ink.muted : Ink.ink,
-                  fontSize: 16,
-                  fontWeight: value == null ? FontWeight.w400 : FontWeight.w600,
-                ),
-              ),
-            ),
-            const Icon(Icons.search, size: 20, color: Ink.muted),
-          ],
-        ),
       ),
     );
   }
@@ -431,223 +384,23 @@ class _PublishScreenState extends State<PublishScreen> {
     );
   }
 
-  List<Widget> _weekdayChips() {
+  Widget _weekdayChips() {
     const names = ['Δ', 'Τ', 'Τ', 'Π', 'Π', 'Σ', 'Κ'];
-    return [
-      Wrap(
-        spacing: 6,
-        children: [
-          for (var day = 1; day <= 7; day++)
-            FilterChip(
-              label: Text(names[day - 1]),
-              selected: _weekdays.contains(day),
-              onSelected: (on) => setState(() {
-                if (on) {
-                  _weekdays.add(day);
-                } else {
-                  _weekdays.remove(day);
-                }
-              }),
-            ),
-        ],
-      ),
-    ];
-  }
-
-  Widget _dateRow() {
-    return InkWell(
-      onTap: _pickDate,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          border: Border.all(color: Ink.line),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            const SizedBox(
-              width: 60,
-              child: Text('Ημέρα', style: TextStyle(color: Ink.muted, fontSize: 14)),
-            ),
-            Expanded(
-              child: Text(
-                _oneoffText,
-                style: const TextStyle(color: Ink.ink, fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const Icon(Icons.calendar_today, size: 18, color: Ink.muted),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _timeRow(String label, TimeOfDay time, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 60,
-              child: Text(label, style: const TextStyle(color: Ink.muted, fontSize: 14)),
-            ),
-            Expanded(
-              child: Text(
-                _hm(time),
-                style: const TextStyle(color: Ink.ink, fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _seatsRow() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        children: [
-          const SizedBox(
-            width: 60,
-            child: Text('Θέσεις', style: TextStyle(color: Ink.muted, fontSize: 14)),
+    return Wrap(
+      spacing: 6,
+      children: [
+        for (var day = 1; day <= 7; day++)
+          FilterChip(
+            label: Text(names[day - 1]),
+            selected: _weekdays.contains(day),
+            onSelected: (on) => setState(() {
+              if (on) {
+                _weekdays.add(day);
+              } else {
+                _weekdays.remove(day);
+              }
+            }),
           ),
-          Expanded(
-            child: Text(
-              '$_seats',
-              style: const TextStyle(color: Ink.ink, fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ),
-          IconButton(
-            onPressed: _seats > 1 ? () => setState(() => _seats--) : null,
-            icon: const Icon(Icons.remove_circle_outline),
-            color: Ink.ink,
-          ),
-          IconButton(
-            onPressed: _seats < 8 ? () => setState(() => _seats++) : null,
-            icon: const Icon(Icons.add_circle_outline),
-            color: Ink.ink,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A small search over the server's places.
-class _PlaceDialog extends StatefulWidget {
-  const _PlaceDialog({required this.api, required this.title});
-
-  final Api api;
-  final String title;
-
-  @override
-  State<_PlaceDialog> createState() => _PlaceDialogState();
-}
-
-class _PlaceDialogState extends State<_PlaceDialog> {
-  final TextEditingController _controller = TextEditingController();
-  List<Place> _results = const [];
-  bool _searching = false;
-  String? _error;
-  Timer? _debounce;
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _onChanged(String value) {
-    _debounce?.cancel();
-    final query = value.trim();
-    if (query.length < 2) {
-      setState(() => _results = const []);
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 250), () => _search(query));
-  }
-
-  Future<void> _search(String query) async {
-    setState(() {
-      _searching = true;
-      _error = null;
-    });
-    try {
-      final places = await widget.api.places(query);
-      if (!mounted) return;
-      setState(() {
-        _results = places;
-        _searching = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = failureText(e);
-        _searching = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Κάτι πήγε στραβά';
-        _searching = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              onChanged: _onChanged,
-              decoration: const InputDecoration(hintText: 'Χωριό, συνοικία, διεύθυνση'),
-            ),
-            const SizedBox(height: 8),
-            if (_searching)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(_error!, style: const TextStyle(color: Ink.muted)),
-              ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final place in _results)
-                    ListTile(
-                      dense: true,
-                      title: Text(place.name),
-                      subtitle: place.area.isEmpty ? null : Text(place.area),
-                      onTap: () => Navigator.pop(context, place),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Άκυρο'),
-        ),
       ],
     );
   }
