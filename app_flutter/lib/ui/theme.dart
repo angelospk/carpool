@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Ink;
+import 'package:flutter/services.dart';
 
 /// The colours and type the app draws with: a night drive.
 ///
@@ -133,6 +134,7 @@ ThemeData carpoolTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       centerTitle: false,
       titleTextStyle: TextStyle(
         fontFamily: Ink.sans,

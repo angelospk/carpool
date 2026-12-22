@@ -88,6 +88,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
       appBar: AppBar(title: const _BrandMark()),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -236,6 +237,7 @@ class _OtpScreenState extends State<OtpScreen> {
       appBar: AppBar(title: const Text('Ο κωδικός')),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -423,6 +425,7 @@ class _SignupScreenState extends State<SignupScreen> {
       appBar: AppBar(title: const Text('Πες μας λίγα για σένα')),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

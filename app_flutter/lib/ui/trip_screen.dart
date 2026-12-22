@@ -115,7 +115,13 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       await share(text);
       return;
     }
-    await SharePlus.instance.share(ShareParams(text: text));
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box != null && box.hasSize && !box.size.isEmpty
+        ? box.localToGlobal(Offset.zero) & box.size
+        : const Rect.fromLTWH(0, 0, 1, 1);
+    await SharePlus.instance.share(
+      ShareParams(text: text, sharePositionOrigin: origin),
+    );
   }
 
   Future<void> _load() async {
@@ -363,7 +369,14 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     final phone = trip.driver.phone;
     if (phone == null) return;
     final uri = Uri(scheme: 'tel', path: phone);
-    await launchUrl(uri);
+    try {
+      final launched = await launchUrl(uri);
+      if (!launched && mounted) {
+        _say('Δεν μπόρεσα να ανοίξω την κλήση');
+      }
+    } catch (_) {
+      if (mounted) _say('Δεν μπόρεσα να ανοίξω την κλήση');
+    }
   }
 
   Future<void> _startDrive(TripDetail trip) async {

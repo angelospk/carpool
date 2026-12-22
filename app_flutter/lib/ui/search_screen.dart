@@ -152,6 +152,7 @@ class _SearchScreenState extends State<SearchScreen> {
       appBar: AppBar(title: const Text('Θέλω θέση')),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -359,6 +359,7 @@ class _PublishScreenState extends State<PublishScreen> {
               ),
               child: ListView(
                 controller: controller,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                 children: [
                   Center(

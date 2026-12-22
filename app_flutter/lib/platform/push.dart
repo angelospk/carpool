@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -18,6 +19,27 @@ const String _appId = 'gr.carpool.app.flutter';
 
 /// The channel a foreground message is shown on.
 const String _channelId = 'asks';
+
+/// The platform name our backend stores for push registrations.
+@visibleForTesting
+String pushPlatformName({required bool isIos}) => isIos ? 'ios' : 'android';
+
+/// Builds the JSON payload expected by Expo's push-token exchange endpoint.
+@visibleForTesting
+Map<String, Object?> expoPushTokenRequestBody({
+  required bool isIos,
+  required String deviceId,
+  required String deviceToken,
+  required String projectId,
+  required bool isDebug,
+}) => {
+  'type': isIos ? 'apns' : 'fcm',
+  'deviceId': deviceId,
+  'development': isIos ? isDebug : false,
+  'appId': _appId,
+  'deviceToken': deviceToken,
+  'projectId': projectId,
+};
 
 /// Telling this phone about a driver who said yes.
 ///
@@ -38,6 +60,27 @@ class Push {
 
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
+
+  static bool get _isIos => !kIsWeb && Platform.isIOS;
+
+  static Future<String?> _readDeviceToken({required bool isIos}) async {
+    if (isIos) {
+      // APNs tokens can arrive slightly after requestPermission() on iOS.
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final apns = await FirebaseMessaging.instance.getAPNSToken();
+        if (apns != null && apns.isNotEmpty) return apns;
+        if (attempt < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      return null;
+    }
+    // push.dart: the token this device's FCM registration carries; Expo's
+    // endpoint takes exactly that, and `register()` hands out an installation
+    // id instead.
+    // ignore: deprecated_member_use
+    return FirebaseMessaging.instance.getToken();
+  }
 
   /// Asks for permission, takes a token, and hands it to the server.
   ///
@@ -67,26 +110,35 @@ class Push {
         return;
       }
 
-      // push.dart: the token this device's FCM registration carries; Expo's
-      // endpoint takes exactly that, and `register()` hands out an installation
-      // id instead.
-      // ignore: deprecated_member_use
-      final fcm = await FirebaseMessaging.instance.getToken();
-      if (fcm == null || fcm.isEmpty) {
-        debugPrint('push is off: no FCM token yet');
+      final isIos = _isIos;
+      final deviceToken = await _readDeviceToken(isIos: isIos);
+      if (deviceToken == null || deviceToken.isEmpty) {
+        debugPrint(
+          isIos
+              ? 'push is off: no APNs token yet'
+              : 'push is off: no FCM token yet',
+        );
         return;
       }
-      await _sendToServer(api, fcm);
+      await _sendToServer(api, deviceToken, isIos: isIos);
 
       // A rotation is not a rare event over a phone's life, and the server
       // retires the old token when it notices.
       if (_refreshListened) return;
       _refreshListened = true;
       // ignore: deprecated_member_use
-      FirebaseMessaging.instance.onTokenRefresh.listen((fresh) {
-        _sendToServer(api, fresh).catchError((Object error) {
+      FirebaseMessaging.instance.onTokenRefresh.listen((fresh) async {
+        try {
+          // On iOS, onTokenRefresh emits an FCM token; re-read APNs so Expo
+          // never receives an FCM token tagged as type='apns'.
+          final token = isIos
+              ? await FirebaseMessaging.instance.getAPNSToken()
+              : fresh;
+          if (token == null || token.isEmpty) return;
+          await _sendToServer(api, token, isIos: isIos);
+        } catch (error) {
           debugPrint('push token refresh could not be sent: $error');
-        });
+        }
       });
     } catch (error) {
       // Every step here can fail for reasons that have nothing to do with
@@ -120,8 +172,13 @@ class Push {
     if (_ready) return;
     _ready = true;
     const android = AndroidInitializationSettings('ic_launcher');
+    const darwin = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
     await _notifications.initialize(
-      settings: const InitializationSettings(android: android),
+      settings: const InitializationSettings(android: android, iOS: darwin),
       // A tap on a notification the app drew itself, while it was open.
       onDidReceiveNotificationResponse: (response) {
         final payload = response.payload;
@@ -142,6 +199,15 @@ class Push {
       description: 'Ένας οδηγός ρωτά ή απαντά για τη διαδρομή σου.',
       importance: Importance.high,
     ));
+    if (_isIos) {
+      // Foreground banners are drawn by _showForeground so tap payload routing
+      // stays identical to Android without double banners.
+      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+        alert: false,
+        badge: true,
+        sound: true,
+      );
+    }
 
     FirebaseMessaging.onMessage.listen(_showForeground);
 
@@ -189,12 +255,21 @@ class Push {
           importance: Importance.high,
           priority: Priority.high,
         ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
       ),
       payload: jsonEncode(message.data),
     );
   }
 
-  static Future<void> _sendToServer(Api api, String fcm) async {
+  static Future<void> _sendToServer(
+    Api api,
+    String deviceToken, {
+    required bool isIos,
+  }) async {
     final deviceId = await _deviceId();
     final response = await http.post(
       Uri.parse('https://exp.host/--/api/v2/push/getExpoPushToken'),
@@ -202,14 +277,15 @@ class Push {
         'content-type': 'application/json; charset=utf-8',
         'accept': 'application/json',
       },
-      body: jsonEncode({
-        'type': 'fcm',
-        'deviceId': deviceId,
-        'development': false,
-        'appId': _appId,
-        'deviceToken': fcm,
-        'projectId': easProjectId,
-      }),
+      body: jsonEncode(
+        expoPushTokenRequestBody(
+          isIos: isIos,
+          deviceId: deviceId,
+          deviceToken: deviceToken,
+          projectId: easProjectId,
+          isDebug: kDebugMode,
+        ),
+      ),
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw http.ClientException(
@@ -224,7 +300,7 @@ class Push {
     if (token is! String || token.isEmpty) {
       throw const FormatException('no expoPushToken in the answer');
     }
-    await api.registerPushToken(token, 'android');
+    await api.registerPushToken(token, pushPlatformName(isIos: isIos));
   }
 
   /// A stable id for this installation, so Expo does not mint a new token on

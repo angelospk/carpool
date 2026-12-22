@@ -1,0 +1,80 @@
+name: Flutter iOS
+
+on:
+  push:
+    branches:
+      - master
+      - feat/flutter-app
+      - feat/simplify-2026-12
+    paths:
+      - 'app_flutter/**'
+      - '.github/workflows/flutter-ios.yml'
+  pull_request:
+    paths:
+      - 'app_flutter/**'
+      - '.github/workflows/flutter-ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: flutter-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app_flutter
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      - name: Firebase config for push
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 --decode > ios/Runner/GoogleService-Info.plist
+          else
+            echo "no GOOGLE_SERVICE_INFO_PLIST_B64 secret: this build has push notifications off"
+          fi
+
+      - name: Build unsigned iOS app
+        env:
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-number=$((100000 + GITHUB_RUN_NUMBER)) \
+            --dart-define=API_URL=https://carpool.haroldpoi.dev \
+            --dart-define=EAS_PROJECT_ID="$EAS_PROJECT_ID"
+
+      - name: Package unsigned IPA
+        run: |
+          rm -rf Payload out
+          mkdir -p Payload out
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          (cd Payload && zip -qry "../out/carpool-flutter-ios-${GITHUB_RUN_NUMBER}-unsigned.ipa" Runner.app)
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: carpool-flutter-ios-${{ github.run_number }}-unsigned
+          path: app_flutter/out/carpool-flutter-ios-${{ github.run_number }}-unsigned.ipa
+          retention-days: 14
