@@ -342,3 +342,22 @@ func TestFarthestFromMeasuresToTheRoadNotItsVertices(t *testing.T) {
 		t.Fatalf("via = %v, want the bend at (1.5, 0.3)", got)
 	}
 }
+
+// Two alternatives share a big northern detour away from the main road and
+// only diverge later. Measuring against all other roads picks each
+// alternative's unique bulge instead of the shared point.
+func TestFarthestFromAnyPicksUniqueDetourAmongAlternatives(t *testing.T) {
+	main := []Point{{Lon: 0, Lat: 0}, {Lon: 3, Lat: 0}}
+	alt1 := []Point{{Lon: 0, Lat: 0}, {Lon: 1, Lat: 1.0}, {Lon: 2, Lat: 0.2}, {Lon: 3, Lat: 0}}
+	alt2 := []Point{{Lon: 0, Lat: 0}, {Lon: 1, Lat: 1.0}, {Lon: 2, Lat: -0.2}, {Lon: 3, Lat: 0}}
+	if got := FarthestFromAny(alt1, [][]Point{main, alt2}); got != (Point{Lon: 2, Lat: 0.2}) {
+		t.Fatalf("alt1 via = %v, want (2, 0.2)", got)
+	}
+	if got := FarthestFromAny(alt2, [][]Point{main, alt1}); got != (Point{Lon: 2, Lat: -0.2}) {
+		t.Fatalf("alt2 via = %v, want (2, -0.2)", got)
+	}
+	// Degenerate complete overlap falls back to comparing against the main road.
+	if got := FarthestFromAny(alt1, [][]Point{main, alt1}); got != (Point{Lon: 1, Lat: 1.0}) {
+		t.Fatalf("duplicate alt via = %v, want fallback (1, 1)", got)
+	}
+}

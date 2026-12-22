@@ -7,8 +7,10 @@ import '../core/athens_time.dart';
 import '../core/format.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'glyphs.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
+import 'map/schematic_map.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
@@ -214,9 +216,18 @@ class _AskScreenState extends State<AskScreen> {
     final seats = ask.seats == 1 ? '1 θέση' : '${ask.seats} θέσεις';
     final day = relativeDay(ask.departEarliest)?.toLowerCase() ?? athensDay(ask.departEarliest);
     final ratingText = rating == null
-        ? ''
-        : ' · ★ ${rating.toStringAsFixed(1).replaceAll('.', ',')} (${ask.passengerRatingCount})';
+        ? null
+        : ' ${rating.toStringAsFixed(1).replaceAll('.', ',')} (${ask.passengerRatingCount})';
     final detour = detourMinutes(ask.detourMin);
+    final spec = _spec(_trip, ask);
+    // The real map draws nothing until its tiles come; the drawn one shows
+    // the road meanwhile. Any other map (a test's) is shown as it is.
+    final map = identical(widget.mapBuilder, carpoolMap)
+        ? Stack(
+            fit: StackFit.expand,
+            children: [schematicMap(context, spec), widget.mapBuilder(context, spec)],
+          )
+        : widget.mapBuilder(context, spec);
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
       children: [
@@ -229,8 +240,23 @@ class _AskScreenState extends State<AskScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(ask.passengerName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text(
-                    'ζητά $seats · $day$ratingText',
+                  Text.rich(
+                    TextSpan(
+                      text: 'ζητά $seats · $day',
+                      children: [
+                        if (ratingText != null) ...[
+                          const TextSpan(text: ' · '),
+                          const WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: 1),
+                              child: StarGlyph(size: 12),
+                            ),
+                          ),
+                          TextSpan(text: ratingText),
+                        ],
+                      ],
+                    ),
                     style: const TextStyle(color: Ink.muted, fontSize: 12),
                   ),
                 ],
@@ -247,7 +273,7 @@ class _AskScreenState extends State<AskScreen> {
             height: 170,
             child: Stack(
               children: [
-                Positioned.fill(child: ColoredBox(color: Ink.map, child: widget.mapBuilder(context, _spec(_trip, ask)))),
+                Positioned.fill(child: ColoredBox(color: Ink.map, child: map)),
                 Positioned(
                   left: 12,
                   top: 12,
@@ -336,26 +362,27 @@ class _Countdown extends StatelessWidget {
     final left = expiresAt.difference(clock().toUtc());
     final minutes = left.isNegative ? 0 : (left.inSeconds / 60).ceil();
     final share = (left.inSeconds / _ttl.inSeconds).clamp(0.0, 1.0);
-    return SizedBox.square(
-      dimension: 58,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(child: CustomPaint(painter: _RingPainter(share))),
-          Column(
-            mainAxisSize: MainAxisSize.min,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 64,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              Text('$minutes′', textScaler: TextScaler.noScaling, style: monoStyle(size: 14)),
-              const SizedBox(height: 2),
-              const Text(
-                'για απάντηση',
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(fontSize: 7.5, color: Ink.muted, fontWeight: FontWeight.w600),
-              ),
+              Positioned.fill(child: CustomPaint(painter: _RingPainter(share))),
+              Text('$minutes′', textScaler: TextScaler.noScaling, style: monoStyle(size: 17)),
             ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'για απάντηση',
+          textScaler: TextScaler.noScaling,
+          maxLines: 1,
+          style: TextStyle(fontSize: 10, color: Ink.muted, fontWeight: FontWeight.w600, height: 1.1),
+        ),
+      ],
     );
   }
 }
@@ -367,7 +394,7 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2 - 5);
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2 - 3);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5

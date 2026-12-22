@@ -147,12 +147,17 @@ func (s *Service) Cancel(ctx context.Context, bookingID, userID uuid.UUID) error
 		return fmt.Errorf("bookings: cancelling: %w", err)
 	}
 
-	// The passenger is no longer on the trip, so their last position goes with
-	// the seat rather than waiting for the janitor.
+	// The passenger is no longer on the trip, so their last position and any
+	// family share link go with the seat rather than surviving a rebook.
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM trip_live_positions WHERE occurrence_id = $1 AND user_id = $2`,
 		occurrenceID, passengerID); err != nil {
 		return fmt.Errorf("bookings: dropping the passenger's position: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM trip_shares WHERE occurrence_id = $1 AND passenger_id = $2`,
+		occurrenceID, passengerID); err != nil {
+		return fmt.Errorf("bookings: dropping the passenger's trip link: %w", err)
 	}
 
 	// A seat coming back is a trip becoming available again, and somebody on
@@ -337,10 +342,15 @@ func (s *Service) CancelOccurrence(ctx context.Context, occurrenceID, userID uui
 		return err
 	}
 
-	// Nobody is sharing a position on a departure that is not happening.
+	// Nobody is sharing a position or a trip link on a departure that is not
+	// happening.
 	if _, err := tx.Exec(ctx,
 		`DELETE FROM trip_live_positions WHERE occurrence_id = $1`, occurrenceID); err != nil {
 		return fmt.Errorf("bookings: dropping the positions: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM trip_shares WHERE occurrence_id = $1`, occurrenceID); err != nil {
+		return fmt.Errorf("bookings: dropping the trip links: %w", err)
 	}
 
 	for _, c := range affected {

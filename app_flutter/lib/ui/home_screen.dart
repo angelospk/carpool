@@ -12,6 +12,7 @@ import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
 import 'messages.dart';
 import 'profile_screen.dart';
+import 'scenes.dart';
 import 'search_screen.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
@@ -128,7 +129,11 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     if (mounted && !_loading) setState(() => _loading = true);
     try {
       final snapshot = await widget.api.home();
-      if (!mounted || generation != _generation || session != widget.api.session) return;
+      if (!mounted ||
+          generation != _generation ||
+          session != widget.api.session) {
+        return;
+      }
       setState(() {
         _snapshot = snapshot;
         _updatedAt = clock();
@@ -155,19 +160,20 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _push(Widget screen) =>
-      Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => screen));
+      Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => screen));
 
-  void _openPoint(HomeTrip trip) => _push(MeetingPointScreen(
-        api: widget.api,
-        tripId: trip.id,
-        mapBuilder: widget.mapBuilder,
-      ));
+  void _openPoint(HomeTrip trip) => _push(
+    MeetingPointScreen(
+      api: widget.api,
+      tripId: trip.id,
+      mapBuilder: widget.mapBuilder,
+    ),
+  );
 
-  void _openChat(HomeTrip trip) => _push(ChatScreen(
-        api: widget.api,
-        tripId: trip.id,
-        myId: _snapshot?.userId,
-      ));
+  void _openChat(HomeTrip trip) => _push(
+    ChatScreen(api: widget.api, tripId: trip.id, myId: _snapshot?.userId),
+  );
 
   void _say(String text) {
     final messenger = ScaffoldMessenger.of(context);
@@ -189,10 +195,10 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
           passenger
               ? 'Η θέση σου επιστρέφει και ο/η ${trip.driverName ?? 'οδηγός'} θα ειδοποιηθεί.'
               : count == 0
-                  ? 'Η διαδρομή αυτή δεν θα γίνει.'
-                  : count == 1
-                      ? 'Η διαδρομή δεν θα γίνει. Θα ειδοποιηθεί 1 επιβάτης.'
-                      : 'Η διαδρομή δεν θα γίνει. Θα ειδοποιηθούν $count επιβάτες.',
+              ? 'Η διαδρομή αυτή δεν θα γίνει.'
+              : count == 1
+              ? 'Η διαδρομή δεν θα γίνει. Θα ειδοποιηθεί 1 επιβάτης.'
+              : 'Η διαδρομή δεν θα γίνει. Θα ειδοποιηθούν $count επιβάτες.',
         ),
         actions: [
           TextButton(
@@ -231,23 +237,23 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     return Scaffold(
       body: switch (_tab) {
         1 => JourneysScreen(
-            key: ValueKey(_epoch),
-            api: widget.api,
-            onOpenTrip: widget.onOpenTrip,
-            onOpenRequest: widget.onOpenRequest,
-          ),
+          key: ValueKey(_epoch),
+          api: widget.api,
+          onOpenTrip: widget.onOpenTrip,
+          onOpenRequest: widget.onOpenRequest,
+        ),
         2 => ProfileScreen(api: widget.api, onSignOut: widget.onSignOut),
         _ => SafeArea(
-            bottom: false,
-            child: RefreshIndicator(
-              onRefresh: _load,
-              color: Ink.night,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
-                children: _home(),
-              ),
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: _load,
+            color: Ink.night,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+              children: _home(),
             ),
           ),
+        ),
       },
       bottomNavigationBar: _NavBar(selected: _tab, onSelected: _selectTab),
     );
@@ -280,10 +286,25 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         const SizedBox(height: 24),
         const Text(
           'Πού πάμε αύριο;',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.8, height: 1.1),
+          style: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.8,
+            height: 1.1,
+          ),
         ),
         const SizedBox(height: 14),
         _RoleTiles(onSearch: widget.onSearch, onPublish: widget.onPublish),
+        if (snapshot.isEmpty && snapshot.recentRoutes.isEmpty) ...[
+          const SizedBox(height: 14),
+          const ClipRRect(
+            borderRadius: BorderRadius.all(Radius.circular(Ink.radiusTile)),
+            child: RoadScene(
+              mood: SceneMood.night,
+              car: true,
+            ),
+          ),
+        ],
         ..._recentRoutesSection(snapshot.recentRoutes),
       ]);
       return rows;
@@ -291,10 +312,14 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
 
     for (final action in snapshot.pendingActions) {
       rows.add(const SizedBox(height: 12));
-      rows.add(_AskCard(
-        action: action,
-        onAnswer: widget.onOpenAsk == null ? null : () => widget.onOpenAsk!(action.askId),
-      ));
+      rows.add(
+        _AskCard(
+          action: action,
+          onAnswer: widget.onOpenAsk == null
+              ? null
+              : () => widget.onOpenAsk!(action.askId),
+        ),
+      );
     }
 
     if (trip != null) {
@@ -346,12 +371,18 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
                         children: [
                           Text(
                             '${route.originLabel} → ${route.destinationLabel}',
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             route.driverName,
-                            style: const TextStyle(color: Ink.muted, fontSize: 12),
+                            style: const TextStyle(
+                              color: Ink.muted,
+                              fontSize: 12,
+                            ),
                           ),
                         ],
                       ),
@@ -364,9 +395,16 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
                         foregroundColor: Ink.night,
                         minimumSize: const Size(0, 34),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
+                        textStyle: const TextStyle(
+                          fontFamily: Ink.sans,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 15), label: 'Ξανά'),
+                      child: const IconLabel(
+                        icon: Icon(Icons.repeat_rounded, size: 15),
+                        label: 'Ξανά',
+                      ),
                     ),
                   ],
                 ),
@@ -378,13 +416,15 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   void _searchRecent(RecentRoute route) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => SearchScreen(
-        api: widget.api,
-        initialOrigin: route.originPlace,
-        initialDestination: route.destinationPlace,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SearchScreen(
+          api: widget.api,
+          initialOrigin: route.originPlace,
+          initialDestination: route.destinationPlace,
+        ),
       ),
-    ));
+    );
   }
 
   Future<void> _againRecent(RecentRoute route) async {
@@ -393,7 +433,11 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     try {
       final result = await widget.api.again(route.bookingId);
       if (!mounted) return;
-      _say(result.asking ? 'Ζητήθηκε από τον οδηγό' : 'Δεν υπάρχει επόμενη διαδρομή με ελεύθερη θέση');
+      _say(
+        result.asking
+            ? 'Ζητήθηκε από τον οδηγό'
+            : 'Δεν υπάρχει επόμενη διαδρομή με ελεύθερη θέση',
+      );
     } catch (e) {
       if (!mounted) return;
       _say(failureText(e));
@@ -405,7 +449,9 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
 
   VoidCallback? _bell(HomeSnapshot? snapshot) {
     final open = widget.onOpenAsk;
-    if (snapshot == null || snapshot.pendingActions.isEmpty || open == null) return null;
+    if (snapshot == null || snapshot.pendingActions.isEmpty || open == null) {
+      return null;
+    }
     return () => open(snapshot.pendingActions.first.askId);
   }
 
@@ -414,23 +460,36 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     final passenger = trip.role == TripRole.passenger;
     final role = passenger ? TicketRole.passenger : TicketRole.driver;
     final matched = state == TripState.matched;
-    final pickup = passenger ? (trip.pickupAt ?? trip.departEarliest) : trip.departEarliest;
+    final pickup = passenger
+        ? (trip.pickupAt ?? trip.departEarliest)
+        : trip.departEarliest;
     final until = untilText(pickup);
     final what = passenger && trip.pickupAt != null ? 'παραλαβή' : 'αναχώρηση';
     final (fromName, fromArea) = splitLabel(trip.pickupLabel ?? '');
     final (toName, toArea) = splitLabel(trip.destinationLabel ?? '');
-    final cancellable = state == TripState.open || state == TripState.asking || matched;
+    final cancellable =
+        state == TripState.open || state == TripState.asking || matched;
 
     TicketParty? party;
     if (passenger && trip.driverName != null) {
-      final car = [trip.carModel, trip.carColor].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
-      party = TicketParty(name: trip.driverName!, car: car.isEmpty ? null : car);
+      final car = [
+        trip.carModel,
+        trip.carColor,
+      ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+      party = TicketParty(
+        name: trip.driverName!,
+        car: car.isEmpty ? null : car,
+      );
     } else if (!passenger && trip.passengerCount > 0) {
       final n = trip.passengerCount;
       party = TicketParty(
         name: n == 1 ? '1 επιβάτης' : '$n επιβάτες',
         initials: '$n',
-        car: trip.seatsFree == 0 ? 'Γεμάτο' : (trip.seatsFree == 1 ? '1 θέση ελεύθερη' : '${trip.seatsFree} θέσεις ελεύθερες'),
+        car: trip.seatsFree == 0
+            ? 'Γεμάτο'
+            : (trip.seatsFree == 1
+                  ? '1 θέση ελεύθερη'
+                  : '${trip.seatsFree} θέσεις ελεύθερες'),
       );
     }
 
@@ -446,13 +505,17 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         toName: toName.isEmpty ? 'Προορισμός' : toName,
         toArea: toArea,
         party: party,
-        amountText: passenger && trip.priceEur != null ? eur(trip.priceEur!) : null,
+        amountText: passenger && trip.priceEur != null
+            ? eur(trip.priceEur!)
+            : null,
         amountCaption: passenger && trip.priceEur != null ? 'συνεισφορά' : null,
         staleSince: stale,
         onRetry: _loading ? null : _load,
         onAction: matched
             ? () => _openPoint(trip)
-            : (widget.onOpenTrip == null ? null : () => widget.onOpenTrip!(trip.id)),
+            : (widget.onOpenTrip == null
+                  ? null
+                  : () => widget.onOpenTrip!(trip.id)),
       ),
       if (stale != null && matched) ...[
         const SizedBox(height: 10),
@@ -471,7 +534,10 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => _openChat(trip),
-                  child: const IconLabel(icon: Icon(Icons.chat_bubble_outline_rounded, size: 17), label: 'Μήνυμα'),
+                  child: const IconLabel(
+                    icon: Icon(Icons.chat_bubble_outline_rounded, size: 17),
+                    label: 'Μήνυμα',
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -480,7 +546,10 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(foregroundColor: Ink.red),
                 onPressed: _busy ? null : () => _cancel(trip),
-                child: const IconLabel(icon: Icon(Icons.close_rounded, size: 17), label: 'Ακύρωση'),
+                child: const IconLabel(
+                  icon: Icon(Icons.close_rounded, size: 17),
+                  label: 'Ακύρωση',
+                ),
               ),
             ),
           ],
@@ -490,7 +559,9 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Widget _requestTicket(RequestStatus request) {
-    final state = request.status == 'asking' ? TripState.asking : TripState.open;
+    final state = request.status == 'asking'
+        ? TripState.asking
+        : TripState.open;
     final (fromName, fromArea) = splitLabel(request.originLabel);
     final (toName, toArea) = splitLabel(request.destinationLabel);
     final expires = request.askExpiresAt;
@@ -498,7 +569,8 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
       role: TicketRole.passenger,
       state: state,
       dayText: dayLine(request.windowStart),
-      timeText: '${athensHm(request.windowStart)}–${athensHm(request.windowEnd)}',
+      timeText:
+          '${athensHm(request.windowStart)}–${athensHm(request.windowEnd)}',
       timeCaption: expires != null && state == TripState.asking
           ? 'απάντηση έως ${athensHm(expires)}'
           : 'αναχώρηση μεταξύ',
@@ -506,14 +578,18 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
       fromArea: fromArea,
       toName: toName,
       toArea: toArea,
-      onAction: widget.onOpenRequest == null ? null : () => widget.onOpenRequest!(request.id),
+      onAction: widget.onOpenRequest == null
+          ? null
+          : () => widget.onOpenRequest!(request.id),
     );
   }
 }
 
 /// The trip state the server named, as the ticket draws it.
-TripState tripStateOf(String status) =>
-    TripState.values.firstWhere((s) => s.name == status, orElse: () => TripState.open);
+TripState tripStateOf(String status) => TripState.values.firstWhere(
+  (s) => s.name == status,
+  orElse: () => TripState.open,
+);
 
 /// 'Αλεξανδρούπολη · Λιμάνι' as the place ('Λιμάνι') and its area.
 (String, String?) splitLabel(String label) {
@@ -523,8 +599,10 @@ TripState tripStateOf(String status) =>
 }
 
 /// The first word of a name, for a greeting.
-String firstName(String name) =>
-    name.trim().split(RegExp(r'\s+')).firstWhere((w) => w.isNotEmpty, orElse: () => '');
+String firstName(String name) => name
+    .trim()
+    .split(RegExp(r'\s+'))
+    .firstWhere((w) => w.isNotEmpty, orElse: () => '');
 
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.snapshot, required this.onBell});
@@ -547,13 +625,19 @@ class _TopBar extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(greeting, style: const TextStyle(color: Ink.muted, fontSize: 11.5)),
+              Text(
+                greeting,
+                style: const TextStyle(color: Ink.muted, fontSize: 11.5),
+              ),
               if (name.isNotEmpty)
                 Text(
                   firstName(name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
             ],
           ),
@@ -575,7 +659,11 @@ class _TopBar extends StatelessWidget {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    const Icon(Icons.notifications_none_rounded, size: 19, color: Ink.night),
+                    const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 19,
+                      color: Ink.night,
+                    ),
                     if (pending)
                       Positioned(
                         top: 9,
@@ -627,7 +715,10 @@ class _FirstFailure extends StatelessWidget {
         const SizedBox(height: 16),
         FilledButton(
           onPressed: onRetry,
-          child: const IconLabel(icon: Icon(Icons.refresh_rounded, size: 20, color: Ink.amber), label: 'Δοκίμασε ξανά'),
+          child: const IconLabel(
+            icon: Icon(Icons.refresh_rounded, size: 20, color: Ink.amber),
+            label: 'Δοκίμασε ξανά',
+          ),
         ),
       ],
     );
@@ -641,9 +732,14 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        text,
-        style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-      );
+    text,
+    style: const TextStyle(
+      color: Ink.muted,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
+    ),
+  );
 }
 
 class _Note extends StatelessWidget {
@@ -662,7 +758,14 @@ class _Note extends StatelessWidget {
           Icon(icon, size: 16, color: Ink.green),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(text, style: const TextStyle(color: Ink.muted, fontSize: 12, height: 1.45)),
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: Ink.muted,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
           ),
         ],
       ),
@@ -687,6 +790,7 @@ class _RoleTiles extends StatelessWidget {
             child: _RoleTile(
               amber: true,
               icon: const SeatGlyph(size: 30, color: Ink.night),
+              watermark: const SeatGlyph(size: 120, color: Color(0x1C0F1B2D)),
               title: 'Θέλω θέση',
               subtitle: 'Βρες οδηγό',
               onTap: onSearch,
@@ -697,6 +801,7 @@ class _RoleTiles extends StatelessWidget {
             child: _RoleTile(
               amber: false,
               icon: const WheelGlyph(size: 30),
+              watermark: const WheelGlyph(size: 120, color: Color(0x1FF5A524)),
               title: 'Έχω θέση',
               subtitle: 'Πάρε κάποιον μαζί',
               onTap: onPublish,
@@ -712,6 +817,7 @@ class _RoleTile extends StatelessWidget {
   const _RoleTile({
     required this.amber,
     required this.icon,
+    required this.watermark,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -719,6 +825,9 @@ class _RoleTile extends StatelessWidget {
 
   final bool amber;
   final Widget icon;
+
+  /// The same glyph, large and faint, cut off in the bottom right corner.
+  final Widget watermark;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
@@ -732,75 +841,111 @@ class _RoleTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 150),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: amber ? const Color(0x59FFFFFF) : const Color(0x1AFFFFFF),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: icon,
-                ),
-                const SizedBox(height: 16),
-                Column(
+        child: Stack(
+          children: [
+            Positioned(
+              right: -26,
+              bottom: -30,
+              child: IgnorePointer(child: ExcludeSemantics(child: watermark)),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 150),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(title, style: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800)),
-                    Text(subtitle, style: TextStyle(color: fg.withValues(alpha: 0.75), fontSize: 11.5)),
+                    Container(
+                      width: 46,
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: amber
+                            ? const Color(0x59FFFFFF)
+                            : const Color(0x1AFFFFFF),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: icon,
+                    ),
+                    const SizedBox(height: 16),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: fg,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            color: fg.withValues(alpha: 0.75),
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// The two roles again, small, under a trip.
+/// The two roles again, small, under a trip: crisp paper buttons, so they
+/// read as ready rather than as the main action.
 class _RoleButtons extends StatelessWidget {
   const _RoleButtons({required this.onSearch, required this.onPublish});
 
   final VoidCallback? onSearch;
   final VoidCallback? onPublish;
 
+  static final ButtonStyle _style = OutlinedButton.styleFrom(
+    backgroundColor: Ink.paper,
+    foregroundColor: Ink.ink,
+    side: const BorderSide(color: Ink.line),
+    minimumSize: const Size(0, 46),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Ink.radiusControl),
+    ),
+    textStyle: const TextStyle(
+      fontFamily: Ink.sans,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         Expanded(
-          child: FilledButton(
+          child: OutlinedButton(
             onPressed: onSearch,
-            style: FilledButton.styleFrom(
-              backgroundColor: Ink.amber,
-              foregroundColor: Ink.night,
-              minimumSize: const Size(0, 46),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ink.radiusControl)),
-              textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 13.5, fontWeight: FontWeight.w700),
+            style: _style,
+            child: const IconLabel(
+              icon: SeatGlyph(size: 18, filled: true),
+              label: 'Θέλω θέση',
             ),
-            child: const IconLabel(icon: SeatGlyph(size: 17, color: Ink.night), label: 'Θέλω θέση'),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: FilledButton(
+          child: OutlinedButton(
             onPressed: onPublish,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 46),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ink.radiusControl)),
-              textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 13.5, fontWeight: FontWeight.w700),
+            style: _style,
+            child: const IconLabel(
+              icon: WheelGlyph(size: 18),
+              label: 'Έχω θέση',
             ),
-            child: const IconLabel(icon: WheelGlyph(size: 17), label: 'Έχω θέση'),
           ),
         ),
       ],
@@ -830,7 +975,9 @@ class _AskCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Avatar(initials: TicketParty(name: action.passengerName).shownInitials),
+              Avatar(
+                initials: TicketParty(name: action.passengerName).shownInitials,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -838,11 +985,18 @@ class _AskCard extends StatelessWidget {
                   children: [
                     Text(
                       '${action.passengerName} ζητά θέση',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     Text(
                       '$seats · απάντηση έως ${athensHm(action.expiresAt)}',
-                      style: const TextStyle(color: Ink.amberInk, fontSize: 12, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        color: Ink.amberInk,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -853,7 +1007,11 @@ class _AskCard extends StatelessWidget {
           FilledButton(
             onPressed: onAnswer,
             child: IconLabel(
-              icon: const Icon(Icons.mark_chat_unread_outlined, size: 20, color: Ink.amber),
+              icon: const Icon(
+                Icons.mark_chat_unread_outlined,
+                size: 20,
+                color: Ink.amber,
+              ),
               label: tripActionText(TicketRole.driver, TripState.asking),
             ),
           ),
@@ -881,12 +1039,16 @@ class _NavBar extends StatelessWidget {
             fontFamily: Ink.sans,
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: states.contains(WidgetState.selected) ? Ink.night : Ink.muted,
+            color: states.contains(WidgetState.selected)
+                ? Ink.night
+                : Ink.muted,
           ),
         ),
       ),
       child: DecoratedBox(
-        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Ink.line))),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Ink.line)),
+        ),
         child: NavigationBar(
           height: 64,
           selectedIndex: selected,
@@ -898,8 +1060,8 @@ class _NavBar extends StatelessWidget {
               label: 'Αρχική',
             ),
             NavigationDestination(
-              icon: Icon(Icons.route_outlined, color: Ink.muted),
-              selectedIcon: Icon(Icons.route_rounded, color: Ink.night),
+              icon: RouteGlyph(color: Ink.muted),
+              selectedIcon: RouteGlyph(color: Ink.night, filled: true),
               label: 'Διαδρομές μου',
             ),
             NavigationDestination(

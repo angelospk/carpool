@@ -35,15 +35,17 @@ type SharedTrip struct {
 }
 
 // ShareTrip returns the passenger's link to the trip, making it the first
-// time. The driver gets ErrNotAPassenger, anybody else ErrNoSuchSharedTrip.
+// time (or replacing a stale link from an earlier booking). The driver gets
+// ErrNotAPassenger, anybody else ErrNoSuchSharedTrip.
 func ShareTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.UUID) (string, error) {
-	var isDriver, hasSeat bool
+	var isDriver bool
+	var bookedAt *time.Time
 	err := pool.QueryRow(ctx, `
 		SELECT t.driver_id = $2,
-		       EXISTS (SELECT 1 FROM bookings b WHERE b.occurrence_id = o.id
-		               AND b.passenger_id = $2 AND b.status = 'confirmed')
+		       (SELECT b.created_at FROM bookings b WHERE b.occurrence_id = o.id
+		        AND b.passenger_id = $2 AND b.status = 'confirmed')
 		FROM trip_occurrences o JOIN route_templates t ON t.id = o.template_id
-		WHERE o.id = $1`, occurrenceID, userID).Scan(&isDriver, &hasSeat)
+		WHERE o.id = $1`, occurrenceID, userID).Scan(&isDriver, &bookedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoSuchSharedTrip
 	}
@@ -53,7 +55,7 @@ func ShareTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uui
 	if isDriver {
 		return "", ErrNotAPassenger
 	}
-	if !hasSeat {
+	if bookedAt == nil {
 		return "", ErrNoSuchSharedTrip
 	}
 	fresh, err := newShareToken()
@@ -61,11 +63,14 @@ func ShareTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uui
 		return "", err
 	}
 	var token string
-	// The no-op update makes RETURNING give the existing row on a conflict.
+	// Reuse the existing token only if it was made for this confirmed booking;
+	// a leftover row predating a rebook is rotated instead of reactivated.
 	err = pool.QueryRow(ctx, `
 		INSERT INTO trip_shares (token, occurrence_id, passenger_id) VALUES ($3, $1, $2)
-		ON CONFLICT (occurrence_id, passenger_id) DO UPDATE SET token = trip_shares.token
-		RETURNING token`, occurrenceID, userID, fresh).Scan(&token)
+		ON CONFLICT (occurrence_id, passenger_id) DO UPDATE
+		   SET token = CASE WHEN trip_shares.created_at < $4 THEN $3 ELSE trip_shares.token END,
+		       created_at = CASE WHEN trip_shares.created_at < $4 THEN now() ELSE trip_shares.created_at END
+		RETURNING token`, occurrenceID, userID, fresh, *bookedAt).Scan(&token)
 	if err != nil {
 		return "", fmt.Errorf("store: sharing the trip: %w", err)
 	}
@@ -97,7 +102,8 @@ func SharedTripByToken(ctx context.Context, pool *pgxpool.Pool, token string) (S
 		LEFT JOIN driver_profiles dp ON dp.user_id = t.driver_id
 		WHERE ts.token = $1 AND o.status <> 'cancelled'
 		  AND EXISTS (SELECT 1 FROM bookings b WHERE b.occurrence_id = o.id
-		              AND b.passenger_id = ts.passenger_id AND b.status = 'confirmed')`, token).
+		              AND b.passenger_id = ts.passenger_id AND b.status = 'confirmed'
+		              AND ts.created_at >= b.created_at)`, token).
 		Scan(&s.OccurrenceID, &s.PassengerID, &s.DriverID, &s.OriginLabel, &s.DestinationLabel, &s.DepartAt,
 			&s.DriverName, &model, &color, &plate)
 	if errors.Is(err, pgx.ErrNoRows) {

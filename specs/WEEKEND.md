@@ -1,3 +1,7 @@
+> **Retired in Phase 4a (`9715c81`).**
+> Weekend plans are no longer part of the product.
+> Do not use this document for implementation or QA planning.
+
 # «Απόδραση το Σαββατοκύριακο»
 
 A passenger who leaves town most weekends says so once. Each week the server

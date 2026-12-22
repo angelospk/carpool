@@ -163,3 +163,44 @@ func TestASharedTripLinkEnds(t *testing.T) {
 		t.Fatalf("after the booking was cancelled: %d", rec.Code)
 	}
 }
+
+// Cancelling a booking drops its share link so a later rebook on the same
+// departure never reactivates the old token. Even if a booking row is replaced
+// directly (bypassing Cancel), the older share token stays dead and sharing
+// again mints a new one.
+func TestASharedTripLinkDoesNotReactivateAfterCancelAndRebook(t *testing.T) {
+	h := newHarness(t)
+	_, passenger, occurrenceID := h.bookedTrip(t)
+	occ := occurrenceID.String()
+
+	token := h.shareTrip(t, occ, passenger)
+	var bookingID string
+	h.mustQuery(`SELECT id::text FROM bookings WHERE occurrence_id = $1`, &bookingID, occurrenceID)
+	if rec := h.do(http.MethodDelete, "/v1/bookings/"+bookingID, nil, passenger); rec.Code != http.StatusNoContent {
+		t.Fatalf("cancel booking: %d %s", rec.Code, rec.Body.String())
+	}
+	// Simulate the passenger re-confirming on the same occurrence.
+	h.mustExec(`UPDATE bookings SET status = 'confirmed' WHERE id = $1::uuid`, bookingID)
+	if rec := h.do(http.MethodGet, "/v1/shared-trips/"+token, nil, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("old token reactivated after cancel and rebook: %d", rec.Code)
+	}
+	rotated := h.shareTrip(t, occ, passenger)
+	if rotated == token {
+		t.Fatal("re-sharing after cancel and rebook returned the cancelled token")
+	}
+
+	// Defense in depth: if a booking row is recreated with a newer created_at
+	// without going through Cancel, the older share token is still refused and
+	// ShareTrip rotates it.
+	h.mustExec(`UPDATE trip_shares SET created_at = created_at - interval '1 hour' WHERE token = $1`, rotated)
+	if rec := h.do(http.MethodGet, "/v1/shared-trips/"+rotated, nil, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("stale share token accepted for a newer booking: %d", rec.Code)
+	}
+	newer := h.shareTrip(t, occ, passenger)
+	if newer == rotated {
+		t.Fatal("ShareTrip reused a share token older than the booking")
+	}
+	if rec := h.do(http.MethodGet, "/v1/shared-trips/"+newer, nil, ""); rec.Code != http.StatusOK {
+		t.Fatalf("fresh share token refused: %d %s", rec.Code, rec.Body.String())
+	}
+}

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Ink;
 import 'package:timezone/timezone.dart' as tz;
@@ -10,6 +11,7 @@ import '../platform/drive_tracker.dart';
 import 'app_scope.dart';
 import 'glyphs.dart';
 import 'messages.dart';
+import 'scenes.dart';
 import 'search_screen.dart';
 import 'theme.dart';
 import 'trip_screen.dart';
@@ -363,7 +365,7 @@ class _RequestScreenState extends State<RequestScreen>
       const SizedBox(height: 8),
       const ClipRRect(
         borderRadius: BorderRadius.all(Radius.circular(20)),
-        child: AspectRatio(aspectRatio: 294 / 200, child: CustomPaint(painter: _EmptyRoadPainter())),
+        child: RoadScene(mood: SceneMood.dawn),
       ),
       const SizedBox(height: 16),
       _center(
@@ -414,7 +416,7 @@ class _RequestScreenState extends State<RequestScreen>
   }
 }
 
-/// The car at the centre, with rings going out from it while it waits.
+/// The car at the centre of a radar, sweeping for drivers while it waits.
 class _Radar extends StatelessWidget {
   const _Radar({required this.pulse});
 
@@ -423,46 +425,148 @@ class _Radar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        for (var i = 0; i < 3; i++)
-          AnimatedBuilder(
-            animation: pulse,
-            builder: (context, _) {
-              final running = pulse.isAnimating;
-              final t = (pulse.value + i / 3) % 1;
-              final scale = still ? 1.0 + i * 0.5 : 0.6 + 1.6 * t;
-              final opacity = still ? 0.25 : (running ? 0.9 * (1 - t) : 0.0);
-              return Opacity(
-                opacity: opacity,
-                child: Transform.scale(
-                  scale: scale,
-                  child: Container(
-                    width: 90,
-                    height: 90,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Ink.amber, width: 2),
-                    ),
-                  ),
-                ),
-              );
-            },
+    return ExcludeSemantics(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: pulse,
+              builder: (context, _) => CustomPaint(
+                painter: _RadarPainter(t: pulse.value, running: pulse.isAnimating, still: still),
+              ),
+            ),
           ),
-        Container(
-          width: 84,
-          height: 84,
-          decoration: const BoxDecoration(
-            color: Ink.night,
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: Color(0x990F1B2D), blurRadius: 30, offset: Offset(0, 10), spreadRadius: -8)],
+          Container(
+            width: 84,
+            height: 84,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Ink.night,
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0x4DF5A524), width: 1.5),
+            ),
+            child: const CarGlyph(size: 34, lit: true),
           ),
-          child: const Icon(Icons.directions_car_outlined, color: Ink.amber, size: 32),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+/// The radar behind the car: a warm halo, three range rings, a sweep and the
+/// drivers it finds. The same picture every time for the same moment.
+class _RadarPainter extends CustomPainter {
+  const _RadarPainter({required this.t, required this.running, required this.still});
+
+  /// Where the pulse is, 0 to 1.
+  final double t;
+
+  /// The pulse is going: rings spread and the sweep turns.
+  final bool running;
+
+  /// Reduced motion: one still frame, rings and blips but nothing moving.
+  final bool still;
+
+  static const double _disc = 42;
+
+  /// The drivers on the screen: angle in turns from north, and distance as a
+  /// share of the outer ring.
+  static const List<(double, double)> _blips = [(0.13, 0.62), (0.47, 0.86), (0.74, 0.5)];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final outer = math.max(math.min(size.width, size.height) / 2 - 6, _disc + 20);
+    final moving = running && !still;
+
+    // The halo: warm light round the car, instead of a shadow.
+    final halo = Rect.fromCircle(center: c, radius: _disc + 46);
+    canvas.drawCircle(
+      c,
+      _disc + 46,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x55F5A524), Color(0x1FF5A524), Color(0x00F5A524)],
+          stops: [0.45, 0.7, 1],
+        ).createShader(halo),
+    );
+
+    // The range rings, the outer one dashed.
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = const Color(0x40F5A524);
+    final step = (outer - _disc) / 3;
+    canvas.drawCircle(c, _disc + step, ring);
+    canvas.drawCircle(c, _disc + step * 2, ring);
+    final dashes = (2 * math.pi * outer / 9).floor();
+    for (var i = 0; i < dashes; i++) {
+      final a = 2 * math.pi * i / dashes;
+      canvas.drawArc(Rect.fromCircle(center: c, radius: outer), a, 2 * math.pi / dashes * 0.5, false, ring);
+    }
+
+    // The sweep: 70 degrees of amber fading behind its leading edge.
+    const sweep = 70 * math.pi / 180;
+    final lead = -math.pi / 2 + 2 * math.pi * (still ? 0.3 : t);
+    if (moving || still) {
+      final rect = Rect.fromCircle(center: c, radius: outer);
+      canvas.drawArc(
+        rect,
+        lead - sweep,
+        sweep,
+        true,
+        Paint()
+          ..shader = SweepGradient(
+            startAngle: 0,
+            endAngle: sweep,
+            colors: const [Color(0x00F5A524), Color(0x4DF5A524)],
+            transform: GradientRotation(lead - sweep),
+          ).createShader(rect),
+      );
+      canvas.drawLine(
+        c,
+        c + Offset(math.cos(lead), math.sin(lead)) * outer,
+        Paint()
+          ..color = const Color(0x99F5A524)
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // The pulse: rings going out from the car after every read.
+    if (moving) {
+      for (var i = 0; i < 3; i++) {
+        final p = (t + i / 3) % 1;
+        canvas.drawCircle(
+          c,
+          _disc + (outer - _disc) * p,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = Ink.amber.withValues(alpha: 0.7 * (1 - p)),
+        );
+      }
+    }
+
+    // The drivers: brighter just after the sweep passes them.
+    for (final (turn, share) in _blips) {
+      final a = -math.pi / 2 + 2 * math.pi * turn;
+      final at = c + Offset(math.cos(a), math.sin(a)) * (_disc + (outer - _disc) * share);
+      var glow = 0.35;
+      if (moving) {
+        final behind = ((lead - a) / (2 * math.pi)) % 1;
+        glow = 0.35 + 0.65 * math.max(0, 1 - behind * 3);
+      } else if (still) {
+        glow = 0.6;
+      }
+      canvas.drawCircle(at, 7, Paint()..color = Ink.amber.withValues(alpha: 0.18 * glow));
+      canvas.drawCircle(at, 3.2, Paint()..color = Ink.amber.withValues(alpha: glow));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RadarPainter old) => old.t != t || old.running != running || old.still != still;
 }
 
 /// Sent, waiting for an answer, a seat: where the request is, without words
@@ -565,61 +669,4 @@ class _Check extends StatelessWidget {
       child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
     );
   }
-}
-
-/// An empty road at dawn: nobody went.
-class _EmptyRoadPainter extends CustomPainter {
-  const _EmptyRoadPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 294, size.height / 200);
-    const box = Rect.fromLTWH(0, 0, 294, 200);
-    canvas.drawRect(
-      box,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Ink.night2, Color(0xFFF3B65A)],
-        ).createShader(box),
-    );
-    canvas.drawCircle(const Offset(147, 128), 30, Paint()..color = const Color(0xFFFFD58A));
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, 128)
-        ..lineTo(80, 96)
-        ..lineTo(130, 120)
-        ..lineTo(190, 88)
-        ..lineTo(294, 124)
-        ..lineTo(294, 200)
-        ..lineTo(0, 200)
-        ..close(),
-      Paint()..color = const Color(0x8C14233A),
-    );
-    canvas.drawRect(const Rect.fromLTWH(0, 140, 294, 60), Paint()..color = Ink.night);
-    canvas.drawPath(
-      Path()
-        ..moveTo(120, 140)
-        ..lineTo(174, 140)
-        ..lineTo(230, 200)
-        ..lineTo(64, 200)
-        ..close(),
-      Paint()..color = const Color(0xFF26395A),
-    );
-    final dash = Paint()
-      ..color = Ink.amber
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(147, 146), const Offset(147, 154), dash);
-    canvas.drawLine(const Offset(147, 162), const Offset(147, 172), dash);
-    canvas.drawLine(const Offset(147, 180), const Offset(147, 194), dash);
-    final star = Paint()..color = Colors.white;
-    for (final (x, y, r) in [(40.0, 30.0, 1.5), (250.0, 24.0, 1.2), (210.0, 50.0, 1.0)]) {
-      canvas.drawCircle(Offset(x, y), r, star);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_EmptyRoadPainter oldDelegate) => false;
 }

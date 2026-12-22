@@ -6,7 +6,9 @@ import 'app_scope.dart';
 import 'blocked_screen.dart';
 import 'delete_account_screen.dart';
 import 'driver_setup_screen.dart';
+import 'glyphs.dart';
 import 'my_routes_screen.dart';
+import 'trip_ticket.dart';
 import 'theme.dart';
 
 /// Somebody signed in: who they are, and the two things they can do from here.
@@ -45,9 +47,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _openDriverSetup() async {
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
-      builder: (_) => DriverSetupScreen(api: widget.api),
-    ));
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => DriverSetupScreen(api: widget.api),
+      ),
+    );
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Το αυτοκίνητο αποθηκεύτηκε.')),
@@ -56,15 +60,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _openMyRoutes() async {
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-      builder: (_) => MyRoutesScreen(api: widget.api),
-    ));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => MyRoutesScreen(api: widget.api)),
+    );
   }
 
   Future<void> _openBlocked() async {
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-      builder: (_) => BlockedScreen(api: widget.api),
-    ));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => BlockedScreen(api: widget.api)),
+    );
   }
 
   /// What signing out does, once somebody has said yes or deleted the account.
@@ -128,68 +132,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-      builder: (_) => DeleteAccountScreen(api: widget.api, onDeleted: _leave),
-    ));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DeleteAccountScreen(api: widget.api, onDeleted: _leave),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final me = _me;
     return Scaffold(
       appBar: AppBar(title: const Text('Το προφίλ σου')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             if (_error != null)
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error))
+              _messageCard(_error!, color: Ink.redSoft, textColor: Ink.red)
             else if (me == null)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: Text('Φόρτωση…')),
               )
             else ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(me.name.isEmpty ? 'Χωρίς όνομα' : me.name,
-                    style: theme.textTheme.titleLarge),
-                subtitle: Text(me.phone),
-              ),
-              const Divider(height: 32),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.directions_car),
-                title: const Text('Το αυτοκίνητό μου'),
-                subtitle: const Text('Μάρκα, μοντέλο, καύσιμο, πινακίδα'),
-                trailing: const Icon(Icons.chevron_right),
+              _profileHeader(me),
+              const SizedBox(height: 22),
+              const _SectionLabel('ΡΥΘΜΙΣΕΙΣ'),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const WheelGlyph(size: 22),
+                title: 'Το αυτοκίνητό μου',
+                subtitle: 'Μάρκα, μοντέλο, καύσιμο, πινακίδα',
                 onTap: _openDriverSetup,
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.route),
-                title: const Text('Οι προσφορές μου'),
-                trailing: const Icon(Icons.chevron_right),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const Icon(Icons.route_rounded, color: Ink.amberIcon),
+                title: 'Οι προσφορές μου',
                 onTap: _openMyRoutes,
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.block),
-                title: const Text('Αποκλεισμένοι'),
-                trailing: const Icon(Icons.chevron_right),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const Icon(Icons.block_rounded, color: Ink.muted),
+                title: 'Αποκλεισμένοι',
                 onTap: _openBlocked,
               ),
-              const Divider(height: 32),
-              OutlinedButton(
-                onPressed: _signOut,
-                child: const Text('Αποσύνδεση'),
-              ),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: _deleteAccount,
-                style: TextButton.styleFrom(foregroundColor: Ink.danger),
-                child: const Text('Διαγραφή λογαριασμού'),
+              const SizedBox(height: 22),
+              const _SectionLabel('ΛΟΓΑΡΙΑΣΜΟΣ'),
+              const SizedBox(height: 8),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OutlinedButton(
+                        onPressed: _signOut,
+                        child: const Text('Αποσύνδεση'),
+                      ),
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: _deleteAccount,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Ink.danger,
+                        ),
+                        child: const Text('Διαγραφή λογαριασμού'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ],
@@ -197,4 +209,146 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+
+  Widget _profileHeader(Me me) {
+    final displayName = me.name.isEmpty ? 'Χωρίς όνομα' : me.name;
+    final initials = displayName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => word.characters.first)
+        .join()
+        .toUpperCase();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Avatar(initials: initials.isEmpty ? '?' : initials, size: 58),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    me.phone,
+                    style: const TextStyle(color: Ink.muted, fontSize: 13),
+                  ),
+                  if (me.rating != null) ...[
+                    const SizedBox(height: 10),
+                    _ratingBadge(me.rating!),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _ratingBadge(double rating) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(
+      color: Ink.amberSoft,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.star_rounded, size: 16, color: Ink.amberIcon),
+        const SizedBox(width: 4),
+        Text(
+          rating.toStringAsFixed(1),
+          style: monoStyle(size: 12, color: Ink.amberInk),
+        ),
+      ],
+    ),
+  );
+
+  Widget _menuCard({
+    required Widget icon,
+    required String title,
+    String? subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Ink.radiusCard),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              SizedBox(width: 28, child: Center(child: icon)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(color: Ink.muted, fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right_rounded, color: Ink.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _messageCard(
+    String message, {
+    required Color color,
+    required Color textColor,
+  }) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(Ink.radiusCard),
+    ),
+    child: Text(
+      message,
+      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    style: const TextStyle(
+      color: Ink.muted,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.6,
+    ),
+  );
 }

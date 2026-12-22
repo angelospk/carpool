@@ -1,8 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Ink;
 import 'package:flutter/services.dart';
 
 import '../data/api.dart';
+import 'glyphs.dart';
 import 'messages.dart';
+import 'theme.dart';
+import 'trip_ticket.dart';
 
 /// The car a driver describes, so that the server can price what it drinks.
 ///
@@ -60,13 +63,13 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
   /// Saves the car. The displacement goes with it: the server prices a car
   /// from make, model, fuel and cm³ and refuses one it cannot place.
   Future<void> _save() => widget.api.putDriver(
-        make: _make.text.trim(),
-        model: _model.text.trim(),
-        fuel: _fuel,
-        engineCc: _cc,
-        colour: _colour.text.trim(),
-        plate: _plate.text.trim(),
-      );
+    make: _make.text.trim(),
+    model: _model.text.trim(),
+    fuel: _fuel,
+    engineCc: _cc,
+    colour: _colour.text.trim(),
+    plate: _plate.text.trim(),
+  );
 
   Future<void> _submit() async {
     if (!_ready) return;
@@ -91,8 +94,12 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
   String _refusal(Object error) {
     if (error is ApiException && error.code == 'invalid_request') {
       final message = error.message;
-      if (message.contains('make and a model')) return 'Γράψε μάρκα και μοντέλο.';
-      if (message.contains('plate')) return 'Χρειάζεται πινακίδα, για να βρει το αυτοκίνητο ο επιβάτης.';
+      if (message.contains('make and a model')) {
+        return 'Γράψε μάρκα και μοντέλο.';
+      }
+      if (message.contains('plate')) {
+        return 'Χρειάζεται πινακίδα, για να βρει το αυτοκίνητο ο επιβάτης.';
+      }
       if (message.contains('fuel')) return 'Διάλεξε καύσιμο από τη λίστα.';
       return 'Δεν μπορώ να υπολογίσω την κατανάλωση αυτού του αυτοκινήτου. '
           'Έλεγξε μάρκα, μοντέλο, καύσιμο και κυβικά.';
@@ -102,19 +109,53 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Το αυτοκίνητό μου')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Γράψε ό,τι λέει η άδεια κυκλοφορίας. Δεν ρωτάμε πόσο πίνει: το '
-                'βρίσκουμε εμείς, γι\' αυτό η συνεισφορά μένει κάτω από το κόστος.',
-                style: theme.textTheme.bodySmall,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Ink.amberSoft,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const WheelGlyph(size: 25),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Text(
+                              'Στοιχεία αυτοκινήτου',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Γράψε ό,τι λέει η άδεια κυκλοφορίας. Δεν ρωτάμε πόσο πίνει: το '
+                        'βρίσκουμε εμείς, γι\' αυτό η συνεισφορά μένει κάτω από το κόστος.',
+                        style: TextStyle(color: Ink.muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
@@ -139,18 +180,24 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Καύσιμο', style: theme.textTheme.labelLarge),
+              const Text(
+                'Καύσιμο',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
                   for (final entry in _fuels.entries)
-                    ButtonSegment<String>(value: entry.key, label: Text(entry.value)),
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _fuel == entry.key,
+                      onSelected: _busy
+                          ? null
+                          : (_) => setState(() => _fuel = entry.key),
+                    ),
                 ],
-                selected: {_fuel},
-                onSelectionChanged: _busy
-                    ? null
-                    : (selection) => setState(() => _fuel = selection.first),
-                showSelectedIcon: false,
               ),
               const SizedBox(height: 16),
               TextField(
@@ -187,9 +234,29 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
                   border: OutlineInputBorder(),
                 ),
               ),
+              if (_plate.text.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PlateChip(plate: _plate.text.trim().toUpperCase()),
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 16),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Ink.redSoft,
+                    borderRadius: BorderRadius.circular(Ink.radiusControl),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: Ink.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
               const SizedBox(height: 24),
               FilledButton(

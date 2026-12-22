@@ -141,7 +141,7 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	if err != nil {
 		return plan, err
 	}
-	booked := len(itin.Stops) / 2
+	booked := bookedParties(itin.Stops)
 
 	if self.version != version {
 		q, err := s.quote(ctx, occurrenceID, itin, nil, *self, budget)
@@ -155,10 +155,10 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 		plan.overCap = true
 		return plan, nil
 	}
-	after := itin
-	after.Stops = append(append([]match.Stop(nil), itin.Stops...),
-		match.Stop{Point: self.pickup, Kind: match.StopPickup, PartyID: self.askID.String()},
-		match.Stop{Point: self.dropoff, Kind: match.StopDropoff, PartyID: self.askID.String()})
+	after, err := s.itineraryAfter(ctx, occurrenceID, itin, *self)
+	if err != nil {
+		return plan, err
+	}
 	aboard := &rider{id: self.askID.String(), pickup: self.pickup, dropoff: self.dropoff}
 	for _, o := range offers {
 		if o.askID == askID {
@@ -218,6 +218,74 @@ func (s *Service) quote(
 	price := float64(cents) / 100
 	q.price, q.basis = &price, encoded
 	return q, nil
+}
+
+// bookedParties counts distinct passenger parties on an itinerary, ignoring
+// route-pinning StopVia waypoints.
+func bookedParties(stops []match.Stop) int {
+	seen := make(map[string]struct{}, len(stops))
+	for _, s := range stops {
+		if s.Kind != match.StopVia {
+			seen[s.PartyID] = struct{}{}
+		}
+	}
+	return len(seen)
+}
+
+// itineraryAfter adds self's pickup and dropoff to itin. When itin carries a
+// StopVia, each stop is placed before or after the via according to where it
+// sits along the template road so a rider before the via never forces a
+// detour back past it.
+func (s *Service) itineraryAfter(ctx context.Context, occurrenceID uuid.UUID, itin match.Itinerary, self pendingOffer) (match.Itinerary, error) {
+	pickup := match.Stop{Point: self.pickup, Kind: match.StopPickup, PartyID: self.askID.String()}
+	dropoff := match.Stop{Point: self.dropoff, Kind: match.StopDropoff, PartyID: self.askID.String()}
+	viaIdx := -1
+	for i, st := range itin.Stops {
+		if st.Kind == match.StopVia {
+			viaIdx = i
+			break
+		}
+	}
+	after := itin
+	if viaIdx < 0 {
+		after.Stops = append(append([]match.Stop(nil), itin.Stops...), pickup, dropoff)
+		return after, nil
+	}
+	var viaAt, pickupAt, dropoffAt *float64
+	if err := s.pool.QueryRow(ctx, `
+		SELECT ST_LineLocatePoint(t.route_geom, t.via),
+		       ST_LineLocatePoint(t.route_geom, ST_SetSRID(ST_MakePoint($2, $3), 4326)),
+		       ST_LineLocatePoint(t.route_geom, ST_SetSRID(ST_MakePoint($4, $5), 4326))
+		  FROM trip_occurrences o JOIN route_templates t ON t.id = o.template_id
+		 WHERE o.id = $1`,
+		occurrenceID, self.pickup.Lon, self.pickup.Lat, self.dropoff.Lon, self.dropoff.Lat).
+		Scan(&viaAt, &pickupAt, &dropoffAt); err != nil {
+		return match.Itinerary{}, fmt.Errorf("asks: locating accepted stops along the route: %w", err)
+	}
+	if viaAt == nil || pickupAt == nil || dropoffAt == nil {
+		after.Stops = append(append([]match.Stop(nil), itin.Stops...), pickup, dropoff)
+		return after, nil
+	}
+	stops := make([]match.Stop, 0, len(itin.Stops)+2)
+	stops = append(stops, itin.Stops[:viaIdx]...)
+	pickupBefore := *pickupAt <= *viaAt
+	dropoffBefore := *dropoffAt <= *viaAt
+	// Keep pickup ahead of dropoff even if projection noise flips their order.
+	if pickupBefore {
+		stops = append(stops, pickup)
+	}
+	if pickupBefore && dropoffBefore {
+		stops = append(stops, dropoff)
+	}
+	stops = append(stops, itin.Stops[viaIdx:]...)
+	if !pickupBefore {
+		stops = append(stops, pickup)
+	}
+	if !pickupBefore || !dropoffBefore {
+		stops = append(stops, dropoff)
+	}
+	after.Stops = stops
+	return after, nil
 }
 
 // applyQuote writes a quote onto a locked ask, against version.

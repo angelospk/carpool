@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide Ink;
 
+import 'glyphs.dart';
 import 'theme.dart';
 
 /// Whose ticket this is.
@@ -179,6 +182,7 @@ class _Ticket extends StatelessWidget {
     final t = ticket;
     final party = t.party;
     final hasBottom = party != null || t.amountText != null;
+    final stale = t.staleSince != null;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: const BoxDecoration(
@@ -192,6 +196,11 @@ class _Ticket extends StatelessWidget {
       ),
       child: Stack(
         children: [
+          // Contour lines, faint, like a map of the hills the road crosses.
+          if (!stale)
+            const Positioned.fill(
+              child: IgnorePointer(child: CustomPaint(painter: _TopoPainter())),
+            ),
           // The amber glow in the top right corner.
           const Positioned(
             right: -40,
@@ -259,7 +268,7 @@ class _Top extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.end,
           spacing: 6,
           children: [
-            Text(t.timeText, style: monoStyle(size: 44, color: Ink.amber, letterSpacing: -1.3)),
+            _Clock(t.timeText),
             if (t.timeCaption != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 3),
@@ -324,7 +333,11 @@ class _Stops extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
-          const _Dot(filled: false),
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: CustomPaint(painter: _RouteLinePainter(_RoutePart.origin)),
+          ),
           const SizedBox(width: 10),
           Expanded(child: _place(fromName, fromArea)),
         ]),
@@ -332,14 +345,17 @@ class _Stops extends StatelessWidget {
           const SizedBox(
             width: 18,
             height: 24,
-            child: CustomPaint(painter: _DashPainter(color: Color(0x73FFFFFF))),
+            child: CustomPaint(painter: _RouteLinePainter(_RoutePart.connector)),
           ),
           const SizedBox(width: 10),
           if (duration != null)
             Text(duration!, style: monoStyle(size: 11, color: const Color(0x99FFFFFF), weight: FontWeight.w500)),
         ]),
         Row(children: [
-          const _Dot(filled: true),
+          const SizedBox(
+            width: 18,
+            child: PinGlyph(size: 18, color: Ink.amber, dot: Ink.night),
+          ),
           const SizedBox(width: 10),
           Expanded(child: _place(toName, toArea)),
         ]),
@@ -348,51 +364,127 @@ class _Stops extends StatelessWidget {
   }
 }
 
-class _Dot extends StatelessWidget {
-  const _Dot({required this.filled});
+enum _RoutePart { origin, connector }
 
-  final bool filled;
+/// The gutter of the stops: an amber ring where the trip starts, then a
+/// dashed road fading down towards the pin where it ends.
+class _RouteLinePainter extends CustomPainter {
+  const _RouteLinePainter(this.part);
+
+  final _RoutePart part;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    switch (part) {
+      case _RoutePart.origin:
+        final c = size.center(Offset.zero);
+        canvas.drawCircle(c, 8, Paint()..color = const Color(0x26F5A524));
+        canvas.drawCircle(
+          c,
+          4.6,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4
+            ..color = Ink.amber,
+        );
+        canvas.drawCircle(c, 1.6, Paint()..color = Ink.amber);
+      case _RoutePart.connector:
+        final dash = Paint()
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round;
+        const length = 3.0;
+        const gap = 4.0;
+        for (var y = 2.0; y < size.height - 1; y += length + gap) {
+          final share = y / size.height;
+          dash.color = Color.lerp(const Color(0xB3F5A524), const Color(0x59FFFFFF), share)!;
+          canvas.drawLine(Offset(x, y), Offset(x, math.min(y + length, size.height - 1)), dash);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RouteLinePainter old) => old.part != part;
+}
+
+/// The big time, in mono with the colon and dash pulled in: '07:35' at 44,
+/// a window '07:00–08:00' at 34. One text, so it reads and is found as one.
+class _Clock extends StatelessWidget {
+  const _Clock(this.text);
+
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 18,
-      child: Center(
-        child: Container(
-          width: 11,
-          height: 11,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: filled ? Ink.amber : null,
-            border: Border.all(color: Ink.amber, width: 2.5),
-          ),
-        ),
+    final window = text.contains('–') || text.contains('-');
+    final size = window ? 34.0 : 44.0;
+    final base = -0.03 * size;
+    double spacing(int i) {
+      final here = text[i];
+      final next = i + 1 < text.length ? text[i + 1] : '';
+      if (here == ':' || next == ':') return -0.14 * size;
+      if (here == '–' || next == '–' || here == '-' || next == '-') return -0.08 * size;
+      return base;
+    }
+
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (var i = 1; i <= text.length; i++) {
+      if (i == text.length || spacing(i) != spacing(start)) {
+        spans.add(TextSpan(
+          text: text.substring(start, i),
+          style: TextStyle(letterSpacing: spacing(start)),
+        ));
+        start = i;
+      }
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text.rich(
+        TextSpan(children: spans),
+        maxLines: 1,
+        softWrap: false,
+        style: monoStyle(size: size, color: Ink.amber),
       ),
     );
   }
 }
 
-/// A dashed line down the middle of its box.
-class _DashPainter extends CustomPainter {
-  const _DashPainter({required this.color});
-
-  final Color color;
+/// Contour lines round a hill in the top right, under the amber glow.
+class _TopoPainter extends CustomPainter {
+  const _TopoPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 2;
-    const dash = 4.0;
-    const gap = 4.0;
-    final x = size.width / 2;
-    for (var y = 0.0; y < size.height; y += dash + gap) {
-      canvas.drawLine(Offset(x, y), Offset(x, (y + dash).clamp(0, size.height)), paint);
+    final c = Offset(size.width - 34, 26);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0x12FFFFFF);
+    for (var k = 0; k < 9; k++) {
+      final r = 22.0 + k * 19;
+      final contour = Path();
+      for (var i = 0; i <= 72; i++) {
+        final a = 2 * math.pi * i / 72;
+        final wobble = 1 +
+            0.09 * math.sin(3 * a + k * 0.7) +
+            0.05 * math.sin(5 * a + 1.1 + k * 0.3) +
+            0.03 * math.sin(9 * a + k);
+        final p = c + Offset(math.cos(a) * r * wobble * 1.25, math.sin(a) * r * wobble);
+        if (i == 0) {
+          contour.moveTo(p.dx, p.dy);
+        } else {
+          contour.lineTo(p.dx, p.dy);
+        }
+      }
+      contour.close();
+      canvas.drawPath(contour, line);
     }
   }
 
   @override
-  bool shouldRepaint(_DashPainter old) => old.color != color;
+  bool shouldRepaint(_TopoPainter old) => false;
 }
 
 /// The tear line: a dashed rule with a notch bitten out of each side.

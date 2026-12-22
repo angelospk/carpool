@@ -211,25 +211,28 @@ func (s *Service) callOffTheirDriving(ctx context.Context, tx pgx.Tx, userID uui
 		)
 		UPDATE bookings b SET status = 'cancelled_by_driver', updated_at = now()
 		 WHERE b.occurrence_id IN (SELECT id FROM doomed) AND b.status = 'confirmed'
-		RETURNING b.passenger_id, b.id, b.request_id`, userID, now)
+		RETURNING b.passenger_id, b.id, b.request_id, b.occurrence_id`, userID, now)
 	if err != nil {
 		return nil, fmt.Errorf("moderation: calling off their departures: %w", err)
 	}
 
 	var (
-		out      []told
-		stranded []lostSeat
+		out                  []told
+		stranded             []lostSeat
+		cancelledOccurrences []uuid.UUID
 	)
 	for rows.Next() {
 		n := told{event: notices.BookingCancelledForPassenger}
 		// Null for a seat that came from a standing arrangement, which carries
 		// its own standing permission and is cancelled in its own right.
 		var requestID *uuid.UUID
-		if err := rows.Scan(&n.recipient, &n.booking, &requestID); err != nil {
+		var occurrenceID uuid.UUID
+		if err := rows.Scan(&n.recipient, &n.booking, &requestID, &occurrenceID); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("moderation: reading the cancelled bookings: %w", err)
 		}
 		out = append(out, n)
+		cancelledOccurrences = append(cancelledOccurrences, occurrenceID)
 		if requestID != nil {
 			stranded = append(stranded, lostSeat{request: *requestID, booking: n.booking})
 		}
@@ -237,6 +240,13 @@ func (s *Service) callOffTheirDriving(ctx context.Context, tx pgx.Tx, userID uui
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+
+	if len(cancelledOccurrences) > 0 {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM trip_shares WHERE occurrence_id = ANY($1::uuid[])`, cancelledOccurrences); err != nil {
+			return nil, fmt.Errorf("moderation: dropping trip links: %w", err)
+		}
 	}
 
 	// Their passengers had a seat a moment ago. Telling them it is gone is half
@@ -330,6 +340,14 @@ func (s *Service) giveBackTheirSeats(ctx context.Context, tx pgx.Tx, userID uuid
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+
+	if len(freed) > 0 {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM trip_shares WHERE passenger_id = $1 AND occurrence_id = ANY($2::uuid[])`,
+			userID, freed); err != nil {
+			return nil, fmt.Errorf("moderation: dropping trip links: %w", err)
+		}
 	}
 
 	// The suspended passenger's seats are free again, and the trips they were

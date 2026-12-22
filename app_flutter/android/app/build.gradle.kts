@@ -80,10 +80,10 @@ dependencies {
 // Push needs the project's Firebase config. Without it the app builds with push
 // off rather than failing: a phone with no notifications still finds a lift.
 val googleServicesJson = file("google-services.json")
-if (googleServicesJson.exists()) {
+if (googleServicesJson.isFile && googleServicesJson.length() > 0L) {
     apply(plugin = "com.google.gms.google-services")
 } else {
-    logger.lifecycle("android/app/google-services.json is missing: this APK has push notifications off")
+    logger.lifecycle("android/app/google-services.json is missing or empty: this APK has push notifications off")
 }
 
 flutter {

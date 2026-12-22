@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Ink;
 import '../data/api.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'trip_ticket.dart';
 
 /// The reasons a report offers, as the server calls them.
 const List<({String id, String label})> reportReasons = [
@@ -104,7 +105,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (reason == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final body = reason.detail.isEmpty ? reason.id : '${reason.id}: ${reason.detail}';
+      final body = reason.detail.isEmpty
+          ? reason.id
+          : '${reason.id}: ${reason.detail}';
       await widget.api.report(widget.userId, body);
       if (!mounted) return;
       _say('Η αναφορά στάλθηκε');
@@ -118,8 +121,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final name = widget.name.isEmpty ? 'Χρήστης' : widget.name;
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => word.characters.first)
+        .join()
+        .toUpperCase();
     return Scaffold(
       appBar: AppBar(title: const Text('Προφίλ')),
       body: SafeArea(
@@ -129,14 +139,60 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 child: Text('Φόρτωση…'),
               )
             : ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  Text(name, style: theme.textTheme.titleLarge),
-                  const Divider(height: 32),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Avatar(
+                            initials: initials.isEmpty ? '?' : initials,
+                            size: 58,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Συμμετέχων στο carpool',
+                                  style: TextStyle(
+                                    color: Ink.muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  const Text(
+                    'ΕΝΕΡΓΕΙΕΣ',
+                    style: TextStyle(
+                      color: Ink.muted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (!_known) ...[
-                    Text(
+                    _callout(
                       _loadError ?? 'Δεν φόρτωσε το προφίλ.',
-                      style: TextStyle(color: theme.colorScheme.error),
+                      color: Ink.redSoft,
+                      textColor: Ink.red,
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton(
@@ -144,30 +200,78 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       child: const Text('Δοκίμασε ξανά'),
                     ),
                   ] else ...[
-                    FilledButton(
-                      onPressed: _busy ? null : _toggleBlock,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _blocked ? Ink.muted : Ink.danger,
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FilledButton(
+                              onPressed: _busy ? null : _toggleBlock,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _blocked
+                                    ? Ink.muted
+                                    : Ink.danger,
+                              ),
+                              child: IconLabel(
+                                icon: Icon(
+                                  _blocked
+                                      ? Icons.undo_rounded
+                                      : Icons.block_rounded,
+                                  size: 19,
+                                  color: Ink.amber,
+                                ),
+                                label: _blocked
+                                    ? 'Άρση αποκλεισμού'
+                                    : 'Αποκλεισμός',
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                            const Text(
+                              'Δεν θα σας φέρουμε ξανά σε ίδιο ταξίδι. Ταξίδι που έχετε ήδη '
+                              'κλείσει δεν ακυρώνεται: αυτό γίνεται από το ίδιο το ταξίδι.',
+                              style: TextStyle(
+                                color: Ink.muted,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      child: Text(_blocked ? 'Άρση αποκλεισμού' : 'Αποκλεισμός'),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Δεν θα σας φέρουμε ξανά σε ίδιο ταξίδι. Ταξίδι που έχετε ήδη '
-                      'κλείσει δεν ακυρώνεται: αυτό γίνεται από το ίδιο το ταξίδι.',
-                      style: TextStyle(color: Ink.muted),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : _report,
+                          icon: const Icon(Icons.flag_outlined, size: 19),
+                          label: const Text('Αναφορά'),
+                        ),
+                      ),
                     ),
                   ],
-                  const Divider(height: 32),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _report,
-                    child: const Text('Αναφορά'),
-                  ),
                 ],
               ),
       ),
     );
   }
+
+  Widget _callout(
+    String text, {
+    required Color color,
+    required Color textColor,
+  }) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(Ink.radiusCard),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+    ),
+  );
 }
 
 /// The report question: a reason, and room for the caller's own words.
@@ -188,7 +292,8 @@ class _ReportDialogState extends State<_ReportDialog> {
     super.dispose();
   }
 
-  bool get _ready => _reason != null && (_reason != 'other' || _detail.text.trim().isNotEmpty);
+  bool get _ready =>
+      _reason != null && (_reason != 'other' || _detail.text.trim().isNotEmpty);
 
   void _send() {
     final reason = _reason;
@@ -227,7 +332,9 @@ class _ReportDialogState extends State<_ReportDialog> {
               minLines: 1,
               decoration: InputDecoration(
                 // «Κάτι άλλο» says nothing without the words.
-                labelText: _reason == 'other' ? 'Πες μας τι έγινε' : 'Πες μας λίγα παραπάνω (προαιρετικό)',
+                labelText: _reason == 'other'
+                    ? 'Πες μας τι έγινε'
+                    : 'Πες μας λίγα παραπάνω (προαιρετικό)',
                 hintText: 'Τι έγινε, με δικά σου λόγια',
               ),
               onChanged: (_) => setState(() {}),

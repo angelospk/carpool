@@ -174,3 +174,110 @@ func TestAViaOutsideTheCountryIsRefused(t *testing.T) {
 		t.Fatalf("a via with one coordinate: %d", rec.Code)
 	}
 }
+
+// Editing a route with a new via re-routes start → via → end and stores the
+// new road; omitting via keeps the existing road untouched. A route with a
+// booked departure refuses switching its via.
+func TestEditingARouteWithANewViaUpdatesTheRoad(t *testing.T) {
+	spy := &osrmSpy{}
+	h := newHarnessRoutedBy(t, spy.server(t, `{"code":"Ok","routes":[{"distance":26000,"duration":1500,`+
+		`"geometry":{"coordinates":[[25.80,40.85],[25.90,40.95],[26.00,40.85]]},"legs":[{"steps":[]}]}],"waypoints":[]}`).URL)
+	h.seedTheCountry()
+	token, _ := h.signUp("+306901000044", "Οδηγός")
+	h.becomeDriver(token)
+
+	day := h.clock.Now().Add(48 * time.Hour).Format("2006-01-02")
+	base := map[string]any{
+		"origin_lon": 25.80, "origin_lat": 40.85,
+		"destination_lon": 26.00, "destination_lat": 40.85,
+		"origin_label": "A", "destination_label": "B",
+		"seats": 3, "kind": "oneoff", "oneoff_date": day,
+		"depart_earliest": "07:30", "depart_latest": "08:00",
+	}
+	rec := h.do(http.MethodPost, "/v1/routes", base, token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("publish: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		TemplateID string `json:"template_id"`
+	}
+	h.decode(rec, &created)
+
+	// Edit with a via outside Greece: refused.
+	outside := map[string]any{}
+	for k, v := range base {
+		outside[k] = v
+	}
+	outside["via"] = []float64{26.55, 41.68}
+	if rec := h.do(http.MethodPut, "/v1/me/routes/"+created.TemplateID, outside, token); rec.Code != http.StatusBadRequest || h.errorCode(rec) != "outside_country" {
+		t.Fatalf("edit with via outside Greece: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Edit with a new via inside Greece: re-routes and stores it.
+	withVia := map[string]any{}
+	for k, v := range base {
+		withVia[k] = v
+	}
+	withVia["via"] = []float64{25.90, 40.95}
+	if rec := h.do(http.MethodPut, "/v1/me/routes/"+created.TemplateID, withVia, token); rec.Code != http.StatusOK {
+		t.Fatalf("edit with via: %d %s", rec.Code, rec.Body.String())
+	}
+	if u := spy.last(); !strings.Contains(u, "25.8,40.85;25.9,40.95;26,40.85") {
+		t.Fatalf("OSRM was asked %s, want start;via;end", u)
+	}
+	var lon, lat float64
+	h.mustQuery(`SELECT ST_X(via), ST_Y(via) FROM route_templates WHERE id = $1::uuid`, &lon, &lat, created.TemplateID)
+	if lon != 25.90 || lat != 40.95 {
+		t.Fatalf("updated via = (%v, %v), want (25.90, 40.95)", lon, lat)
+	}
+
+	// Edit without via: keeps the stored via intact.
+	base["seats"] = 2
+	if rec := h.do(http.MethodPut, "/v1/me/routes/"+created.TemplateID, base, token); rec.Code != http.StatusOK {
+		t.Fatalf("edit without via: %d %s", rec.Code, rec.Body.String())
+	}
+	h.mustQuery(`SELECT ST_X(via), ST_Y(via) FROM route_templates WHERE id = $1::uuid`, &lon, &lat, created.TemplateID)
+	if lon != 25.90 || lat != 40.95 {
+		t.Fatalf("omitting via wiped it: (%v, %v)", lon, lat)
+	}
+
+	// With a confirmed booking on a future departure, changing via is refused
+	// (409 route_via_changed).
+	h.signUp("+306901000045", "Επιβάτης")
+	var occID string
+	h.mustQuery(`
+		INSERT INTO trip_occurrences (template_id, vehicle_id, service_date, depart_earliest, depart_latest,
+		                              seats_total, seats_free, template_revision, route_geom, route_km, route_min,
+		                              pricing_mode, status)
+		SELECT id, vehicle_id, $2::date, $3::timestamptz, $4::timestamptz,
+		       3, 2, revision, route_geom, route_km, route_min,
+		       pricing_mode, 'scheduled'
+		  FROM route_templates WHERE id = $1::uuid
+		RETURNING id::text`, &occID, created.TemplateID, day,
+		h.clock.Now().Add(48*time.Hour), h.clock.Now().Add(49*time.Hour))
+	var reqID, askID string
+	h.mustQuery(`
+		INSERT INTO ride_requests (passenger_id, origin, destination, origin_label, destination_label,
+		                           window_start, window_end, seats, kind, status)
+		SELECT id, ST_SetSRID(ST_MakePoint(25.80, 40.85), 4326), ST_SetSRID(ST_MakePoint(26.00, 40.85), 4326),
+		       'A', 'B', $1::timestamptz, $2::timestamptz, 1, 'open', 'matched'
+		  FROM users WHERE phone = '+306901000045'
+		RETURNING id::text`, &reqID, h.clock.Now().Add(47*time.Hour), h.clock.Now().Add(49*time.Hour))
+	h.mustQuery(`
+		INSERT INTO asks (request_id, occurrence_id, pickup_point, dropoff_point, detour_min, detour_km,
+		                  suggested_price_eur, itinerary_version, status, expires_at)
+		VALUES ($1::uuid, $2::uuid, ST_SetSRID(ST_MakePoint(25.80, 40.85), 4326),
+		        ST_SetSRID(ST_MakePoint(26.00, 40.85), 4326), 0, 0, 1.0, 0, 'accepted', $3::timestamptz)
+		RETURNING id::text`, &askID, reqID, occID, h.clock.Now().Add(48*time.Hour))
+	h.mustExec(`
+		INSERT INTO bookings (occurrence_id, request_id, passenger_id, ask_id, seats, price_eur,
+		                      pickup_point, dropoff_point, status)
+		SELECT $1::uuid, $2::uuid, id, $3::uuid, 1, 1.0,
+		       ST_SetSRID(ST_MakePoint(25.80, 40.85), 4326), ST_SetSRID(ST_MakePoint(26.00, 40.85), 4326), 'confirmed'
+		  FROM users WHERE phone = '+306901000045'`, occID, reqID, askID)
+
+	withVia["via"] = []float64{25.92, 40.96}
+	if rec := h.do(http.MethodPut, "/v1/me/routes/"+created.TemplateID, withVia, token); rec.Code != http.StatusConflict || h.errorCode(rec) != "route_via_changed" {
+		t.Fatalf("changing via with booking: %d %s", rec.Code, rec.Body.String())
+	}
+}

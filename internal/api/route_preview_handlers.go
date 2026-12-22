@@ -63,7 +63,13 @@ func (d Deps) handleRoutePreview(w http.ResponseWriter, r *http.Request) {
 	for i, road := range roads {
 		var via any
 		if i > 0 {
-			p := geo.FarthestFrom(road.Shape, roads[0].Shape)
+			others := make([][]geo.Point, 0, len(roads)-1)
+			for j, other := range roads {
+				if j != i {
+					others = append(others, other.Shape)
+				}
+			}
+			p := geo.FarthestFromAny(road.Shape, others)
 			via = []float64{p.Lon, p.Lat}
 		}
 		out = append(out, map[string]any{

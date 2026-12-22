@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -197,8 +198,15 @@ func refuseDuplicate(ctx context.Context, tx pgx.Tx, p CreateRouteTemplateParams
 // already booked were agreed for these two places.
 var ErrRouteEndsChanged = errors.New("store: an edit cannot move the ends of a route")
 
+// ErrRouteViaLocked is returned when an edit tries to switch the chosen road
+// (via) on a route that already has confirmed bookings or pending asks on
+// future departures, which were matched against the previous road.
+var ErrRouteViaLocked = errors.New("store: cannot change the road of a route with booked or pending departures")
+
 // UpdateRouteTemplate changes a route in place: its schedule, seats, car,
-// price, luggage, detour and audience. The ends and the road line stay.
+// price, luggage, detour and audience. The ends stay; when p.RouteWKT is set,
+// the road line and via are updated with it (otherwise both are kept as
+// stored).
 //
 // In place, and not as a new route that retires the old one, because the
 // materializer already keeps what was agreed: a departure somebody has a seat
@@ -213,6 +221,13 @@ var ErrRouteEndsChanged = errors.New("store: an edit cannot move the ends of a r
 // routes is ErrDuplicateRoute. A route that is not the driver's, or is
 // retired, is ErrNotFound.
 func UpdateRouteTemplate(ctx context.Context, pool *pgxpool.Pool, templateID uuid.UUID, p CreateRouteTemplateParams) error {
+	return UpdateRouteTemplateAt(ctx, pool, templateID, p, time.Time{})
+}
+
+// UpdateRouteTemplateAt is UpdateRouteTemplate with the service clock time so
+// a changed via is refused (ErrRouteViaLocked) while future departures have
+// confirmed bookings or pending asks.
+func UpdateRouteTemplateAt(ctx context.Context, pool *pgxpool.Pool, templateID uuid.UUID, p CreateRouteTemplateParams, now time.Time) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
@@ -224,14 +239,24 @@ func UpdateRouteTemplate(ctx context.Context, pool *pgxpool.Pool, templateID uui
 		return err
 	}
 
-	var sameEnds bool
+	var viaLon, viaLat *float64
+	if p.Via != nil {
+		viaLon, viaLat = &p.Via.Lon, &p.Via.Lat
+	}
+
+	var sameEnds, sameVia bool
 	err = tx.QueryRow(ctx, `
 		SELECT ST_DWithin(origin::geography, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, 50)
-		   AND ST_DWithin(destination::geography, ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, 50)
+		   AND ST_DWithin(destination::geography, ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, 50),
+		       CASE
+		           WHEN $7::float8 IS NULL THEN via IS NULL
+		           ELSE via IS NOT NULL AND ST_DWithin(via::geography, ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, 10)
+		       END
 		  FROM route_templates
 		 WHERE id = $1 AND driver_id = $2 AND active
 		 FOR UPDATE`,
-		templateID, p.DriverID, p.Origin.Lon, p.Origin.Lat, p.Destination.Lon, p.Destination.Lat).Scan(&sameEnds)
+		templateID, p.DriverID, p.Origin.Lon, p.Origin.Lat, p.Destination.Lon, p.Destination.Lat, viaLon, viaLat).
+		Scan(&sameEnds, &sameVia)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -241,18 +266,47 @@ func UpdateRouteTemplate(ctx context.Context, pool *pgxpool.Pool, templateID uui
 	if !sameEnds {
 		return ErrRouteEndsChanged
 	}
+	if p.RouteWKT != "" && !sameVia && !now.IsZero() {
+		var locked bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM trip_occurrences o
+				 WHERE o.template_id = $1 AND o.status = 'scheduled' AND o.depart_earliest > $2
+				   AND (EXISTS (SELECT 1 FROM bookings b
+				                 WHERE b.occurrence_id = o.id AND b.status = 'confirmed')
+				     OR EXISTS (SELECT 1 FROM asks a
+				                 WHERE a.occurrence_id = o.id AND a.status = 'pending')))`,
+			templateID, now).Scan(&locked); err != nil {
+			return fmt.Errorf("store: checking booked departures: %w", err)
+		}
+		if locked {
+			return ErrRouteViaLocked
+		}
+	}
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE route_templates
 		   SET vehicle_id = $2, origin_label = $3, destination_label = $4,
 		       seats = $5, pricing_mode = $6, allow_stops = $7, detour_km = $8, detour_min = $9,
 		       luggage = $10::luggage_size, luggage_capacity = $11, contribution_share = $12,
-		       group_id = $13, revision = revision + 1, updated_at = now()
+		       group_id = $13,
+		       route_geom = CASE WHEN $14 <> '' THEN ST_GeomFromText($14, 4326) ELSE route_geom END,
+		       route_km = CASE WHEN $14 <> '' THEN $15 ELSE route_km END,
+		       route_min = CASE WHEN $14 <> '' THEN $16 ELSE route_min END,
+		       ends_at_port = CASE WHEN $14 <> '' THEN $17 ELSE ends_at_port END,
+		       osrm_data_version = CASE WHEN $14 <> '' THEN $18 ELSE osrm_data_version END,
+		       via = CASE
+		           WHEN $14 = '' THEN via
+		           WHEN $19::float8 IS NULL THEN NULL
+		           ELSE ST_SetSRID(ST_MakePoint($19, $20), 4326)
+		       END,
+		       revision = revision + 1, updated_at = now()
 		 WHERE id = $1`,
 		templateID, p.VehicleID, p.OriginLabel, p.DestinationLabel,
 		p.Seats, string(p.PricingMode), p.Detour.AllowStops, p.Detour.Km, p.Detour.Min,
 		luggageOr(p.Luggage), capacityOr(p.LuggageCapacity, p.Luggage), shareOr(p.ContributionShare),
-		p.GroupID); err != nil {
+		p.GroupID,
+		p.RouteWKT, p.RouteKm, p.RouteMin, p.EndsAtPort, p.OSRMDataVersion, viaLon, viaLat); err != nil {
 		return fmt.Errorf("store: updating route template: %w", err)
 	}
 	// The days the driver called off stay off. Each is an exception in the

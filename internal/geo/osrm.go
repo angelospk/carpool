@@ -562,26 +562,36 @@ func (c *OSRM) Alternatives(ctx context.Context, origin, destination Point) ([]A
 // Both lines are thinned to about 500 vertices first, so a long road costs a
 // quarter of a million comparisons rather than a hundred million.
 func FarthestFrom(shape, other []Point) Point {
-	// Distances run to the other road's segments, not its vertices: a long
-	// straight stretch has vertices kilometres apart, and a point on it would
-	// otherwise look far from it. Only the candidates are thinned.
+	return FarthestFromAny(shape, [][]Point{other})
+}
+
+// FarthestFromAny is the vertex of shape farthest from every segment of every
+// line in others, evaluated per line so no bogus bridge segment joins them.
+// When shape lies completely on the union of others, it falls back to
+// FarthestFrom(shape, others[0]).
+func FarthestFromAny(shape []Point, others [][]Point) Point {
 	shape = thin(shape, 500)
 	best, bestD := shape[len(shape)/2], -1.0
 	for _, p := range shape {
 		k := math.Cos(p.Lat * math.Pi / 180)
 		nearest := math.Inf(1)
-		for i := range other {
-			j := i + 1
-			if j == len(other) {
-				j = i
-			}
-			if d := segmentDist2(p, other[i], other[j], k); d < nearest {
-				nearest = d
+		for _, other := range others {
+			for i := range other {
+				j := i + 1
+				if j == len(other) {
+					j = i
+				}
+				if d := segmentDist2(p, other[i], other[j], k); d < nearest {
+					nearest = d
+				}
 			}
 		}
 		if nearest > bestD {
 			best, bestD = p, nearest
 		}
+	}
+	if bestD == 0 && len(others) > 1 {
+		return FarthestFromAny(shape, others[:1])
 	}
 	return best
 }

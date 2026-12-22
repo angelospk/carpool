@@ -89,7 +89,11 @@ class _TripChatState extends State<TripChat> {
   /// order: by time, then id.
   List<ChatMessage> _merge(List<ChatMessage> old, List<ChatMessage> fetched) {
     final ids = {for (final message in old) message.id};
-    final all = [...old, for (final message in fetched) if (!ids.contains(message.id)) message];
+    final all = [
+      ...old,
+      for (final message in fetched)
+        if (!ids.contains(message.id)) message,
+    ];
     all.sort((a, b) {
       final byTime = a.createdAt.compareTo(b.createdAt);
       return byTime != 0 ? byTime : a.id.compareTo(b.id);
@@ -127,39 +131,105 @@ class _TripChatState extends State<TripChat> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Συνομιλία',
-          style: TextStyle(color: Ink.ink, fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        if (!_loaded)
-          const Text('Φόρτωση…', style: TextStyle(color: Ink.muted, fontSize: 13)),
-        for (final message in _messages) _bubble(message),
-        const SizedBox(height: 4),
         Row(
           children: [
-            Expanded(
-              child: TextField(
-                controller: _draft,
-                enabled: !_sending,
-                textInputAction: TextInputAction.send,
-                decoration: const InputDecoration(hintText: 'Γράψε μήνυμα…'),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => canSend ? _send() : null,
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: Ink.amberSoft,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.forum_outlined,
+                size: 19,
+                color: Ink.amberIcon,
               ),
             ),
-            const SizedBox(width: 12),
-            FilledButton(
-              onPressed: canSend ? _send : null,
-              child: const Text('Στείλε'),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Συνομιλία',
+                style: TextStyle(
+                  color: Ink.ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
           ],
         ),
+        const SizedBox(height: 14),
+        if (!_loaded) const _ChatState(message: 'Φόρτωση…'),
+        for (final message in _messages) _bubble(message),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Ink.paper,
+            borderRadius: BorderRadius.circular(Ink.radiusCard),
+            border: Border.all(color: Ink.line),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final field = _composerField(canSend);
+              final send = _sendButton(canSend);
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    field,
+                    Align(alignment: Alignment.centerRight, child: send),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: field),
+                  const SizedBox(width: 4),
+                  send,
+                ],
+              );
+            },
+          ),
+        ),
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: const TextStyle(color: Ink.danger, fontSize: 13)),
+          _ChatError(message: _error!),
         ],
       ],
+    );
+  }
+
+  Widget _composerField(bool canSend) {
+    return TextField(
+      controller: _draft,
+      enabled: !_sending,
+      textInputAction: TextInputAction.send,
+      decoration: const InputDecoration(
+        hintText: 'Γράψε μήνυμα…',
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+      ),
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => canSend ? _send() : null,
+    );
+  }
+
+  Widget _sendButton(bool canSend) {
+    return FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Ink.radiusControl),
+        ),
+      ),
+      onPressed: canSend ? _send : null,
+      child: const Text('Στείλε'),
     );
   }
 
@@ -169,11 +239,16 @@ class _TripChatState extends State<TripChat> {
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         constraints: const BoxConstraints(maxWidth: 280),
         decoration: BoxDecoration(
-          color: mine ? Ink.accent : Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          color: mine ? Ink.night : Ink.paper,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(Ink.radiusControl),
+            topRight: const Radius.circular(Ink.radiusControl),
+            bottomLeft: Radius.circular(mine ? Ink.radiusControl : 4),
+            bottomRight: Radius.circular(mine ? 4 : Ink.radiusControl),
+          ),
           border: mine ? null : Border.all(color: Ink.line),
         ),
         child: Column(
@@ -182,17 +257,86 @@ class _TripChatState extends State<TripChat> {
           children: [
             if (!mine) ...[
               Text(
-                '${message.senderName} · ${athensHm(message.createdAt)}',
-                style: const TextStyle(color: Ink.muted, fontSize: 12),
+                message.senderName,
+                style: const TextStyle(
+                  color: Ink.night2,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 2),
             ],
             Text(
               message.body,
-              style: TextStyle(color: mine ? Ink.onAccent : Ink.ink, fontSize: 15),
+              style: TextStyle(
+                color: mine ? Ink.onAccent : Ink.ink,
+                fontSize: 15,
+                height: 1.25,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              athensHm(message.createdAt),
+              style: monoStyle(
+                size: 10,
+                color: mine ? const Color(0xB3FFFFFF) : Ink.muted,
+                weight: FontWeight.w600,
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ChatState extends StatelessWidget {
+  const _ChatState({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        message,
+        style: const TextStyle(color: Ink.muted, fontSize: 13),
+      ),
+    );
+  }
+}
+
+class _ChatError extends StatelessWidget {
+  const _ChatError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: Ink.redSoft,
+        borderRadius: BorderRadius.circular(Ink.radiusControl),
+        border: Border.all(color: Ink.red.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline_rounded, size: 18, color: Ink.red),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Ink.red,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

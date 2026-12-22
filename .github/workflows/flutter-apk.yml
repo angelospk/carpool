@@ -6,7 +6,7 @@ name: flutter-apk
 
 on:
   push:
-    branches: [master, feat/flutter-app]
+    branches: [master, feat/flutter-app, feat/simplify-2026-12]
     paths:
       - "app_flutter/**"
       - ".github/workflows/flutter-apk.yml"
@@ -43,6 +43,9 @@ jobs:
 
       - run: flutter pub get
       - run: flutter analyze
+      # Golden tests stay opt-in because Linux font rasterization can differ
+      # from the owner's development machine. Use CHECK_GOLDENS locally when
+      # a pixel comparison is needed.
       - run: flutter test
 
       # Push needs both; without them the APK still builds with push off.

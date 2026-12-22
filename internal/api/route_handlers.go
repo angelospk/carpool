@@ -166,12 +166,12 @@ func (d Deps) handleEditRoute(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	params, ok := d.routeParams(w, r, userID, body, false)
+	params, ok := d.routeParams(w, r, userID, body, len(body.Via) == 2)
 	if !ok {
 		return
 	}
 
-	err = store.UpdateRouteTemplate(r.Context(), d.Pool, routeID, params)
+	err = store.UpdateRouteTemplateAt(r.Context(), d.Pool, routeID, params, d.now())
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")
 		return
@@ -183,6 +183,11 @@ func (d Deps) handleEditRoute(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, store.ErrRouteEndsChanged) {
 		writeError(w, http.StatusConflict, "route_ends_changed",
 			"a route with other ends is a new route; publish it as one")
+		return
+	}
+	if errors.Is(err, store.ErrRouteViaLocked) {
+		writeError(w, http.StatusConflict, "route_via_changed",
+			"you cannot change the road of a route with booked or pending departures")
 		return
 	}
 	if err != nil {
@@ -237,9 +242,9 @@ func (d Deps) firstDeparture(ctx context.Context, templateID uuid.UUID) *uuid.UU
 // routeParams checks a publish-form body and turns it into what is stored. It
 // writes the error response itself and reports whether to go on.
 //
-// snap is whether to route the two ends on the road network. An edit keeps the
-// ends, so it keeps the line already stored and leaves the geometry fields
-// empty for the caller to fill.
+// snap is whether to route the two ends on the road network. An edit without
+// a via keeps the line already stored and leaves the geometry fields empty for
+// the caller to preserve; an edit with a via snaps the new road through it.
 func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UUID, body routeBody, snap bool) (store.CreateRouteTemplateParams, bool) {
 	fail := func(status int, code, message string) (store.CreateRouteTemplateParams, bool) {
 		writeError(w, status, code, message)

@@ -3,10 +3,15 @@ import 'package:flutter/services.dart';
 
 import '../data/api.dart';
 import 'messages.dart';
+import 'theme.dart';
 
 /// The last step of deletion: the SMS code, and the button that ends it.
 class DeleteAccountScreen extends StatefulWidget {
-  const DeleteAccountScreen({super.key, required this.api, required this.onDeleted});
+  const DeleteAccountScreen({
+    super.key,
+    required this.api,
+    required this.onDeleted,
+  });
 
   final Api api;
 
@@ -83,7 +88,6 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Διαγραφή λογαριασμού')),
       body: SafeArea(
@@ -93,26 +97,97 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 child: Text('Φόρτωση…'),
               )
             : SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!_sendFailed) const Text('Σου στείλαμε κωδικό με SMS'),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Ink.redSoft,
+                        borderRadius: BorderRadius.circular(Ink.radiusCard),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Ink.red,
+                            size: 23,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Η διαγραφή είναι οριστική',
+                                  style: TextStyle(
+                                    color: Ink.red,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Μετά την επιβεβαίωση δεν γίνεται επαναφορά του λογαριασμού.',
+                                  style: TextStyle(
+                                    color: Ink.red,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!_sendFailed) ...[
+                      const SizedBox(height: 14),
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(14),
+                          child: Text('Σου στείλαμε κωδικό με SMS'),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: _code,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      decoration: const InputDecoration(labelText: 'Κωδικός'),
-                      enabled: !_busy,
-                      onChanged: (_) => setState(() {}),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: TextField(
+                          controller: _code,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: 'Κωδικός',
+                            counterText: '${_code.text.length}/6',
+                          ),
+                          enabled: !_busy,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 12),
-                      Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Ink.redSoft,
+                          borderRadius: BorderRadius.circular(
+                            Ink.radiusControl,
+                          ),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: Ink.red,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ],
                     const SizedBox(height: 20),
                     FilledButton(

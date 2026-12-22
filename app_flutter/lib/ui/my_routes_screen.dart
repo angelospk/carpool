@@ -3,11 +3,20 @@ import 'package:flutter/material.dart' hide Ink;
 import '../core/format.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'glyphs.dart';
 import 'messages.dart';
 import 'theme.dart';
 
 /// The weekday names the list uses, ISO 1 = Monday.
-const List<String> _dayNames = ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ'];
+const List<String> _dayNames = [
+  'Δευ',
+  'Τρί',
+  'Τετ',
+  'Πέμ',
+  'Παρ',
+  'Σάβ',
+  'Κυρ',
+];
 
 /// The routes the caller published, each with the nudge switch and the way to
 /// retire it.
@@ -60,8 +69,7 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
     setState(() {
       _nudging.add(route.id);
       _routes = [
-        for (final r in _routes)
-          r.id == route.id ? r.withNudge(on) : r,
+        for (final r in _routes) r.id == route.id ? r.withNudge(on) : r,
       ];
     });
     try {
@@ -70,11 +78,11 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
       if (!mounted) return;
       setState(() {
         _routes = [
-          for (final r in _routes)
-            r.id == route.id ? r.withNudge(before) : r,
+          for (final r in _routes) r.id == route.id ? r.withNudge(before) : r,
         ];
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failureText(error))));
     } finally {
       if (mounted) setState(() => _nudging.remove(route.id));
     }
@@ -89,10 +97,10 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
         content: Text(
           kept > 0
               ? 'Η διαδρομή δεν θα προσφέρεται πια και τα άδεια δρομολόγιά της '
-                  'ακυρώνονται. Μένουν $kept με επιβάτες: ακύρωσέ τα από το '
-                  'καθένα αν χρειάζεται, για να ειδοποιηθούν.'
+                    'ακυρώνονται. Μένουν $kept με επιβάτες: ακύρωσέ τα από το '
+                    'καθένα αν χρειάζεται, για να ειδοποιηθούν.'
               : 'Η διαδρομή δεν θα προσφέρεται πια και τα προγραμματισμένα '
-                  'δρομολόγιά της ακυρώνονται.',
+                    'δρομολόγιά της ακυρώνονται.',
         ),
         actions: [
           TextButton(
@@ -113,7 +121,8 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
       await _load();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failureText(error))));
     }
   }
 
@@ -152,31 +161,35 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
                 child: Text('Φόρτωση…'),
               )
             : _error != null
-                ? Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-                        const SizedBox(height: 12),
-                        OutlinedButton(
-                          onPressed: _load,
-                          child: const Text('Δοκίμασε ξανά'),
-                        ),
-                      ],
+            ? Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
                     ),
-                  )
-                : _routes.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Δεν έχεις δημοσιεύσει διαδρομές'),
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          for (final route in _routes) _card(theme, route),
-                        ],
-                      ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _load,
+                      child: const Text('Δοκίμασε ξανά'),
+                    ),
+                  ],
+                ),
+              )
+            : _routes.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.fromLTRB(24, 32, 24, 24),
+                child: Text(
+                  'Δεν έχεις δημοσιεύσει διαδρομές',
+                  textAlign: TextAlign.center,
+                ),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [for (final route in _routes) _card(theme, route)],
+              ),
       ),
     );
   }
@@ -185,64 +198,142 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
     final when = _when(route);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Ink.line),
-      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${route.departEarliest}–${route.departLatest}',
-              style: theme.textTheme.titleMedium,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${route.originLabel} → ${route.destinationLabel}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${route.departEarliest}–${route.departLatest}',
+                  style: monoStyle(size: 15, color: Ink.night),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text('${route.originLabel} → ${route.destinationLabel}'),
-            if (when.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(when, style: const TextStyle(color: Ink.muted)),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              '${kmTextNumber(route.routeKm)} χλμ · ${route.seats} θέσεις',
-              style: const TextStyle(color: Ink.muted),
+            const SizedBox(height: 10),
+            if (route.weekdays.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final day in route.weekdays)
+                    if (day >= 1 && day <= 7) _weekdayChip(_dayNames[day - 1]),
+                ],
+              )
+            else if (when.isNotEmpty)
+              _weekdayChip(when),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SeatGlyph(filled: route.seats > 0, size: 23),
+                    const SizedBox(width: 7),
+                    Text(
+                      '${route.seats} θέσεις',
+                      style: const TextStyle(color: Ink.muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${kmTextNumber(route.routeKm)} χλμ',
+                  style: const TextStyle(color: Ink.muted, fontSize: 13),
+                ),
+              ],
             ),
             if (route.upcomingTrips > 0) ...[
-              const SizedBox(height: 8),
-              Text(
+              const SizedBox(height: 10),
+              _infoLine(
                 route.upcomingTrips == 1
                     ? '${route.upcomingTrips} προγραμματισμένο δρομολόγιο'
                     : '${route.upcomingTrips} προγραμματισμένα δρομολόγια',
-                style: const TextStyle(color: Ink.accent, fontWeight: FontWeight.w600),
+                Ink.night,
               ),
             ],
             if (route.linkOpens > 0) ...[
-              const SizedBox(height: 8),
-              Text(
+              const SizedBox(height: 5),
+              _infoLine(
                 route.linkOpens == 1
                     ? 'Ο σύνδεσμος άνοιξε ${route.linkOpens} φορά'
                     : 'Ο σύνδεσμος άνοιξε ${route.linkOpens} φορές',
-                style: const TextStyle(color: Ink.muted),
+                Ink.muted,
               ),
             ],
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Πες μου όταν κάποιος στον δρόμο μου περιμένει'),
-              subtitle: const Text('Λίγο πριν φύγεις, αν έχεις ελεύθερη θέση.'),
-              value: route.nudgeWhenLeaving,
-              onChanged: _nudging.contains(route.id) ? null : (on) => _setNudge(route, on),
+            const Divider(height: 24),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Πες μου όταν κάποιος στον δρόμο μου περιμένει',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Λίγο πριν φύγεις, αν έχεις ελεύθερη θέση.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Switch(
+                  value: route.nudgeWhenLeaving,
+                  onChanged: _nudging.contains(route.id)
+                      ? null
+                      : (on) => _setNudge(route, on),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: () => _retire(route),
-              child: const Text('Απόσυρση'),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _retire(route),
+                icon: const Icon(Icons.archive_outlined, size: 18),
+                label: const Text('Απόσυρση'),
+              ),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _weekdayChip(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(
+      color: Ink.amberSoft,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Ink.amberInk,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  Widget _infoLine(String label, Color color) => Text(
+    label,
+    style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+  );
 }

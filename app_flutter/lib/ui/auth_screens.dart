@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Ink;
 import 'package:flutter/services.dart';
 
 import '../data/api.dart';
@@ -6,6 +6,7 @@ import '../data/models.dart';
 import 'app_scope.dart';
 import 'messages.dart';
 import 'place_search.dart';
+import 'theme.dart';
 
 /// Greek mobile numbers, as somebody types them, and as the server wants them.
 ///
@@ -67,9 +68,12 @@ class _PhoneScreenState extends State<PhoneScreen> {
     try {
       final devCode = await widget.api.requestOtp(phone);
       if (!mounted) return;
-      Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => OtpScreen(api: widget.api, phone: phone, devCode: devCode),
-      ));
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              OtpScreen(api: widget.api, phone: phone, devCode: devCode),
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = failureText(error));
@@ -80,42 +84,47 @@ class _PhoneScreenState extends State<PhoneScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Carpool')),
+      appBar: AppBar(title: const _BrandMark()),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 24),
-              Text('Ο αριθμός σου', style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text(
-                'Θα σου στείλουμε έναν κωδικό επιβεβαίωσης.',
-                style: theme.textTheme.bodyMedium,
+              const _AuthIntro(
+                title: 'Ο αριθμός σου',
+                subtitle: 'Θα σου στείλουμε έναν κωδικό επιβεβαίωσης.',
               ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                autofocus: true,
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))],
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _submit(),
-                decoration: InputDecoration(
-                  labelText: 'Κινητό',
-                  hintText: '+30 690 000 0000',
-                  border: const OutlineInputBorder(),
-                  errorText: _phone.text.trim().length > 4 && !_valid ? 'Ελληνικό κινητό, 10 ψηφία' : null,
+              const SizedBox(height: 8),
+              _FormCard(
+                child: TextField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  autofocus: true,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+                  ],
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _submit(),
+                  style: monoStyle(size: 16, color: Ink.night),
+                  decoration: InputDecoration(
+                    labelText: 'Κινητό',
+                    hintText: '+30 690 000 0000',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    errorText: _phone.text.trim().length > 4 && !_valid
+                        ? 'Ελληνικό κινητό, 10 ψηφία'
+                        : null,
+                  ),
                 ),
               ),
               if (_error != null) ...[
-                const SizedBox(height: 16),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                const SizedBox(height: 12),
+                _ErrorBanner(message: _error!),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               FilledButton(
                 onPressed: _valid && !_busy ? _submit : null,
                 child: _busy
@@ -136,7 +145,12 @@ class _PhoneScreenState extends State<PhoneScreen> {
 
 /// Six digits, and then either a session or a ticket to finish signing up.
 class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key, required this.api, required this.phone, this.devCode});
+  const OtpScreen({
+    super.key,
+    required this.api,
+    required this.phone,
+    this.devCode,
+  });
 
   final Api api;
   final String phone;
@@ -177,9 +191,12 @@ class _OtpScreenState extends State<OtpScreen> {
       final result = await widget.api.verifyOtp(widget.phone, _code.text);
       if (!mounted) return;
       if (result.signupToken != null) {
-        Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => SignupScreen(api: widget.api, signupToken: result.signupToken!),
-        ));
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                SignupScreen(api: widget.api, signupToken: result.signupToken!),
+          ),
+        );
         return;
       }
       // The tokens are already stored by verifyOtp; this only says where to go.
@@ -202,9 +219,9 @@ class _OtpScreenState extends State<OtpScreen> {
       final devCode = await widget.api.requestOtp(widget.phone);
       if (!mounted) return;
       if (devCode != null) _code.text = devCode;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Σου στείλαμε νέο κωδικό.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Σου στείλαμε νέο κωδικό.')));
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = failureText(error));
@@ -215,41 +232,53 @@ class _OtpScreenState extends State<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Ο κωδικός')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Έξι ψηφία, ισχύει για 5 λεπτά.', style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 6),
-              Text('Στάλθηκε στο ${formatGreekMobile(widget.phone)}.', style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _code,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                maxLength: 6,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                style: const TextStyle(fontSize: 32, letterSpacing: 12),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
-                  counterText: '',
-                  hintText: '······',
-                  border: OutlineInputBorder(),
+              const _AuthIntro(title: 'Έξι ψηφία, ισχύει για 5 λεπτά.'),
+              const SizedBox(height: 4),
+              Text(
+                'Στάλθηκε στο ${formatGreekMobile(widget.phone)}.',
+                style: monoStyle(size: 12, color: Ink.muted),
+              ),
+              const SizedBox(height: 18),
+              _FormCard(
+                child: TextField(
+                  controller: _code,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  maxLength: 6,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  style: monoStyle(
+                    size: 30,
+                    color: Ink.night,
+                    letterSpacing: 8,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    counterText: '',
+                    hintText: '······',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runAlignment: WrapAlignment.center,
+                runSpacing: 2,
                 children: [
                   TextButton(
                     onPressed: _busy ? null : () => Navigator.of(context).pop(),
@@ -262,10 +291,10 @@ class _OtpScreenState extends State<OtpScreen> {
                 ],
               ),
               if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                const SizedBox(height: 8),
+                _ErrorBanner(message: _error!),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               FilledButton(
                 onPressed: _code.text.length == 6 && !_busy ? _submit : null,
                 child: _busy
@@ -317,11 +346,15 @@ class _SignupScreenState extends State<SignupScreen> {
     if (born == null) return false;
     final now = DateTime.now();
     var age = now.year - born.year;
-    if (now.month < born.month || (now.month == born.month && now.day < born.day)) age--;
+    if (now.month < born.month ||
+        (now.month == born.month && now.day < born.day)) {
+      age--;
+    }
     return age >= 18;
   }
 
-  bool get _ready => _name.text.trim().isNotEmpty && _home != null && _oldEnough && !_busy;
+  bool get _ready =>
+      _name.text.trim().isNotEmpty && _home != null && _oldEnough && !_busy;
 
   String get _isoBirthDate {
     final born = _birthDate!;
@@ -331,7 +364,11 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _pickHome() async {
-    final place = await pickPlace(context, widget.api, title: 'Η πόλη ή το χωριό σου');
+    final place = await pickPlace(
+      context,
+      widget.api,
+      title: 'Η πόλη ή το χωριό σου',
+    );
     if (place == null || !mounted) return;
     setState(() => _home = place);
   }
@@ -386,39 +423,51 @@ class _SignupScreenState extends State<SignupScreen> {
       appBar: AppBar(title: const Text('Πες μας λίγα για σένα')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Το όνομά σου',
-                  border: OutlineInputBorder(),
+              _FormCard(
+                child: TextField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Το όνομά σου',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
-              InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Η πόλη ή το χωριό σου',
-                  border: OutlineInputBorder(),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(_home == null
-                          ? 'Διάλεξε από τη λίστα'
-                          : _home!.area.isEmpty
+              _FormCard(
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Η πόλη ή το χωριό σου',
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.fromLTRB(14, 8, 8, 4),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _home == null
+                              ? 'Διάλεξε από τη λίστα'
+                              : _home!.area.isEmpty
                               ? _home!.name
-                              : '${_home!.name} · ${_home!.area}'),
-                    ),
-                    TextButton(
-                      onPressed: _busy ? null : _pickHome,
-                      child: Text(_home == null ? 'Αναζήτηση' : 'Αλλαγή'),
-                    ),
-                  ],
+                              : '${_home!.name} · ${_home!.area}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _pickHome,
+                        child: Text(_home == null ? 'Αναζήτηση' : 'Αλλαγή'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
@@ -427,24 +476,33 @@ class _SignupScreenState extends State<SignupScreen> {
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
-              InputDecorator(
-                decoration: InputDecoration(
-                  labelText: 'Ημερομηνία γέννησης',
-                  border: const OutlineInputBorder(),
-                  errorText: born != null && !_oldEnough ? 'Πρέπει να είσαι 18 ετών.' : null,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(born == null
-                          ? 'Διάλεξε ημερομηνία'
-                          : '${born.day}/${born.month}/${born.year}'),
-                    ),
-                    TextButton(
-                      onPressed: _busy ? null : _pickBirthDate,
-                      child: Text(born == null ? 'Διάλεξε' : 'Αλλαγή'),
-                    ),
-                  ],
+              _FormCard(
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Ημερομηνία γέννησης',
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
+                    errorText: born != null && !_oldEnough
+                        ? 'Πρέπει να είσαι 18 ετών.'
+                        : null,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          born == null
+                              ? 'Διάλεξε ημερομηνία'
+                              : '${born.day}/${born.month}/${born.year}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _pickBirthDate,
+                        child: Text(born == null ? 'Διάλεξε' : 'Αλλαγή'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
@@ -453,13 +511,18 @@ class _SignupScreenState extends State<SignupScreen> {
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
-              TextField(
-                controller: _invite,
-                textCapitalization: TextCapitalization.characters,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Κωδικός πρόσκλησης (αν έχεις)',
-                  border: OutlineInputBorder(),
+              _FormCard(
+                child: TextField(
+                  controller: _invite,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  style: monoStyle(size: 15, color: Ink.night),
+                  decoration: const InputDecoration(
+                    labelText: 'Κωδικός πρόσκλησης (αν έχεις)',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
@@ -468,10 +531,10 @@ class _SignupScreenState extends State<SignupScreen> {
                 style: theme.textTheme.bodySmall,
               ),
               if (_error != null) ...[
-                const SizedBox(height: 16),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                const SizedBox(height: 12),
+                _ErrorBanner(message: _error!),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               FilledButton(
                 onPressed: _ready ? _submit : null,
                 child: _busy
@@ -485,6 +548,111 @@ class _SignupScreenState extends State<SignupScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: Ink.night,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.route_rounded, size: 17, color: Ink.amber),
+        ),
+        const SizedBox(width: 9),
+        const Text('Carpool'),
+      ],
+    );
+  }
+}
+
+class _AuthIntro extends StatelessWidget {
+  const _AuthIntro({required this.title, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 8),
+          Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      ],
+    );
+  }
+}
+
+class _FormCard extends StatelessWidget {
+  const _FormCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Ink.paper,
+        borderRadius: BorderRadius.circular(Ink.radiusCard),
+        border: Border.all(color: Ink.line),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Ink.redSoft,
+        borderRadius: BorderRadius.circular(Ink.radiusControl),
+        border: Border.all(color: Ink.red.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline_rounded, size: 19, color: Ink.red),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Ink.red,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

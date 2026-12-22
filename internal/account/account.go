@@ -161,6 +161,7 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		// person and serve no purpose once the account is closed.
 		`DELETE FROM push_tokens WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
 		`DELETE FROM refresh_tokens WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM trip_shares WHERE passenger_id = $1 AND $2::timestamptz IS NOT NULL`,
 		`UPDATE invite_codes SET disabled_at = $2 WHERE created_by = $1 AND disabled_at IS NULL`,
 	}
 	for _, stmt := range windDown {

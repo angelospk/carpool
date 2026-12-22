@@ -21,10 +21,11 @@ import 'fonts.dart';
 Widget blankMap(BuildContext context, MapSpec spec) => const ColoredBox(color: Ink.map);
 
 /// Pictures of the new pieces at 390×844 for the owner to look at. They run
-/// only with --update-goldens: pixels differ between machines, so CI does not
-/// compare them.
+/// only with --update-goldens or CHECK_GOLDENS: pixels differ between
+/// machines, so the default test suite does not compare them.
 ///
 ///   flutter test test/ui/ui_goldens_test.dart --update-goldens
+///   flutter test --dart-define=CHECK_GOLDENS=true test/ui/ui_goldens_test.dart
 void main() {
   setUpAll(() async {
     initAthensTime();
@@ -71,6 +72,9 @@ void main() {
         onAction: () {},
       );
 
+  const checkGoldens = bool.fromEnvironment('CHECK_GOLDENS');
+  final runGoldens = autoUpdateGoldenFiles || checkGoldens;
+
   testWidgets('trip ticket', (tester) async {
     await phone(tester);
     await tester.pumpWidget(page([
@@ -79,7 +83,7 @@ void main() {
       ticket(TicketRole.driver, TripState.asking),
     ]));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/trip_ticket.png'));
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('trip ticket, stale and other states', (tester) async {
     await phone(tester);
@@ -96,7 +100,7 @@ void main() {
       ),
     ]));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/trip_ticket_stale.png'));
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('journey fields', (tester) async {
     await phone(tester);
@@ -122,7 +126,7 @@ void main() {
       ),
     ]));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/journey_fields.png'));
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   // ------------------------------------------------------------ the screens
 
@@ -142,12 +146,12 @@ void main() {
   testWidgets('home, empty', (tester) async {
     await home(tester, {'GET /v1/home': homeEmptyJson});
     await shot(tester, 'home_empty');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('home, booked', (tester) async {
     await home(tester, {'GET /v1/home': homeBookedJson});
     await shot(tester, 'home_booked');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('home, stale', (tester) async {
     final routes = <String, Object>{'GET /v1/home': homeBookedJson};
@@ -156,7 +160,7 @@ void main() {
     key.currentState!.refresh();
     await tester.pumpAndSettle();
     await shot(tester, 'home_stale');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('ask (Ο2)', (tester) async {
     holdClock(DateTime.utc(2026, 7, 30, 3, 37));
@@ -165,7 +169,7 @@ void main() {
     await tester.pumpWidget(scaledApp(AskScreen(api: api, askId: 'a1', mapBuilder: blankMap)));
     await tester.pumpAndSettle();
     await shot(tester, 'ask');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('driver trip (Ο3)', (tester) async {
     holdClock(DateTime.utc(2026, 7, 29, 18));
@@ -181,7 +185,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
     await shot(tester, 'driver_trip');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   Map<String, Object?> request(String state) => {
         'id': 'r1', 'status': state, 'origin_label': 'Αλεξανδρούπολη · Λιμάνι',
@@ -200,7 +204,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     await shot(tester, 'waiting');
     await tester.pumpWidget(const SizedBox());
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('expired', (tester) async {
     holdClock(fixtureNow);
@@ -210,7 +214,7 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, 'expired');
     await tester.pumpWidget(const SizedBox());
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('passenger confirmed (Ε3)', (tester) async {
     holdClock(DateTime.utc(2026, 7, 29, 18));
@@ -225,7 +229,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
     await shot(tester, 'passenger_confirmed');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 
   testWidgets('meeting point', (tester) async {
     holdClock(DateTime.utc(2026, 7, 29, 18));
@@ -234,5 +238,5 @@ void main() {
     await tester.pumpWidget(scaledApp(MeetingPointScreen(api: api, tripId: 'occ1', mapBuilder: blankMap)));
     await tester.pumpAndSettle();
     await shot(tester, 'meeting_point');
-  }, skip: !autoUpdateGoldenFiles);
+  }, skip: !runGoldens);
 }
