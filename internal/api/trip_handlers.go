@@ -23,15 +23,8 @@ import (
 // A non-participant gets 404 rather than 403, so trip ids cannot be probed for
 // existence by someone who is not on them.
 func (d Deps) tripParams(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, store.TripRole, bool) {
-	userID, ok := callerID(r.Context())
+	userID, occurrenceID, ok := d.tripIdentity(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
-		return uuid.Nil, uuid.Nil, "", false
-	}
-
-	occurrenceID, err := uuid.Parse(chiURLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", "the trip id must be a uuid")
 		return uuid.Nil, uuid.Nil, "", false
 	}
 
@@ -45,6 +38,24 @@ func (d Deps) tripParams(w http.ResponseWriter, r *http.Request) (uuid.UUID, uui
 		return uuid.Nil, uuid.Nil, "", false
 	}
 	return userID, occurrenceID, role, true
+}
+
+// tripIdentity resolves the caller and trip without checking participation.
+// GetTrip performs that check itself, so the trip screen does not query it
+// twice.
+func (d Deps) tripIdentity(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
+	userID, ok := callerID(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
+		return uuid.Nil, uuid.Nil, false
+	}
+
+	occurrenceID, err := uuid.Parse(chiURLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "the trip id must be a uuid")
+		return uuid.Nil, uuid.Nil, false
+	}
+	return userID, occurrenceID, true
 }
 
 func (d Deps) handleUpcomingTrips(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +92,7 @@ func (d Deps) handleUpcomingTrips(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
-	userID, occurrenceID, _, ok := d.tripParams(w, r)
+	userID, occurrenceID, ok := d.tripIdentity(w, r)
 	if !ok {
 		return
 	}
@@ -99,24 +110,25 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 	// The groups the caller shares with each person on the trip. Always with
 	// the caller, never between two others: it answers "why should I trust
 	// this person", which is a question only the one asking it has.
-	shared := func(other uuid.UUID) ([]string, bool) {
-		if other == userID {
-			return []string{}, true
+	otherIDs := make([]uuid.UUID, 0, len(trip.Passengers)+1)
+	for _, p := range trip.Passengers {
+		if p.UserID != userID {
+			otherIDs = append(otherIDs, p.UserID)
 		}
-		names, err := groups.SharedNames(r.Context(), d.Pool, userID, other)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "could not load the trip")
-			return nil, false
-		}
-		return names, true
 	}
+	if trip.Driver.UserID != userID {
+		otherIDs = append(otherIDs, trip.Driver.UserID)
+	}
+	shared, err := groups.SharedNamesByUser(r.Context(), d.Pool, userID, otherIDs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not load the trip")
+		return
+	}
+	shared[userID] = []string{}
 
 	passengers := make([]map[string]any, 0, len(trip.Passengers))
 	for _, p := range trip.Passengers {
-		sharedGroups, ok := shared(p.UserID)
-		if !ok {
-			return
-		}
+		sharedGroups := shared[p.UserID]
 		person := map[string]any{
 			"id": p.UserID, "name": p.Name, "photo_url": avatarURL(p.UserID, p.PhotoVersion),
 			"facebook_url":  socialURL(domain.FacebookURL, p.FacebookHandle),
@@ -135,10 +147,7 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 		}
 		passengers = append(passengers, person)
 	}
-	driverGroups, ok := shared(trip.Driver.UserID)
-	if !ok {
-		return
-	}
+	driverGroups := shared[trip.Driver.UserID]
 
 	driver := map[string]any{
 		"id": trip.Driver.UserID, "name": trip.Driver.Name,

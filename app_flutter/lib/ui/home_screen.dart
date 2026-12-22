@@ -76,6 +76,8 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
 
   /// Bumped when a pushed screen closes, so the trips tab reads again.
   int _epoch = 0;
+  Widget? _journeysTab;
+  Widget? _profileTab;
 
   /// Counts reloads, so an answer to an older one is dropped.
   int _generation = 0;
@@ -109,9 +111,16 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   void didPopNext() {
     if (_tab == 0) {
       refresh();
-    } else {
-      setState(() => _epoch++);
+      return;
     }
+    setState(() {
+      _epoch++;
+      if (_tab == 1) {
+        _journeysTab = _journeysWidget();
+      } else {
+        _profileTab = _profileWidget();
+      }
+    });
   }
 
   /// Reads the home screen again.
@@ -155,9 +164,26 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
 
   void _selectTab(int tab) {
     if (tab == _tab) return;
-    setState(() => _tab = tab);
+    setState(() {
+      _tab = tab;
+      if (tab == 1) _journeysTab ??= _journeysWidget();
+      if (tab == 2) _profileTab ??= _profileWidget();
+    });
     if (tab == 0) _load();
   }
+
+  Widget _journeysWidget() => JourneysScreen(
+    key: ValueKey('journeys-$_epoch'),
+    api: widget.api,
+    onOpenTrip: widget.onOpenTrip,
+    onOpenRequest: widget.onOpenRequest,
+  );
+
+  Widget _profileWidget() => ProfileScreen(
+    key: ValueKey('profile-$_epoch'),
+    api: widget.api,
+    onSignOut: widget.onSignOut,
+  );
 
   Future<void> _push(Widget screen) =>
       Navigator.of(context)
@@ -235,26 +261,24 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: switch (_tab) {
-        1 => JourneysScreen(
-          key: ValueKey(_epoch),
-          api: widget.api,
-          onOpenTrip: widget.onOpenTrip,
-          onOpenRequest: widget.onOpenRequest,
-        ),
-        2 => ProfileScreen(api: widget.api, onSignOut: widget.onSignOut),
-        _ => SafeArea(
-          bottom: false,
-          child: RefreshIndicator(
-            onRefresh: _load,
-            color: Ink.night,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
-              children: _home(),
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              onRefresh: _load,
+              color: Ink.night,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+                children: _home(),
+              ),
             ),
           ),
-        ),
-      },
+          _journeysTab ?? const SizedBox.shrink(),
+          _profileTab ?? const SizedBox.shrink(),
+        ],
+      ),
       bottomNavigationBar: _NavBar(selected: _tab, onSelected: _selectTab),
     );
   }
@@ -299,10 +323,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
           const SizedBox(height: 14),
           const ClipRRect(
             borderRadius: BorderRadius.all(Radius.circular(Ink.radiusTile)),
-            child: RoadScene(
-              mood: SceneMood.night,
-              car: true,
-            ),
+            child: RoadScene(mood: SceneMood.night, car: true),
           ),
         ],
         ..._recentRoutesSection(snapshot.recentRoutes),

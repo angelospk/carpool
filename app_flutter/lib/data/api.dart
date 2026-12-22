@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -49,25 +50,64 @@ class SecureTokenStore implements TokenStore {
   static const String _refreshKey = 'carpool_refresh_token';
 
   final FlutterSecureStorage _storage;
+  ({String access, String refresh})? _pair;
+  Future<({String access, String refresh})?>? _reading;
+  bool _loaded = false;
+  int _epoch = 0;
 
   @override
   Future<({String access, String refresh})?> read() async {
-    final access = await _storage.read(key: _accessKey);
-    final refresh = await _storage.read(key: _refreshKey);
-    if (access == null || refresh == null) return null;
-    return (access: access, refresh: refresh);
+    if (_loaded) return _pair;
+    final running = _reading;
+    if (running != null) return running;
+    final epoch = _epoch;
+    final future = () async {
+      final access = await _storage.read(key: _accessKey);
+      final refresh = await _storage.read(key: _refreshKey);
+      final pair = access == null || refresh == null
+          ? null
+          : (access: access, refresh: refresh);
+      if (epoch == _epoch) {
+        _pair = pair;
+        _loaded = true;
+        return pair;
+      }
+      return _loaded ? _pair : pair;
+    }();
+    _reading = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_reading, future)) _reading = null;
+    }
   }
 
   @override
   Future<void> write(String access, String refresh) async {
+    final epoch = ++_epoch;
+    _loaded = false;
+    _reading = null;
+    _pair = null;
     await _storage.write(key: _accessKey, value: access);
     await _storage.write(key: _refreshKey, value: refresh);
+    if (epoch == _epoch) {
+      _pair = (access: access, refresh: refresh);
+      _loaded = true;
+    }
   }
 
   @override
   Future<void> clear() async {
+    final epoch = ++_epoch;
+    _loaded = false;
+    _reading = null;
+    _pair = null;
     await _storage.delete(key: _accessKey);
     await _storage.delete(key: _refreshKey);
+    if (epoch == _epoch) {
+      _pair = null;
+      _loaded = true;
+    }
   }
 }
 
@@ -223,7 +263,9 @@ class Api {
       request.headers['content-type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(body);
     }
-    final streamed = await _client.send(request);
+    final streamed = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 20));
     return http.Response.fromStream(streamed);
   }
 
@@ -417,17 +459,20 @@ class Api {
       _attemptId = _newAttemptId();
     }
     final attemptId = _attemptId!;
-    final response = await _client.post(
-      Uri.parse('$_base/v1/auth/refresh'),
-      headers: const {'content-type': 'application/json; charset=utf-8'},
-      body: jsonEncode({
-        'refresh_token': stored.refresh,
-        'attempt_id': attemptId,
-      }),
-    );
+    final response = await _client
+        .post(
+          Uri.parse('$_base/v1/auth/refresh'),
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+          body: jsonEncode({
+            'refresh_token': stored.refresh,
+            'attempt_id': attemptId,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
     // Signed out, or into another account, while this was on the wire: the
     // answer is about a session that no longer exists here.
-    if ((await tokens.read())?.refresh != stored.refresh || session != _session) {
+    if ((await tokens.read())?.refresh != stored.refresh ||
+        session != _session) {
       return false;
     }
     if (response.statusCode == 401 || response.statusCode == 403) {
@@ -858,6 +903,13 @@ class Api {
         '/v1/me/push-token',
         body: {'token': token, 'platform': platform},
       );
+    } on TimeoutException {
+      // The server may have stored the token before the answer was lost:
+      // sign-out must still revoke it.
+      if (session == _session && _signingOut) {
+        _registeredLate.add(token);
+      }
+      rethrow;
     } finally {
       _registeringTokens.remove(token);
     }

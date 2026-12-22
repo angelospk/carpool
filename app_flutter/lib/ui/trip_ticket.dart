@@ -199,7 +199,15 @@ class _Ticket extends StatelessWidget {
           // Contour lines, faint, like a map of the hills the road crosses.
           if (!stale)
             const Positioned.fill(
-              child: IgnorePointer(child: CustomPaint(painter: _TopoPainter())),
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _TopoPainter(),
+                    isComplex: true,
+                    willChange: false,
+                  ),
+                ),
+              ),
             ),
           // The amber glow in the top right corner.
           const Positioned(

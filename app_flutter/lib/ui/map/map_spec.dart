@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/geo.dart';
@@ -15,6 +16,13 @@ class MapPin {
   final LatLon at;
   final PinKind kind;
   final String? label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MapPin && other.at == at && other.kind == kind && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(at, kind, label);
 }
 
 /// One road on the map, in order.
@@ -23,6 +31,13 @@ class MapLine {
 
   final List<LatLon> points;
   final LineStyle style;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MapLine && listEquals(other.points, points) && other.style == style;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(points), style);
 }
 
 /// Everything a screen wants drawn: roads first, dots over them.
@@ -31,6 +46,13 @@ class MapSpec {
 
   final List<MapLine> lines;
   final List<MapPin> pins;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MapSpec && listEquals(other.lines, lines) && listEquals(other.pins, pins);
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(lines), Object.hashAll(pins));
 }
 
 /// A map of this spec, built by the screen that shows it.

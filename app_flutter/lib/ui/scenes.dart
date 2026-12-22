@@ -23,8 +23,12 @@ class RoadScene extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: AspectRatio(
       aspectRatio: aspect,
-      child: CustomPaint(
-        painter: RoadScenePainter(mood: mood, car: car),
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: RoadScenePainter(mood: mood, car: car),
+          isComplex: true,
+          willChange: false,
+        ),
       ),
     ),
   );

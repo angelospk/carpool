@@ -74,6 +74,7 @@ func UpcomingTrips(ctx context.Context, db dbReader, userID uuid.UUID, now time.
 		  -- completes the occurrence while it is still on the road. Time, not
 		  -- status, says when a trip is over.
 		  AND o.status IN ('scheduled','started','completed')
+		  AND o.depart_latest >= $2::timestamptz - interval '24 hours'
 		  AND `+tripEndsAt("o")+` >= $2
 
 		UNION ALL
@@ -88,6 +89,7 @@ func UpcomingTrips(ctx context.Context, db dbReader, userID uuid.UUID, now time.
 		  -- ride confirmed on the way is still on the road.
 		  AND b.status IN ('confirmed','completed')
 		  AND o.status IN ('scheduled','started','completed')
+		  AND o.depart_latest >= $2::timestamptz - interval '24 hours'
 		  AND `+tripEndsAt("o")+` >= $2
 
 		ORDER BY 3`, userID, now)
@@ -263,9 +265,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		SELECT o.depart_earliest, o.depart_latest, o.status, o.route_km, o.route_min, o.seats_free, o.ends_at_port, o.seats_total,
 		       t.origin_label, t.destination_label,
 		       o.template_id, EXTRACT(ISODOW FROM o.service_date)::int,
-		       (SELECT b.id FROM bookings b
-		        WHERE b.occurrence_id = o.id AND b.passenger_id = $2
-		          AND b.status IN ('confirmed','completed')),
+		       b.id,
 		       ST_AsEncodedPolyline(o.route_geom, 6),
 		       u.id, u.name,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = u.id),
@@ -276,32 +276,23 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       CASE WHEN t.driver_id = $2
 		            THEN EXISTS (SELECT 1 FROM bookings b WHERE b.occurrence_id = o.id
 		                         AND b.status IN ('confirmed','completed') AND b.driver_confirmed)
-		            ELSE coalesce((SELECT b.passenger_confirmed FROM bookings b
-		                           WHERE b.occurrence_id = o.id AND b.passenger_id = $2
-		                             AND b.status IN ('confirmed','completed')), false)
+		            ELSE coalesce(b.passenger_confirmed, false)
 		       END,
 		       -- The passenger's view of the driver: their own completed booking,
 		       -- and whether they have rated on it.
-		       coalesce((SELECT b.status = 'completed' FROM bookings b
-		                 WHERE b.occurrence_id = o.id AND b.passenger_id = $2
-		                   AND b.status IN ('confirmed','completed')), false),
-		       EXISTS (SELECT 1 FROM bookings b JOIN ratings r ON r.booking_id = b.id
-		               WHERE b.occurrence_id = o.id AND b.passenger_id = $2 AND r.rater_id = $2),
+		       coalesce(b.status = 'completed', false),
+		       EXISTS (SELECT 1 FROM ratings r WHERE r.booking_id = b.id AND r.rater_id = $2),
 		       o.drive_set_at, o.scheduled_earliest, o.scheduled_latest, COALESCE(o.drive_detour_min, o.detour_min),
 		       -- From the car's last trusted fix once it has left, the way the
 		       -- matcher timed the pickup; from the pinned minute before. A car
 		       -- that has left with no fix gives no time rather than a stale one.
-		       CASE WHEN o.drive_set_at IS NOT NULL THEN (
-		           SELECT `+pickupFrom+` + (ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, b.pickup_point))
-		                                      - `+pickupFromF+`) * o.route_min * interval '1 minute'
-		             FROM bookings b
-		            WHERE b.occurrence_id = o.id AND b.passenger_id = $2 AND b.status = 'confirmed')
+		       CASE WHEN o.drive_set_at IS NOT NULL AND b.status = 'confirmed' THEN
+		           `+pickupFrom+` + (ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, b.pickup_point))
+		                       - `+pickupFromF+`) * o.route_min * interval '1 minute'
 		       END,
 		       o.drive_ended_at, o.offers_until,
 		       CASE WHEN t.driver_id = $2 THEN ARRAY[ST_X(t.destination), ST_Y(t.destination)] END,
-		       (SELECT b.seats FROM bookings b
-		        WHERE b.occurrence_id = o.id AND b.passenger_id = $2
-		          AND b.status IN ('confirmed','completed')),
+		       b.seats,
 		       EXISTS (SELECT 1 FROM route_schedules rs
 		               WHERE rs.template_id = o.template_id AND rs.kind = 'recurring'),
 		       u.phone,
@@ -310,12 +301,14 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       $3::timestamptz BETWEEN o.depart_earliest - $4::interval
 		                           AND o.depart_latest + o.route_min * interval '1 minute' + $4::interval,
 		       o.depart_latest + o.route_min * interval '1 minute' + $4::interval,
-		       EXISTS (SELECT 1 FROM bookings b
-		               WHERE b.occurrence_id = o.id AND b.passenger_id = $2 AND b.status = 'confirmed')
+		       coalesce(b.status = 'confirmed', false)
 		FROM trip_occurrences o
 		JOIN route_templates t  ON t.id = o.template_id
 		JOIN driver_profiles dp ON dp.user_id = t.driver_id
 		JOIN users u            ON u.id = t.driver_id
+		LEFT JOIN bookings b
+		       ON b.occurrence_id = o.id AND b.passenger_id = $2
+		      AND b.status IN ('confirmed','completed')
 		`+match.DriveCar("o", "$3")+`
 		WHERE o.id = $1`, occurrenceID, userID, now, CallWindow).Scan(
 		&d.DepartEarliest, &d.DepartLatest, &d.Status, &d.RouteKm, &d.RouteMin, &d.SeatsFree, &d.EndsAtPort, &d.SeatsTotal,

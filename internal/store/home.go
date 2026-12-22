@@ -132,7 +132,7 @@ func loadHome(ctx context.Context, db dbReader, userID uuid.UUID, now time.Time)
 		return trips[i].OccurrenceID.String() < trips[j].OccurrenceID.String()
 	})
 
-	h.PendingActions, err = PendingAsks(ctx, db, userID, now)
+	h.PendingActions, err = homePendingAsks(ctx, db, userID, now)
 	if err != nil {
 		return Home{}, err
 	}
@@ -159,6 +159,40 @@ func loadHome(ctx context.Context, db dbReader, userID uuid.UUID, now time.Time)
 	return h, nil
 }
 
+// homePendingAsks reads only the fields rendered in /v1/home. The full ask
+// query also loads photos, ratings, coordinates, and pickup timing for the ask
+// screen, none of which belongs in this response.
+func homePendingAsks(ctx context.Context, db dbReader, driverID uuid.UUID, now time.Time) ([]PendingAsk, error) {
+	rows, err := db.Query(ctx, `
+		SELECT a.id, a.occurrence_id, u.name, r.seats, a.expires_at
+		FROM asks a
+		JOIN ride_requests r    ON r.id = a.request_id
+		JOIN users u            ON u.id = r.passenger_id
+		JOIN trip_occurrences o ON o.id = a.occurrence_id
+		JOIN route_templates t  ON t.id = o.template_id
+		WHERE t.driver_id = $1 AND u.status = 'active'
+		  AND a.status = 'pending' AND a.expires_at > $2
+		  AND a.offered_by = 'matcher'
+		  AND NOT EXISTS (SELECT 1 FROM blocks b
+		                  WHERE (b.blocker_id = t.driver_id AND b.blocked_id = r.passenger_id)
+		                     OR (b.blocker_id = r.passenger_id AND b.blocked_id = t.driver_id))
+		ORDER BY a.expires_at, a.id LIMIT 20`, driverID, now)
+	if err != nil {
+		return nil, fmt.Errorf("store: home: listing pending asks: %w", err)
+	}
+	defer rows.Close()
+
+	out := []PendingAsk{}
+	for rows.Next() {
+		var a PendingAsk
+		if err := rows.Scan(&a.ID, &a.OccurrenceID, &a.PassengerName, &a.Seats, &a.ExpiresAt); err != nil {
+			return nil, fmt.Errorf("store: home: scanning pending ask: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 // loadRecentRoutes reads up to limit distinct past passenger routes, newest
 // first, within the same repeatable-read transaction as the rest of LoadHome.
 func loadRecentRoutes(ctx context.Context, db dbReader, userID uuid.UUID, now time.Time, limit int) ([]RecentRoute, error) {
@@ -167,28 +201,34 @@ func loadRecentRoutes(ctx context.Context, db dbReader, userID uuid.UUID, now ti
 		       origin_lon, origin_lat, dest_lon, dest_lat,
 		       driver_name, depart_earliest
 		FROM (
-			SELECT DISTINCT ON (lower(trim(coalesce(nullif(rr.origin_label, ''), t.origin_label, ''))),
-			                    lower(trim(coalesce(nullif(rr.destination_label, ''), t.destination_label, ''))))
-			       b.id AS booking_id,
-			       coalesce(nullif(rr.origin_label, ''), t.origin_label, '') AS origin_label,
-			       coalesce(nullif(rr.destination_label, ''), t.destination_label, '') AS destination_label,
-			       ST_X(b.pickup_point) AS origin_lon,
-			       ST_Y(b.pickup_point) AS origin_lat,
-			       ST_X(b.dropoff_point) AS dest_lon,
-			       ST_Y(b.dropoff_point) AS dest_lat,
-			       u.name AS driver_name,
-			       o.depart_earliest
-			FROM bookings b
-			JOIN trip_occurrences o ON o.id = b.occurrence_id
-			JOIN route_templates t  ON t.id = o.template_id
-			JOIN users u            ON u.id = t.driver_id
-			LEFT JOIN ride_requests rr ON rr.id = b.request_id
-			WHERE b.passenger_id = $1
-			  AND b.status IN ('confirmed', 'completed')
-			  AND `+tripEndsAt("o")+` < $2
-			ORDER BY lower(trim(coalesce(nullif(rr.origin_label, ''), t.origin_label, ''))),
-			         lower(trim(coalesce(nullif(rr.destination_label, ''), t.destination_label, ''))),
-			         o.depart_earliest DESC, b.id DESC
+			SELECT DISTINCT ON (origin_key, destination_key)
+			       booking_id, origin_label, destination_label,
+			       origin_lon, origin_lat, dest_lon, dest_lat,
+			       driver_name, depart_earliest
+			FROM (
+				SELECT b.id AS booking_id,
+				       coalesce(nullif(rr.origin_label, ''), t.origin_label, '') AS origin_label,
+				       coalesce(nullif(rr.destination_label, ''), t.destination_label, '') AS destination_label,
+				       lower(trim(coalesce(nullif(rr.origin_label, ''), t.origin_label, ''))) AS origin_key,
+				       lower(trim(coalesce(nullif(rr.destination_label, ''), t.destination_label, ''))) AS destination_key,
+				       ST_X(b.pickup_point) AS origin_lon,
+				       ST_Y(b.pickup_point) AS origin_lat,
+				       ST_X(b.dropoff_point) AS dest_lon,
+				       ST_Y(b.dropoff_point) AS dest_lat,
+				       u.name AS driver_name,
+				       o.depart_earliest
+				FROM bookings b
+				JOIN trip_occurrences o ON o.id = b.occurrence_id
+				JOIN route_templates t  ON t.id = o.template_id
+				JOIN users u            ON u.id = t.driver_id
+				LEFT JOIN ride_requests rr ON rr.id = b.request_id
+				WHERE b.passenger_id = $1
+				  AND b.status IN ('confirmed', 'completed')
+				  AND `+tripEndsAt("o")+` < $2
+				ORDER BY o.depart_earliest DESC, b.id DESC
+				LIMIT 50
+			) recent
+			ORDER BY origin_key, destination_key, depart_earliest DESC, booking_id DESC
 		) latest
 		ORDER BY depart_earliest DESC, booking_id DESC
 		LIMIT $3`, userID, now, limit)

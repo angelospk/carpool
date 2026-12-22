@@ -106,14 +106,18 @@ func (d Deps) handlePendingAsks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not list asks")
 		return
 	}
+	passengerIDs := make([]uuid.UUID, 0, len(list))
+	for _, a := range list {
+		passengerIDs = append(passengerIDs, a.PassengerID)
+	}
+	sharedByUser, err := groups.SharedNamesByUser(r.Context(), d.Pool, userID, passengerIDs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not list asks")
+		return
+	}
 	out := make([]map[string]any, 0, len(list))
 	for _, a := range list {
-		shared, err := groups.SharedNames(r.Context(), d.Pool, userID, a.PassengerID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "could not list asks")
-			return
-		}
-		out = append(out, d.askJSON(a, shared))
+		out = append(out, d.askJSON(a, sharedByUser[a.PassengerID]))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asks": out})
 }

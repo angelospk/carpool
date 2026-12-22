@@ -65,11 +65,13 @@ class TripScreen extends StatefulWidget {
   State<TripScreen> createState() => _TripScreenState();
 }
 
-class _TripScreenState extends State<TripScreen> {
+class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
   TripDetail? _trip;
   LiveState? _live;
   LatLon? _me;
   bool _loading = true;
+  bool _pollingLive = false;
+  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   String? _error;
   bool _busy = false;
   bool _confirmed = false;
@@ -80,13 +82,20 @@ class _TripScreenState extends State<TripScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycle = state;
   }
 
   Future<LatLon?> _findMe() async {
@@ -152,6 +161,17 @@ class _TripScreenState extends State<TripScreen> {
   }
 
   Future<void> _pollLive() async {
+    final trip = _trip;
+    if (_pollingLive ||
+        trip == null ||
+        trip.status == 'cancelled' ||
+        trip.status == 'completed' ||
+        _lifecycle != AppLifecycleState.resumed ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    _pollingLive = true;
     try {
       final live = await widget.api.live(widget.tripId);
       if (!mounted) return;
@@ -159,10 +179,16 @@ class _TripScreenState extends State<TripScreen> {
     } on ApiException catch (e) {
       if (e.status == 409 && e.code == 'not_sharing_now') {
         if (!mounted) return;
+        final current = _live;
+        if (current != null &&
+            current.positions.isEmpty &&
+            current.driverEtaMin == null) {
+          return;
+        }
         setState(() {
           _live = LiveState(
-            opens: _live?.opens ?? DateTime.now().toUtc(),
-            closes: _live?.closes ?? DateTime.now().toUtc(),
+            opens: current?.opens ?? DateTime.now().toUtc(),
+            closes: current?.closes ?? DateTime.now().toUtc(),
             positions: const [],
           );
         });
@@ -170,6 +196,8 @@ class _TripScreenState extends State<TripScreen> {
       // Any other refusal leaves what we have; the next poll may work.
     } catch (_) {
       // A missing live call is not a reason to lose the trip.
+    } finally {
+      _pollingLive = false;
     }
   }
 
@@ -246,6 +274,7 @@ class _TripScreenState extends State<TripScreen> {
             child: const Text('Άκυρο'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Ink.red),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Δεν θα έρθω'),
           ),
@@ -288,6 +317,7 @@ class _TripScreenState extends State<TripScreen> {
             child: const Text('Άκυρο'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Ink.red),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Ακύρωση διαδρομής'),
           ),
@@ -416,7 +446,8 @@ class _TripScreenState extends State<TripScreen> {
 
   /// «Ολοκληρώσαμε» is offered once the car could have left.
   bool _canComplete(TripDetail trip) =>
-      trip.driveSetAt != null || !clock().toUtc().isBefore(trip.departEarliest.toUtc());
+      trip.driveSetAt != null ||
+      !clock().toUtc().isBefore(trip.departLatest.toUtc());
 
   @override
   Widget build(BuildContext context) {

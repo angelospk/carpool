@@ -70,8 +70,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 	rows, err := db.Query(ctx, `
 		SELECT a.id, a.occurrence_id, u.id, u.name,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = u.id),
-		       (SELECT round(avg(stars)::numeric, 2)::float8 FROM ratings WHERE ratee_id = u.id),
-		       (SELECT count(*) FROM ratings WHERE ratee_id = u.id),
+		       ratings_summary.avg_rating, ratings_summary.rating_count,
 		       r.luggage::text, r.luggage_count::int, r.window_start, r.window_end,
 		       coalesce(r.origin_label, ''), coalesce(r.destination_label, ''),
 		       a.detour_min::float8, a.detour_km::float8, a.suggested_price_eur::float8,
@@ -84,6 +83,11 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		JOIN users u            ON u.id = r.passenger_id
 		JOIN trip_occurrences o ON o.id = a.occurrence_id
 		JOIN route_templates t  ON t.id = o.template_id
+		LEFT JOIN LATERAL (
+			SELECT round(avg(stars)::numeric, 2)::float8 AS avg_rating, count(*) AS rating_count
+			FROM ratings
+			WHERE ratee_id = u.id
+		) ratings_summary ON true
 		-- An ask that accepting would refuse is not one to show: a passenger
 		-- no longer active, or a block made since in either direction, which
 		-- accepting checks and the ask row does not remember.

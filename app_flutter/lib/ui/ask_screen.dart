@@ -51,22 +51,10 @@ class _AskScreenState extends State<AskScreen> {
   /// retry would only say so again.
   bool _overOnLoad = false;
 
-  /// Moves the countdown ring on.
-  Timer? _tick;
-
   @override
   void initState() {
     super.initState();
     _load();
-    _tick = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -349,17 +337,56 @@ class _AskScreenState extends State<AskScreen> {
 }
 
 /// How long the driver has to answer, as a ring that empties.
-class _Countdown extends StatelessWidget {
+class _Countdown extends StatefulWidget {
   const _Countdown({required this.expiresAt});
 
   final DateTime expiresAt;
+
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  Timer? _tick;
 
   /// How long an ask is open for, on the server (asks.DefaultTTL).
   static const Duration _ttl = Duration(minutes: 30);
 
   @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(_Countdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.expiresAt != widget.expiresAt) {
+      _tick?.cancel();
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
+    if (widget.expiresAt.difference(clock().toUtc()) <= Duration.zero) return;
+    _tick = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!mounted) return;
+      if (widget.expiresAt.difference(clock().toUtc()) <= Duration.zero) {
+        _tick?.cancel();
+      }
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final left = expiresAt.difference(clock().toUtc());
+    final left = widget.expiresAt.difference(clock().toUtc());
     final minutes = left.isNegative ? 0 : (left.inSeconds / 60).ceil();
     final share = (left.inSeconds / _ttl.inSeconds).clamp(0.0, 1.0);
     return Column(

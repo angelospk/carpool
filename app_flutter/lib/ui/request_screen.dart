@@ -137,7 +137,11 @@ class _RequestScreenState extends State<RequestScreen>
       });
       if (!status.isFinal) {
         _pulse.value = 0;
-        _pulse.repeat(count: 3);
+        if (MediaQuery.maybeDisableAnimationsOf(context) != true) {
+          _pulse.repeat(count: 3);
+        } else {
+          _pulse.stop();
+        }
       } else {
         _pulse.stop();
       }
@@ -171,6 +175,7 @@ class _RequestScreenState extends State<RequestScreen>
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: Ink.red),
             child: const Text('Ακύρωση'),
           ),
         ],
@@ -430,10 +435,12 @@ class _Radar extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           Positioned.fill(
-            child: AnimatedBuilder(
-              animation: pulse,
-              builder: (context, _) => CustomPaint(
-                painter: _RadarPainter(t: pulse.value, running: pulse.isAnimating, still: still),
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: pulse,
+                builder: (context, _) => CustomPaint(
+                  painter: _RadarPainter(t: pulse.value, running: pulse.isAnimating, still: still),
+                ),
               ),
             ),
           ),

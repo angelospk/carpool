@@ -147,6 +147,7 @@ const requestStatusSelect = `
 		    FROM bookings previous
 		    WHERE previous.request_id = r.id
 		      AND previous.passenger_id = r.passenger_id
+		      AND r.status = 'matched'
 		    ORDER BY previous.created_at DESC, previous.id DESC
 		    LIMIT 1
 		) last_booking ON true`

@@ -33,7 +33,12 @@ class SchematicMap extends StatelessWidget {
             clipBehavior: Clip.hardEdge,
             children: [
               Positioned.fill(
-                child: CustomPaint(painter: _SchematicPainter(spec, project)),
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _SchematicPainter(spec, project),
+                    isComplex: true,
+                  ),
+                ),
               ),
               for (final pin in spec.pins)
                 if (pin.kind == PinKind.pickup) _pickup(project(pin.at)),

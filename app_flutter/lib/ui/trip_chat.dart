@@ -32,7 +32,7 @@ class TripChat extends StatefulWidget {
   State<TripChat> createState() => _TripChatState();
 }
 
-class _TripChatState extends State<TripChat> {
+class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
   final TextEditingController _draft = TextEditingController();
   List<ChatMessage> _messages = const [];
   bool _loaded = false;
@@ -44,11 +44,15 @@ class _TripChatState extends State<TripChat> {
   ChatMessage? _cursor;
   String? _error;
   Timer? _timer;
+  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
     if (widget.poll > Duration.zero) {
       _timer = Timer.periodic(widget.poll, (_) => _load());
     }
@@ -57,20 +61,32 @@ class _TripChatState extends State<TripChat> {
   @override
   void dispose() {
     _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _draft.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycle = state;
   }
 
   /// Reads the messages after the last one on screen, page by page, until the
   /// server has no more. A failure keeps what is already on screen.
   Future<void> _load() async {
-    if (_loading) return;
+    if (_loading ||
+        _lifecycle != AppLifecycleState.resumed ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
     _loading = true;
     try {
       while (true) {
         final page = await widget.api.messages(widget.tripId, after: _cursor);
         if (!mounted) return;
         if (page.isNotEmpty) _cursor = page.last;
+        if (page.isEmpty && _loaded) break;
         setState(() {
           _messages = _merge(_messages, page);
           _loaded = true;
@@ -126,7 +142,6 @@ class _TripChatState extends State<TripChat> {
 
   @override
   Widget build(BuildContext context) {
-    final canSend = _draft.text.trim().isNotEmpty && !_sending;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -173,8 +188,12 @@ class _TripChatState extends State<TripChat> {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final field = _composerField(canSend);
-              final send = _sendButton(canSend);
+              final field = _composerField();
+              final send = ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _draft,
+                builder: (context, value, child) =>
+                    _sendButton(value.text.trim().isNotEmpty && !_sending),
+              );
               if (constraints.maxWidth < 360) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -202,7 +221,7 @@ class _TripChatState extends State<TripChat> {
     );
   }
 
-  Widget _composerField(bool canSend) {
+  Widget _composerField() {
     return TextField(
       controller: _draft,
       enabled: !_sending,
@@ -214,8 +233,8 @@ class _TripChatState extends State<TripChat> {
         focusedBorder: InputBorder.none,
         contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
       ),
-      onChanged: (_) => setState(() {}),
-      onSubmitted: (_) => canSend ? _send() : null,
+      onSubmitted: (_) =>
+          _draft.text.trim().isNotEmpty && !_sending ? _send() : null,
     );
   }
 

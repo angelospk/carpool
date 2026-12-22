@@ -35,7 +35,7 @@ class _CarpoolMapState extends State<CarpoolMap> {
   @override
   void didUpdateWidget(CarpoolMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_styleReady) _apply(widget.spec);
+    if (_styleReady && oldWidget.spec != widget.spec) _apply(widget.spec);
   }
 
   @override

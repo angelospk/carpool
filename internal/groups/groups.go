@@ -397,24 +397,56 @@ func IsMember(ctx context.Context, q querier, userID, groupID uuid.UUID) (bool, 
 // only what both of them could already see: the group's name, never its code
 // or its other members.
 func SharedNames(ctx context.Context, pool *pgxpool.Pool, a, b uuid.UUID) ([]string, error) {
+	shared, err := SharedNamesByUser(ctx, pool, a, []uuid.UUID{b})
+	if err != nil {
+		return nil, err
+	}
+	return shared[b], nil
+}
+
+// SharedNamesByUser returns the groups the caller shares with each requested
+// user. Every requested user gets an entry, including users with no shared
+// groups. Names are alphabetical within each entry.
+func SharedNamesByUser(ctx context.Context, pool *pgxpool.Pool, callerID uuid.UUID, otherIDs []uuid.UUID) (map[uuid.UUID][]string, error) {
+	unique := make([]uuid.UUID, 0, len(otherIDs))
+	seen := make(map[uuid.UUID]struct{}, len(otherIDs))
+	shared := make(map[uuid.UUID][]string, len(otherIDs))
+	for _, id := range otherIDs {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+		shared[id] = []string{}
+	}
+	if len(unique) == 0 {
+		return shared, nil
+	}
+
 	rows, err := pool.Query(ctx, `
-		SELECT g.name FROM groups g
-		WHERE EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = $1 AND m.left_at IS NULL)
-		  AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = $2 AND m.left_at IS NULL)
-		ORDER BY g.name`, a, b)
+		SELECT m2.user_id, g.name
+		FROM group_members m1
+		JOIN group_members m2 ON m2.group_id = m1.group_id
+		JOIN groups g ON g.id = m1.group_id
+		WHERE m1.user_id = $1 AND m1.left_at IS NULL
+		  AND m2.user_id = ANY($2) AND m2.left_at IS NULL
+		ORDER BY m2.user_id, g.name`, callerID, unique)
 	if err != nil {
 		return nil, fmt.Errorf("groups: shared groups: %w", err)
 	}
 	defer rows.Close()
-	out := []string{}
 	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
+		var userID uuid.UUID
+		var name string
+		if err := rows.Scan(&userID, &name); err != nil {
 			return nil, fmt.Errorf("groups: shared groups: %w", err)
 		}
-		out = append(out, n)
+		shared[userID] = append(shared[userID], name)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("groups: shared groups: %w", err)
+	}
+	return shared, nil
 }
 
 func (s *Service) roomForOneMore(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
