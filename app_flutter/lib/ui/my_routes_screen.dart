@@ -5,6 +5,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import 'glyphs.dart';
 import 'messages.dart';
+import 'publish_screen.dart';
 import 'theme.dart';
 
 /// The weekday names the list uses, ISO 1 = Monday.
@@ -124,6 +125,42 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(failureText(error))));
     }
+  }
+
+  Future<void> _edit(MyRoute route) async {
+    final origin = Place(
+      id: 'route-${route.id}-origin',
+      name: route.originLabel,
+      area: '',
+      lat: route.origin.lat,
+      lon: route.origin.lon,
+      kind: 'place',
+    );
+    final destination = Place(
+      id: 'route-${route.id}-destination',
+      name: route.destinationLabel,
+      area: '',
+      lat: route.destination.lat,
+      lon: route.destination.lon,
+      kind: 'place',
+    );
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PublishScreen(
+          api: widget.api,
+          initialOrigin: origin,
+          initialDestination: destination,
+          editingRouteId: route.id,
+          initialSeats: route.seats,
+          initialWeekdays: route.weekdays,
+          initialOneoffDate: route.oneoffDate,
+          initialDepartEarliest: route.departEarliest,
+          initialDepartLatest: route.departLatest,
+          onPublished: (_) => _load(),
+        ),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   String _when(MyRoute route) {
@@ -304,10 +341,20 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => _retire(route),
-                icon: const Icon(Icons.archive_outlined, size: 18),
-                label: const Text('Απόσυρση'),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _edit(route),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Επεξεργασία'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _retire(route),
+                    icon: const Icon(Icons.archive_outlined, size: 18),
+                    label: const Text('Απόσυρση'),
+                  ),
+                ],
               ),
             ),
           ],

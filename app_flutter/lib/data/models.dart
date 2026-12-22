@@ -7,7 +7,8 @@ double? _dn(Object? value) => value == null ? null : (value as num).toDouble();
 
 DateTime _t(Object? value) => DateTime.parse(value as String).toUtc();
 
-DateTime? _tn(Object? value) => value == null ? null : DateTime.parse(value as String).toUtc();
+DateTime? _tn(Object? value) =>
+    value == null ? null : DateTime.parse(value as String).toUtc();
 
 /// [lon, lat] as the server sends points, or null when it sent nothing.
 LatLon? _point(Object? value) {
@@ -19,7 +20,8 @@ String? _s(Object? value) => value as String?;
 
 /// One JSON object, with string keys, however the literal that built it was
 /// typed.
-Map<String, dynamic> _m(Object? value) => Map<String, dynamic>.from(value as Map);
+Map<String, dynamic> _m(Object? value) =>
+    Map<String, dynamic>.from(value as Map);
 
 /// The person signed in.
 class Me {
@@ -34,14 +36,14 @@ class Me {
   });
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
-        id: json['id'] as String,
-        phone: json['phone'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        photoUrl: _s(json['photo_url']),
-        homeRegionId: _s(json['home_region_id']),
-        bio: _s(json['bio']),
-        rating: _dn(json['rating']),
-      );
+    id: json['id'] as String,
+    phone: json['phone'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    photoUrl: _s(json['photo_url']),
+    homeRegionId: _s(json['home_region_id']),
+    bio: _s(json['bio']),
+    rating: _dn(json['rating']),
+  );
 
   final String id;
   final String phone;
@@ -64,13 +66,13 @@ class Place {
   });
 
   factory Place.fromJson(Map<String, dynamic> json) => Place(
-        id: json['id'] as String,
-        name: json['name'] as String? ?? '',
-        area: json['area'] as String? ?? '',
-        lat: _d(json['lat']),
-        lon: _d(json['lon']),
-        kind: json['kind'] as String? ?? 'town',
-      );
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    area: json['area'] as String? ?? '',
+    lat: _d(json['lat']),
+    lon: _d(json['lon']),
+    kind: json['kind'] as String? ?? 'town',
+  );
 
   final String id;
   final String name;
@@ -101,20 +103,20 @@ class Participant {
   });
 
   factory Participant.fromJson(Map<String, dynamic> json) => Participant(
-        id: json['id'] as String,
-        name: json['name'] as String? ?? '',
-        photoUrl: _s(json['photo_url']),
-        rating: _dn(json['rating']),
-        phone: _s(json['phone']),
-        carModel: _s(json['car_model']),
-        carColor: _s(json['car_color']),
-        carPlate: _s(json['car_plate']),
-        pickup: _point(json['pickup']),
-        dropoff: _point(json['dropoff']),
-        seats: (json['seats'] as num?)?.toInt(),
-        canRate: json['can_rate'] as bool? ?? false,
-        rated: json['rated'] as bool? ?? false,
-      );
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    photoUrl: _s(json['photo_url']),
+    rating: _dn(json['rating']),
+    phone: _s(json['phone']),
+    carModel: _s(json['car_model']),
+    carColor: _s(json['car_color']),
+    carPlate: _s(json['car_plate']),
+    pickup: _point(json['pickup']),
+    dropoff: _point(json['dropoff']),
+    seats: (json['seats'] as num?)?.toInt(),
+    canRate: json['can_rate'] as bool? ?? false,
+    rated: json['rated'] as bool? ?? false,
+  );
 
   final String id;
   final String name;
@@ -150,14 +152,14 @@ class TripStop {
   });
 
   factory TripStop.fromJson(Map<String, dynamic> json) => TripStop(
-        kind: json['kind'] as String? ?? 'pickup',
-        mine: json['mine'] as bool? ?? false,
-        passengerId: _s(json['passenger_id']),
-        name: _s(json['name']),
-        label: _s(json['label']),
-        point: _point(json['point']),
-        at: _tn(json['at']),
-      );
+    kind: json['kind'] as String? ?? 'pickup',
+    mine: json['mine'] as bool? ?? false,
+    passengerId: _s(json['passenger_id']),
+    name: _s(json['name']),
+    label: _s(json['label']),
+    point: _point(json['point']),
+    at: _tn(json['at']),
+  );
 
   final String kind;
   final bool mine;
@@ -171,7 +173,8 @@ class TripStop {
 /// Whether the caller drives this trip or rides in it.
 enum TripRole { driver, passenger }
 
-TripRole _role(String? value) => value == 'driver' ? TripRole.driver : TripRole.passenger;
+TripRole _role(String? value) =>
+    value == 'driver' ? TripRole.driver : TripRole.passenger;
 
 /// A departure as the list screens show it.
 class TripSummary {
@@ -189,17 +192,17 @@ class TripSummary {
   });
 
   factory TripSummary.fromJson(Map<String, dynamic> json) => TripSummary(
-        id: json['id'] as String,
-        role: _role(json['role'] as String?),
-        departEarliest: _t(json['depart_earliest']),
-        departLatest: _t(json['depart_latest']),
-        status: json['status'] as String? ?? '',
-        routeKm: _d(json['route_km']),
-        originLabel: json['origin_label'] as String? ?? '',
-        destinationLabel: json['destination_label'] as String? ?? '',
-        priceEur: _d(json['price_eur'] ?? 0),
-        seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
-      );
+    id: json['id'] as String,
+    role: _role(json['role'] as String?),
+    departEarliest: _t(json['depart_earliest']),
+    departLatest: _t(json['depart_latest']),
+    status: json['status'] as String? ?? '',
+    routeKm: _d(json['route_km']),
+    originLabel: json['origin_label'] as String? ?? '',
+    destinationLabel: json['destination_label'] as String? ?? '',
+    priceEur: _d(json['price_eur'] ?? 0),
+    seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
+  );
 
   final String id;
   final TripRole role;
@@ -336,12 +339,12 @@ class LivePosition {
   });
 
   factory LivePosition.fromJson(Map<String, dynamic> json) => LivePosition(
-        userId: json['user_id'] as String,
-        name: json['name'] as String? ?? '',
-        lat: _d(json['lat']),
-        lon: _d(json['lon']),
-        at: _t(json['observed_at'] ?? json['updated_at']),
-      );
+    userId: json['user_id'] as String,
+    name: json['name'] as String? ?? '',
+    lat: _d(json['lat']),
+    lon: _d(json['lon']),
+    at: _t(json['observed_at'] ?? json['updated_at']),
+  );
 
   final String userId;
   final String name;
@@ -365,15 +368,15 @@ class LiveState {
   });
 
   factory LiveState.fromJson(Map<String, dynamic> json) => LiveState(
-        opens: _t(json['opens']),
-        closes: _t(json['closes']),
-        positions: [
-          for (final p in (json['positions'] as List? ?? const []))
-            LivePosition.fromJson(_m(p)),
-        ],
-        driverEtaMin: (json['driver_eta_min'] as num?)?.toInt(),
-        etaAt: _tn(json['eta_at']),
-      );
+    opens: _t(json['opens']),
+    closes: _t(json['closes']),
+    positions: [
+      for (final p in (json['positions'] as List? ?? const []))
+        LivePosition.fromJson(_m(p)),
+    ],
+    driverEtaMin: (json['driver_eta_min'] as num?)?.toInt(),
+    etaAt: _tn(json['eta_at']),
+  );
 
   final DateTime opens;
   final DateTime closes;
@@ -406,25 +409,26 @@ class PendingAsk {
   });
 
   factory PendingAsk.fromJson(Map<String, dynamic> json) => PendingAsk(
-        id: json['id'] as String,
-        occurrenceId: json['occurrence_id'] as String? ?? '',
-        passengerName: json['passenger_name'] as String? ?? '',
-        passengerRating: _dn(json['passenger_rating']),
-        passengerRatingCount: (json['passenger_rating_count'] as num?)?.toInt() ?? 0,
-        originLabel: json['origin_label'] as String? ?? '',
-        destinationLabel: json['destination_label'] as String? ?? '',
-        detourMin: _d(json['detour_min'] ?? 0),
-        detourKm: _d(json['detour_km'] ?? 0),
-        priceEur: _d(json['price_eur'] ?? 0),
-        seats: (json['seats'] as num?)?.toInt() ?? 1,
-        windowStart: _t(json['window_start']),
-        windowEnd: _t(json['window_end']),
-        departEarliest: _t(json['depart_earliest']),
-        expiresAt: _t(json['expires_at']),
-        pickupLon: _dn(json['pickup_lon']),
-        pickupLat: _dn(json['pickup_lat']),
-        pickupAt: _tn(json['pickup_at']),
-      );
+    id: json['id'] as String,
+    occurrenceId: json['occurrence_id'] as String? ?? '',
+    passengerName: json['passenger_name'] as String? ?? '',
+    passengerRating: _dn(json['passenger_rating']),
+    passengerRatingCount:
+        (json['passenger_rating_count'] as num?)?.toInt() ?? 0,
+    originLabel: json['origin_label'] as String? ?? '',
+    destinationLabel: json['destination_label'] as String? ?? '',
+    detourMin: _d(json['detour_min'] ?? 0),
+    detourKm: _d(json['detour_km'] ?? 0),
+    priceEur: _d(json['price_eur'] ?? 0),
+    seats: (json['seats'] as num?)?.toInt() ?? 1,
+    windowStart: _t(json['window_start']),
+    windowEnd: _t(json['window_end']),
+    departEarliest: _t(json['depart_earliest']),
+    expiresAt: _t(json['expires_at']),
+    pickupLon: _dn(json['pickup_lon']),
+    pickupLat: _dn(json['pickup_lat']),
+    pickupAt: _tn(json['pickup_at']),
+  );
 
   final String id;
   final String occurrenceId;
@@ -445,8 +449,9 @@ class PendingAsk {
   final double? pickupLat;
   final DateTime? pickupAt;
 
-  LatLon? get pickupPoint =>
-      pickupLat != null && pickupLon != null ? LatLon(pickupLat!, pickupLon!) : null;
+  LatLon? get pickupPoint => pickupLat != null && pickupLon != null
+      ? LatLon(pickupLat!, pickupLon!)
+      : null;
 }
 
 /// A ride the caller asked for and is still waiting on.
@@ -464,16 +469,16 @@ class OpenRequest {
   });
 
   factory OpenRequest.fromJson(Map<String, dynamic> json) => OpenRequest(
-        id: json['id'] as String,
-        originLabel: json['origin_label'] as String? ?? '',
-        destinationLabel: json['destination_label'] as String? ?? '',
-        windowStart: _t(json['window_start']),
-        windowEnd: _t(json['window_end']),
-        seats: (json['seats'] as num?)?.toInt() ?? 1,
-        status: json['status'] as String? ?? 'open',
-        driversAsked: (json['drivers_asked'] as num?)?.toInt() ?? 0,
-        askingNow: json['asking_now'] as bool? ?? false,
-      );
+    id: json['id'] as String,
+    originLabel: json['origin_label'] as String? ?? '',
+    destinationLabel: json['destination_label'] as String? ?? '',
+    windowStart: _t(json['window_start']),
+    windowEnd: _t(json['window_end']),
+    seats: (json['seats'] as num?)?.toInt() ?? 1,
+    status: json['status'] as String? ?? 'open',
+    driversAsked: (json['drivers_asked'] as num?)?.toInt() ?? 0,
+    askingNow: json['asking_now'] as bool? ?? false,
+  );
 
   final String id;
   final String originLabel;
@@ -510,24 +515,24 @@ class RequestStatus {
   });
 
   factory RequestStatus.fromJson(Map<String, dynamic> json) => RequestStatus(
-        id: json['id'] as String,
-        status: json['status'] as String? ?? 'open',
-        originLabel: _label(json['origin_label'], 'Σημείο παραλαβής'),
-        destinationLabel: _label(json['destination_label'], 'Προορισμός'),
-        originLon: _dn(json['origin_lon']),
-        originLat: _dn(json['origin_lat']),
-        destinationLon: _dn(json['destination_lon']),
-        destinationLat: _dn(json['destination_lat']),
-        windowStart: _t(json['window_start']),
-        windowEnd: _t(json['window_end']),
-        seats: (json['seats'] as num?)?.toInt() ?? 1,
-        askExpiresAt: _tn(json['ask_expires_at']),
-        driverName: _s(json['driver_name']),
-        departEarliest: _tn(json['depart_earliest']),
-        bookingId: json['booking_id'] as String?,
-        occurrenceId: json['occurrence_id'] as String?,
-        serverTime: _tn(json['server_time']),
-      );
+    id: json['id'] as String,
+    status: json['status'] as String? ?? 'open',
+    originLabel: _label(json['origin_label'], 'Σημείο παραλαβής'),
+    destinationLabel: _label(json['destination_label'], 'Προορισμός'),
+    originLon: _dn(json['origin_lon']),
+    originLat: _dn(json['origin_lat']),
+    destinationLon: _dn(json['destination_lon']),
+    destinationLat: _dn(json['destination_lat']),
+    windowStart: _t(json['window_start']),
+    windowEnd: _t(json['window_end']),
+    seats: (json['seats'] as num?)?.toInt() ?? 1,
+    askExpiresAt: _tn(json['ask_expires_at']),
+    driverName: _s(json['driver_name']),
+    departEarliest: _tn(json['depart_earliest']),
+    bookingId: json['booking_id'] as String?,
+    occurrenceId: json['occurrence_id'] as String?,
+    serverTime: _tn(json['server_time']),
+  );
 
   /// A place name, or [fallback] when the server sent none.
   static String _label(Object? value, String fallback) =>
@@ -554,11 +559,26 @@ class RequestStatus {
   final DateTime? serverTime;
 
   Place? get originPlace => originLat != null && originLon != null
-      ? Place(id: 'req-origin-$id', name: originLabel, area: '', lat: originLat!, lon: originLon!, kind: 'place')
+      ? Place(
+          id: 'req-origin-$id',
+          name: originLabel,
+          area: '',
+          lat: originLat!,
+          lon: originLon!,
+          kind: 'place',
+        )
       : null;
 
-  Place? get destinationPlace => destinationLat != null && destinationLon != null
-      ? Place(id: 'req-dest-$id', name: destinationLabel, area: '', lat: destinationLat!, lon: destinationLon!, kind: 'place')
+  Place? get destinationPlace =>
+      destinationLat != null && destinationLon != null
+      ? Place(
+          id: 'req-dest-$id',
+          name: destinationLabel,
+          area: '',
+          lat: destinationLat!,
+          lon: destinationLon!,
+          kind: 'place',
+        )
       : null;
 
   bool get isMatched => status == 'matched' || status == 'completed';
@@ -642,22 +662,61 @@ class PublishResult {
   const PublishResult({required this.templateId, this.firstOccurrenceId});
 
   factory PublishResult.fromJson(Map<String, dynamic> json) => PublishResult(
-        templateId: json['template_id'] as String,
-        firstOccurrenceId: _s(json['first_occurrence_id']),
-      );
+    templateId: json['template_id'] as String,
+    firstOccurrenceId: _s(json['first_occurrence_id']),
+  );
 
   final String templateId;
   final String? firstOccurrenceId;
+}
+
+/// The facts exposed by a public route link. The server intentionally omits
+/// the driver's identity and coordinates.
+class SharedRoute {
+  const SharedRoute({
+    required this.originLabel,
+    required this.destinationLabel,
+    required this.kind,
+    required this.weekdays,
+    required this.departEarliest,
+    required this.departLatest,
+    required this.seats,
+    required this.forGroup,
+    this.oneoffDate,
+  });
+
+  factory SharedRoute.fromJson(Map<String, dynamic> json) => SharedRoute(
+    originLabel: json['origin_label'] as String? ?? '',
+    destinationLabel: json['destination_label'] as String? ?? '',
+    kind: json['kind'] as String? ?? '',
+    weekdays: [
+      for (final day in (json['weekdays'] as List? ?? const []))
+        if (day is num) day.toInt(),
+    ],
+    oneoffDate: _s(json['oneoff_date']),
+    departEarliest: json['depart_earliest'] as String? ?? '',
+    departLatest: json['depart_latest'] as String? ?? '',
+    seats: (json['seats'] as num?)?.toInt() ?? 0,
+    forGroup: json['for_group'] as bool? ?? false,
+  );
+
+  final String originLabel;
+  final String destinationLabel;
+  final String kind;
+  final List<int> weekdays;
+  final String? oneoffDate;
+  final String departEarliest;
+  final String departLatest;
+  final int seats;
+  final bool forGroup;
 }
 
 /// A link to send somebody, and the token it carries.
 class SharedLink {
   const SharedLink({required this.token, required this.url});
 
-  factory SharedLink.fromJson(Map<String, dynamic> json) => SharedLink(
-        token: json['token'] as String,
-        url: json['url'] as String,
-      );
+  factory SharedLink.fromJson(Map<String, dynamic> json) =>
+      SharedLink(token: json['token'] as String, url: json['url'] as String);
 
   final String token;
   final String url;
@@ -665,9 +724,14 @@ class SharedLink {
 
 /// What became of a seat request.
 class CreateRequestResult {
-  const CreateRequestResult({required this.requestId, required this.asking, this.askId});
+  const CreateRequestResult({
+    required this.requestId,
+    required this.asking,
+    this.askId,
+  });
 
-  factory CreateRequestResult.fromJson(Map<String, dynamic> json) => CreateRequestResult(
+  factory CreateRequestResult.fromJson(Map<String, dynamic> json) =>
+      CreateRequestResult(
         requestId: json['request_id'] as String,
         asking: json['asking'] as bool? ?? false,
         askId: _s(json['ask_id']),
@@ -684,10 +748,10 @@ class VerifyResult {
   const VerifyResult({this.accessToken, this.refreshToken, this.signupToken});
 
   factory VerifyResult.fromJson(Map<String, dynamic> json) => VerifyResult(
-        accessToken: _s(json['access_token']),
-        refreshToken: _s(json['refresh_token']),
-        signupToken: _s(json['signup_token']),
-      );
+    accessToken: _s(json['access_token']),
+    refreshToken: _s(json['refresh_token']),
+    signupToken: _s(json['signup_token']),
+  );
 
   final String? accessToken;
   final String? refreshToken;
@@ -699,10 +763,10 @@ class BlockedUser {
   const BlockedUser({required this.id, required this.name, this.photoUrl});
 
   factory BlockedUser.fromJson(Map<String, dynamic> json) => BlockedUser(
-        id: json['id'] as String,
-        name: json['name'] as String? ?? '',
-        photoUrl: _s(json['photo_url']),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    photoUrl: _s(json['photo_url']),
+  );
 
   final String id;
   final String name;
@@ -720,12 +784,12 @@ class ChatMessage {
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-        id: json['id'] as String,
-        senderId: json['sender_id'] as String? ?? '',
-        senderName: json['sender_name'] as String? ?? '',
-        body: json['body'] as String? ?? '',
-        createdAt: _t(json['created_at']),
-      );
+    id: json['id'] as String,
+    senderId: json['sender_id'] as String? ?? '',
+    senderName: json['sender_name'] as String? ?? '',
+    body: json['body'] as String? ?? '',
+    createdAt: _t(json['created_at']),
+  );
 
   final String id;
   final String senderId;
@@ -750,28 +814,35 @@ class MyRoute {
     required this.keptTrips,
     required this.linkOpens,
     required this.nudgeWhenLeaving,
+    required this.origin,
+    required this.destination,
     this.oneoffDate,
   });
 
   factory MyRoute.fromJson(Map<String, dynamic> json) => MyRoute(
-        id: json['id'] as String,
-        originLabel: json['origin_label'] as String? ?? '',
-        destinationLabel: json['destination_label'] as String? ?? '',
-        routeKm: _d(json['route_km'] ?? 0),
-        seats: (json['seats'] as num?)?.toInt() ?? 1,
-        kind: json['kind'] as String? ?? '',
-        weekdays: [
-          for (final day in (json['weekdays'] as List? ?? const []))
-            if (day is num) day.toInt(),
-        ],
-        oneoffDate: _s(json['oneoff_date']),
-        departEarliest: json['depart_earliest'] as String? ?? '',
-        departLatest: json['depart_latest'] as String? ?? '',
-        upcomingTrips: (json['upcoming_trips'] as num?)?.toInt() ?? 0,
-        keptTrips: (json['kept_trips'] as num?)?.toInt() ?? 0,
-        linkOpens: (json['link_opens'] as num?)?.toInt() ?? 0,
-        nudgeWhenLeaving: json['nudge_when_leaving'] as bool? ?? false,
-      );
+    id: json['id'] as String,
+    originLabel: json['origin_label'] as String? ?? '',
+    destinationLabel: json['destination_label'] as String? ?? '',
+    routeKm: _d(json['route_km'] ?? 0),
+    seats: (json['seats'] as num?)?.toInt() ?? 1,
+    kind: json['kind'] as String? ?? '',
+    weekdays: [
+      for (final day in (json['weekdays'] as List? ?? const []))
+        if (day is num) day.toInt(),
+    ],
+    oneoffDate: _s(json['oneoff_date']),
+    departEarliest: json['depart_earliest'] as String? ?? '',
+    departLatest: json['depart_latest'] as String? ?? '',
+    upcomingTrips: (json['upcoming_trips'] as num?)?.toInt() ?? 0,
+    keptTrips: (json['kept_trips'] as num?)?.toInt() ?? 0,
+    linkOpens: (json['link_opens'] as num?)?.toInt() ?? 0,
+    nudgeWhenLeaving: json['nudge_when_leaving'] as bool? ?? false,
+    origin: LatLon(_d(json['origin_lat'] ?? 0), _d(json['origin_lon'] ?? 0)),
+    destination: LatLon(
+      _d(json['destination_lat'] ?? 0),
+      _d(json['destination_lon'] ?? 0),
+    ),
+  );
 
   final String id;
   final String originLabel;
@@ -793,25 +864,29 @@ class MyRoute {
   final int keptTrips;
   final int linkOpens;
   final bool nudgeWhenLeaving;
+  final LatLon origin;
+  final LatLon destination;
 
   /// The same route with the nudge switched on or off, for the local echo of
   /// the call that just went out.
   MyRoute withNudge(bool on) => MyRoute(
-        id: id,
-        originLabel: originLabel,
-        destinationLabel: destinationLabel,
-        routeKm: routeKm,
-        seats: seats,
-        kind: kind,
-        weekdays: weekdays,
-        oneoffDate: oneoffDate,
-        departEarliest: departEarliest,
-        departLatest: departLatest,
-        upcomingTrips: upcomingTrips,
-        keptTrips: keptTrips,
-        linkOpens: linkOpens,
-        nudgeWhenLeaving: on,
-      );
+    id: id,
+    originLabel: originLabel,
+    destinationLabel: destinationLabel,
+    routeKm: routeKm,
+    seats: seats,
+    kind: kind,
+    weekdays: weekdays,
+    oneoffDate: oneoffDate,
+    departEarliest: departEarliest,
+    departLatest: departLatest,
+    upcomingTrips: upcomingTrips,
+    keptTrips: keptTrips,
+    linkOpens: linkOpens,
+    nudgeWhenLeaving: on,
+    origin: origin,
+    destination: destination,
+  );
 }
 
 /// The next trip on the home screen (`next_trip` of `GET /v1/home`).
@@ -838,25 +913,25 @@ class HomeTrip {
   });
 
   factory HomeTrip.fromJson(Map<String, dynamic> json) => HomeTrip(
-        id: json['id'] as String,
-        role: _role(json['role'] as String?),
-        status: json['status'] as String? ?? 'open',
-        requestId: _s(json['request_id']),
-        bookingId: _s(json['booking_id']),
-        departEarliest: _t(json['depart_earliest']),
-        departLatest: _t(json['depart_latest']),
-        pickupAt: _tn(json['pickup_at']),
-        pickupLabel: _s(json['pickup_label']),
-        destinationLabel: _s(json['destination_label']),
-        driverName: _s(json['driver_name']),
-        carModel: _s(json['car_model']),
-        carColor: _s(json['car_color']),
-        seats: (json['seats'] as num?)?.toInt() ?? 1,
-        seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
-        passengerCount: (json['passenger_count'] as num?)?.toInt() ?? 0,
-        priceEur: _dn(json['price_eur']),
-        confirmedByMe: json['confirmed_by_me'] as bool? ?? false,
-      );
+    id: json['id'] as String,
+    role: _role(json['role'] as String?),
+    status: json['status'] as String? ?? 'open',
+    requestId: _s(json['request_id']),
+    bookingId: _s(json['booking_id']),
+    departEarliest: _t(json['depart_earliest']),
+    departLatest: _t(json['depart_latest']),
+    pickupAt: _tn(json['pickup_at']),
+    pickupLabel: _s(json['pickup_label']),
+    destinationLabel: _s(json['destination_label']),
+    driverName: _s(json['driver_name']),
+    carModel: _s(json['car_model']),
+    carColor: _s(json['car_color']),
+    seats: (json['seats'] as num?)?.toInt() ?? 1,
+    seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
+    passengerCount: (json['passenger_count'] as num?)?.toInt() ?? 0,
+    priceEur: _dn(json['price_eur']),
+    confirmedByMe: json['confirmed_by_me'] as bool? ?? false,
+  );
 
   final String id;
   final TripRole role;
@@ -892,13 +967,13 @@ class HomeAction {
   });
 
   factory HomeAction.fromJson(Map<String, dynamic> json) => HomeAction(
-        type: json['type'] as String? ?? 'answer_ask',
-        askId: json['ask_id'] as String,
-        occurrenceId: json['occurrence_id'] as String? ?? '',
-        passengerName: json['passenger_name'] as String? ?? '',
-        seats: (json['seats'] as num?)?.toInt() ?? 1,
-        expiresAt: _t(json['expires_at']),
-      );
+    type: json['type'] as String? ?? 'answer_ask',
+    askId: json['ask_id'] as String,
+    occurrenceId: json['occurrence_id'] as String? ?? '',
+    passengerName: json['passenger_name'] as String? ?? '',
+    seats: (json['seats'] as num?)?.toInt() ?? 1,
+    expiresAt: _t(json['expires_at']),
+  );
 
   final String type;
   final String askId;
@@ -923,16 +998,16 @@ class RecentRoute {
   });
 
   factory RecentRoute.fromJson(Map<String, dynamic> json) => RecentRoute(
-        bookingId: json['booking_id'] as String? ?? '',
-        originLabel: json['origin_label'] as String? ?? '',
-        destinationLabel: json['destination_label'] as String? ?? '',
-        originLon: _d(json['origin_lon'] ?? 0),
-        originLat: _d(json['origin_lat'] ?? 0),
-        destinationLon: _d(json['destination_lon'] ?? 0),
-        destinationLat: _d(json['destination_lat'] ?? 0),
-        driverName: json['driver_name'] as String? ?? '',
-        lastDepart: _t(json['last_depart']),
-      );
+    bookingId: json['booking_id'] as String? ?? '',
+    originLabel: json['origin_label'] as String? ?? '',
+    destinationLabel: json['destination_label'] as String? ?? '',
+    originLon: _d(json['origin_lon'] ?? 0),
+    originLat: _d(json['origin_lat'] ?? 0),
+    destinationLon: _d(json['destination_lon'] ?? 0),
+    destinationLat: _d(json['destination_lat'] ?? 0),
+    driverName: json['driver_name'] as String? ?? '',
+    lastDepart: _t(json['last_depart']),
+  );
 
   final String bookingId;
   final String originLabel;
@@ -945,22 +1020,22 @@ class RecentRoute {
   final DateTime lastDepart;
 
   Place get originPlace => Place(
-        id: 'recent-origin-$bookingId',
-        name: originLabel,
-        area: '',
-        lat: originLat,
-        lon: originLon,
-        kind: 'place',
-      );
+    id: 'recent-origin-$bookingId',
+    name: originLabel,
+    area: '',
+    lat: originLat,
+    lon: originLon,
+    kind: 'place',
+  );
 
   Place get destinationPlace => Place(
-        id: 'recent-dest-$bookingId',
-        name: destinationLabel,
-        area: '',
-        lat: destinationLat,
-        lon: destinationLon,
-        kind: 'place',
-      );
+    id: 'recent-dest-$bookingId',
+    name: destinationLabel,
+    area: '',
+    lat: destinationLat,
+    lon: destinationLon,
+    kind: 'place',
+  );
 }
 
 /// Everything the home screen shows, from one consistent read (`GET /v1/home`).
@@ -976,7 +1051,9 @@ class HomeSnapshot {
   });
 
   factory HomeSnapshot.fromJson(Map<String, dynamic> json) {
-    final user = json['user'] is Map ? _m(json['user']) : const <String, dynamic>{};
+    final user = json['user'] is Map
+        ? _m(json['user'])
+        : const <String, dynamic>{};
     final trip = json['next_trip'];
     final request = json['open_request'];
     return HomeSnapshot(
@@ -1005,7 +1082,8 @@ class HomeSnapshot {
   final List<RecentRoute> recentRoutes;
 
   /// Nothing to show but the two roles.
-  bool get isEmpty => nextTrip == null && pendingActions.isEmpty && openRequest == null;
+  bool get isEmpty =>
+      nextTrip == null && pendingActions.isEmpty && openRequest == null;
 }
 
 /// One of the driver's cars, as their own garage lists it.
@@ -1019,13 +1097,14 @@ class Vehicle {
   });
 
   factory Vehicle.fromJson(Map<String, dynamic> json) => Vehicle(
-        id: json['id'] as String,
-        name: json['name'] as String? ??
-            [json['make'], json['model']].whereType<String>().join(' '),
-        colour: _s(json['colour']),
-        plate: _s(json['plate']),
-        isDefault: json['is_default'] as bool? ?? false,
-      );
+    id: json['id'] as String,
+    name:
+        json['name'] as String? ??
+        [json['make'], json['model']].whereType<String>().join(' '),
+    colour: _s(json['colour']),
+    plate: _s(json['plate']),
+    isDefault: json['is_default'] as bool? ?? false,
+  );
 
   final String id;
 

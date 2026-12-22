@@ -20,9 +20,9 @@ abstract class TokenStore {
 /// Tokens held in memory: for tests and for a session that must not survive.
 class MemoryTokenStore implements TokenStore {
   MemoryTokenStore({String? access, String? refresh})
-      : _pair = (access == null || refresh == null)
-            ? null
-            : (access: access, refresh: refresh);
+    : _pair = (access == null || refresh == null)
+          ? null
+          : (access: access, refresh: refresh);
 
   ({String access, String refresh})? _pair;
 
@@ -43,7 +43,7 @@ class MemoryTokenStore implements TokenStore {
 /// Tokens kept in the platform's secure storage.
 class SecureTokenStore implements TokenStore {
   SecureTokenStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _accessKey = 'carpool_access_token';
   static const String _refreshKey = 'carpool_refresh_token';
@@ -104,7 +104,7 @@ class MemoryPushTokenStore implements PushTokenStore {
 /// The push token in the platform's secure storage.
 class SecurePushTokenStore implements PushTokenStore {
   SecurePushTokenStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _key = 'carpool_push_token';
 
@@ -139,7 +139,12 @@ class ApiException implements Exception {
 const messagePage = 50;
 
 /// A ride already taken, as the home list shows it.
-typedef PastRide = ({TripSummary trip, String driverName, String bookingId, bool confirmedByMe});
+typedef PastRide = ({
+  TripSummary trip,
+  String driverName,
+  String bookingId,
+  bool confirmedByMe,
+});
 
 /// The JSON API, with the one refresh shared by every call that needs it.
 
@@ -150,9 +155,9 @@ class Api {
     http.Client? client,
     this.onSessionEnded,
     PushTokenStore? pushTokens,
-  })  : _base = baseUrl.replaceAll(RegExp(r'/+$'), ''),
-        _client = client ?? http.Client(),
-        pushTokens = pushTokens ?? MemoryPushTokenStore();
+  }) : _base = baseUrl.replaceAll(RegExp(r'/+$'), ''),
+       _client = client ?? http.Client(),
+       pushTokens = pushTokens ?? MemoryPushTokenStore();
 
   final String _base;
   final http.Client _client;
@@ -323,7 +328,9 @@ class Api {
         await _client
             .post(
               Uri.parse('$_base/v1/auth/logout'),
-              headers: const {'content-type': 'application/json; charset=utf-8'},
+              headers: const {
+                'content-type': 'application/json; charset=utf-8',
+              },
               body: jsonEncode({'refresh_token': stored.refresh}),
             )
             .timeout(const Duration(seconds: 5));
@@ -348,8 +355,10 @@ class Api {
       try {
         // Long enough for any request to give up on its own, so the revoke
         // below reaches the server after the registration it undoes.
-        await Future.wait(_registering.toList(), eagerError: false)
-            .timeout(const Duration(seconds: 30));
+        await Future.wait(
+          _registering.toList(),
+          eagerError: false,
+        ).timeout(const Duration(seconds: 30));
       } catch (_) {
         // A registration that failed, or hangs, has nothing to revoke here.
       }
@@ -366,8 +375,11 @@ class Api {
     if ((await tokens.read()) != null) {
       for (final token in revoke) {
         try {
-          await _call('DELETE', '/v1/me/push-token', body: {'token': token})
-              .timeout(const Duration(seconds: 5));
+          await _call(
+            'DELETE',
+            '/v1/me/push-token',
+            body: {'token': token},
+          ).timeout(const Duration(seconds: 5));
         } catch (error) {
           lastPushRevokeError = '$error';
           debugPrint('the push token was not revoked at the server: $error');
@@ -408,11 +420,16 @@ class Api {
     final response = await _client.post(
       Uri.parse('$_base/v1/auth/refresh'),
       headers: const {'content-type': 'application/json; charset=utf-8'},
-      body: jsonEncode({'refresh_token': stored.refresh, 'attempt_id': attemptId}),
+      body: jsonEncode({
+        'refresh_token': stored.refresh,
+        'attempt_id': attemptId,
+      }),
     );
     // Signed out, or into another account, while this was on the wire: the
     // answer is about a session that no longer exists here.
-    if ((await tokens.read())?.refresh != stored.refresh || session != _session) return false;
+    if ((await tokens.read())?.refresh != stored.refresh || session != _session) {
+      return false;
+    }
     if (response.statusCode == 401 || response.statusCode == 403) {
       await tokens.clear();
       onSessionEnded?.call();
@@ -424,8 +441,15 @@ class Api {
     final body = _map(_decode(response));
     final access = body['access_token'];
     final refresh = body['refresh_token'];
-    if (access is! String || refresh is! String || access.isEmpty || refresh.isEmpty) {
-      throw const ApiException(502, 'unavailable', 'the refresh answer was unreadable');
+    if (access is! String ||
+        refresh is! String ||
+        access.isEmpty ||
+        refresh.isEmpty) {
+      throw const ApiException(
+        502,
+        'unavailable',
+        'the refresh answer was unreadable',
+      );
     }
     _attemptToken = null;
     _attemptId = null;
@@ -449,22 +473,26 @@ class Api {
   // ------------------------------------------------------------------- auth
 
   Future<String?> requestOtp(String phone) async {
-    final body = _map(await _call(
-      'POST',
-      '/v1/auth/otp/request',
-      body: {'phone': phone},
-      anonymous: true,
-    ));
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/otp/request',
+        body: {'phone': phone},
+        anonymous: true,
+      ),
+    );
     return body['dev_code'] as String?;
   }
 
   Future<VerifyResult> verifyOtp(String phone, String code) async {
-    final body = _map(await _call(
-      'POST',
-      '/v1/auth/otp/verify',
-      body: {'phone': phone, 'code': code},
-      anonymous: true,
-    ));
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/otp/verify',
+        body: {'phone': phone, 'code': code},
+        anonymous: true,
+      ),
+    );
     final result = VerifyResult.fromJson(body);
     if (result.accessToken != null && result.refreshToken != null) {
       await _settled();
@@ -481,18 +509,20 @@ class Api {
     required String dateOfBirth,
     String? inviteCode,
   }) async {
-    final body = _map(await _call(
-      'POST',
-      '/v1/auth/signup/complete',
-      body: {
-        'signup_token': signupToken,
-        'name': name,
-        'home_place_id': homePlaceId,
-        'date_of_birth': dateOfBirth,
-        'invite_code': ?inviteCode,
-      },
-      anonymous: true,
-    ));
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/signup/complete',
+        body: {
+          'signup_token': signupToken,
+          'name': name,
+          'home_place_id': homePlaceId,
+          'date_of_birth': dateOfBirth,
+          'invite_code': ?inviteCode,
+        },
+        anonymous: true,
+      ),
+    );
     final access = body['access_token'];
     final refresh = body['refresh_token'];
     if (access is String && refresh is String) {
@@ -509,12 +539,20 @@ class Api {
   Future<HomeSnapshot> home() async {
     final body = await _call('GET', '/v1/home');
     if (body is! Map) {
-      throw const ApiException(502, 'unavailable', 'the home answer was unreadable');
+      throw const ApiException(
+        502,
+        'unavailable',
+        'the home answer was unreadable',
+      );
     }
     try {
       return HomeSnapshot.fromJson(body.cast<String, dynamic>());
     } catch (_) {
-      throw const ApiException(502, 'unavailable', 'the home answer was unreadable');
+      throw const ApiException(
+        502,
+        'unavailable',
+        'the home answer was unreadable',
+      );
     }
   }
 
@@ -551,29 +589,41 @@ class Api {
 
   /// The server sends at most [messagePage] messages, oldest first; [after]
   /// asks for the ones that came after it.
-  Future<List<ChatMessage>> messages(String tripId, {ChatMessage? after}) async {
+  Future<List<ChatMessage>> messages(
+    String tripId, {
+    ChatMessage? after,
+  }) async {
     final cursor = after == null
         ? ''
         : '?after_time=${Uri.encodeQueryComponent(after.createdAt.toIso8601String())}'
-            '&after_id=${Uri.encodeQueryComponent(after.id)}';
+              '&after_id=${Uri.encodeQueryComponent(after.id)}';
     final body = await _call('GET', '/v1/trips/$tripId/messages$cursor');
     return [for (final m in _list(body, 'messages')) ChatMessage.fromJson(m)];
   }
 
   Future<ChatMessage> sendMessage(String tripId, String body) async =>
-      ChatMessage.fromJson(_map(await _call(
-        'POST',
-        '/v1/trips/$tripId/messages',
-        body: {'body': body},
-      )));
+      ChatMessage.fromJson(
+        _map(
+          await _call(
+            'POST',
+            '/v1/trips/$tripId/messages',
+            body: {'body': body},
+          ),
+        ),
+      );
 
   // --------------------------------------------------------- rate, cancel
 
-  Future<void> rate(String tripId, {required String rateeId, required int stars}) async {
-    await _call('POST', '/v1/trips/$tripId/rate', body: {
-      'stars': stars,
-      'ratee_id': rateeId,
-    });
+  Future<void> rate(
+    String tripId, {
+    required String rateeId,
+    required int stars,
+  }) async {
+    await _call(
+      'POST',
+      '/v1/trips/$tripId/rate',
+      body: {'stars': stars, 'ratee_id': rateeId},
+    );
   }
 
   Future<void> cancelBooking(String bookingId) async {
@@ -598,6 +648,11 @@ class Api {
   Future<void> retireRoute(String id) async {
     await _call('DELETE', '/v1/me/routes/$id');
   }
+
+  Future<PublishResult> updateRoute(String id, RouteDraft draft) async =>
+      PublishResult.fromJson(
+        _map(await _call('PUT', '/v1/me/routes/$id', body: draft.toJson())),
+      );
 
   // ------------------------------------------------------------------ trips
 
@@ -625,7 +680,10 @@ class Api {
   /// booked: [asking] says whether a driver was asked at all.
   Future<({String requestId, bool asking})> again(String bookingId) async {
     final body = _map(await _call('POST', '/v1/bookings/$bookingId/again'));
-    return (requestId: body['request_id'] as String? ?? '', asking: body['asking'] == true);
+    return (
+      requestId: body['request_id'] as String? ?? '',
+      asking: body['asking'] == true,
+    );
   }
 
   Future<TripDetail> trip(String id) async =>
@@ -641,12 +699,17 @@ class Api {
     double? accuracyM,
     DateTime? observedAt,
   }) async {
-    await _call('PUT', '/v1/trips/$id/position', body: {
-      'lat': lat,
-      'lon': lon,
-      'accuracy_m': ?accuracyM,
-      if (observedAt != null) 'observed_at': observedAt.toUtc().toIso8601String(),
-    });
+    await _call(
+      'PUT',
+      '/v1/trips/$id/position',
+      body: {
+        'lat': lat,
+        'lon': lon,
+        'accuracy_m': ?accuracyM,
+        if (observedAt != null)
+          'observed_at': observedAt.toUtc().toIso8601String(),
+      },
+    );
   }
 
   Future<void> stopPosition(String id) async {
@@ -654,9 +717,11 @@ class Api {
   }
 
   Future<void> startDrive(String id, DateTime departsAt) async {
-    await _call('POST', '/v1/trips/$id/drive', body: {
-      'departs_at': departsAt.toUtc().toIso8601String(),
-    });
+    await _call(
+      'POST',
+      '/v1/trips/$id/drive',
+      body: {'departs_at': departsAt.toUtc().toIso8601String()},
+    );
   }
 
   Future<void> endDrive(String id) async {
@@ -691,7 +756,11 @@ class Api {
   // --------------------------------------------------------------- requests
 
   Future<List<Place>> places(String q) async {
-    final body = await _call('GET', '/v1/places?q=${Uri.encodeQueryComponent(q)}', anonymous: true);
+    final body = await _call(
+      'GET',
+      '/v1/places?q=${Uri.encodeQueryComponent(q)}',
+      anonymous: true,
+    );
     return [for (final p in _list(body, 'places')) Place.fromJson(p)];
   }
 
@@ -702,17 +771,23 @@ class Api {
     required DateTime windowEnd,
     required int seats,
   }) async {
-    final body = _map(await _call('POST', '/v1/requests', body: {
-      'origin_lon': origin.lon,
-      'origin_lat': origin.lat,
-      'destination_lon': destination.lon,
-      'destination_lat': destination.lat,
-      'origin_label': origin.name,
-      'destination_label': destination.name,
-      'window_start': windowStart.toUtc().toIso8601String(),
-      'window_end': windowEnd.toUtc().toIso8601String(),
-      'seats': seats,
-    }));
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/requests',
+        body: {
+          'origin_lon': origin.lon,
+          'origin_lat': origin.lat,
+          'destination_lon': destination.lon,
+          'destination_lat': destination.lat,
+          'origin_label': origin.name,
+          'destination_label': destination.name,
+          'window_start': windowStart.toUtc().toIso8601String(),
+          'window_end': windowEnd.toUtc().toIso8601String(),
+          'seats': seats,
+        },
+      ),
+    );
     return CreateRequestResult.fromJson(body);
   }
 
@@ -730,18 +805,37 @@ class Api {
 
   // ------------------------------------------------------------------ roads
 
-  Future<List<RouteOption>> routePreview(LatLon origin, LatLon destination) async {
-    final body = await _call('POST', '/v1/routes/preview', body: {
-      'origin_lon': origin.lon,
-      'origin_lat': origin.lat,
-      'destination_lon': destination.lon,
-      'destination_lat': destination.lat,
-    });
+  Future<List<RouteOption>> routePreview(
+    LatLon origin,
+    LatLon destination,
+  ) async {
+    final body = await _call(
+      'POST',
+      '/v1/routes/preview',
+      body: {
+        'origin_lon': origin.lon,
+        'origin_lat': origin.lat,
+        'destination_lon': destination.lon,
+        'destination_lat': destination.lat,
+      },
+    );
     return [for (final r in _list(body, 'routes')) RouteOption.fromJson(r)];
   }
 
   Future<PublishResult> publishRoute(RouteDraft draft) async =>
-      PublishResult.fromJson(_map(await _call('POST', '/v1/routes', body: draft.toJson())));
+      PublishResult.fromJson(
+        _map(await _call('POST', '/v1/routes', body: draft.toJson())),
+      );
+
+  Future<SharedRoute> sharedRoute(String token) async => SharedRoute.fromJson(
+    _map(
+      await _call(
+        'GET',
+        '/v1/shared-routes/${Uri.encodeComponent(token)}',
+        anonymous: true,
+      ),
+    ),
+  );
 
   // ------------------------------------------------------------------- me
 
@@ -759,7 +853,11 @@ class Api {
     final session = _session;
     _registeringTokens.add(token);
     try {
-      await _call('PUT', '/v1/me/push-token', body: {'token': token, 'platform': platform});
+      await _call(
+        'PUT',
+        '/v1/me/push-token',
+        body: {'token': token, 'platform': platform},
+      );
     } finally {
       _registeringTokens.remove(token);
     }
@@ -792,13 +890,17 @@ class Api {
     required String colour,
     int? engineCc,
   }) async {
-    await _call('PUT', '/v1/me/driver', body: {
-      'make': make,
-      'model': model,
-      'fuel': fuel,
-      'plate': plate,
-      'colour': colour,
-      'engine_cc': ?engineCc,
-    });
+    await _call(
+      'PUT',
+      '/v1/me/driver',
+      body: {
+        'make': make,
+        'model': model,
+        'fuel': fuel,
+        'plate': plate,
+        'colour': colour,
+        'engine_cc': ?engineCc,
+      },
+    );
   }
 }

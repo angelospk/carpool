@@ -6,6 +6,7 @@ import 'core/athens_time.dart';
 import 'data/api.dart';
 import 'data/models.dart';
 import 'platform/drive_tracker.dart';
+import 'platform/deep_links.dart';
 import 'platform/notification_router.dart';
 import 'platform/push.dart';
 import 'ui/app_scope.dart';
@@ -15,15 +16,18 @@ import 'ui/home_screen.dart';
 import 'ui/publish_screen.dart';
 import 'ui/request_screen.dart';
 import 'ui/search_screen.dart';
+import 'ui/shared_route_screen.dart';
 import 'ui/theme.dart';
 import 'ui/trip_screen.dart';
 
 /// The one navigator that pushes and pops go through, including the ones a
 /// tapped notification starts.
-final GlobalKey<NavigatorState> carpoolNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<NavigatorState> carpoolNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 /// Tells screens when a pushed screen closes, so the home lists read again.
-final RouteObserver<ModalRoute<void>> carpoolRouteObserver = RouteObserver<ModalRoute<void>>();
+final RouteObserver<ModalRoute<void>> carpoolRouteObserver =
+    RouteObserver<ModalRoute<void>>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,7 +58,9 @@ class _MissingApiUrl extends StatelessWidget {
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Center(child: Text(message, textDirection: TextDirection.ltr)),
+            child: Center(
+              child: Text(message, textDirection: TextDirection.ltr),
+            ),
           ),
         ),
       ),
@@ -86,6 +92,8 @@ class _CarpoolAppState extends State<CarpoolApp> {
   /// tapped before that waits, and one with nobody signed in is dropped.
   late final TapRouter _taps;
 
+  String? _pendingSharedRouteToken;
+
   /// Between «Αποσύνδεση» and the tokens being gone: a notification tapped
   /// now belongs to the account leaving, and opens nothing.
   bool _signingOut = false;
@@ -103,7 +111,36 @@ class _CarpoolAppState extends State<CarpoolApp> {
     // Registered before the session is read: the callback is what a tap needs,
     // and the tap may have launched the app.
     Push.listen(_taps.handle);
+    DeepLinks.listen(_handleDeepLink);
     _restoreSession();
+  }
+
+  void _handleDeepLink(Uri uri) {
+    final token = parseSharedRouteToken(uri);
+    if (token == null || token.isEmpty) return;
+    if (_signingOut || _signedIn != true) {
+      _pendingSharedRouteToken = token;
+      return;
+    }
+    _openSharedRoute(token);
+  }
+
+  void _openSharedRoute(String token) {
+    if (_signingOut || _signedIn != true) {
+      _pendingSharedRouteToken = token;
+      return;
+    }
+    _pendingSharedRouteToken = null;
+    carpoolNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SharedRouteScreen(api: _api, token: token),
+      ),
+    );
+  }
+
+  void _openPendingSharedRoute() {
+    final token = _pendingSharedRouteToken;
+    if (token != null) _openSharedRoute(token);
   }
 
   Future<void> _restoreSession() async {
@@ -126,6 +163,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
       // server already closed stops at its first refused position.
       DriveTracker.resume(_api);
       _taps.sessionReady();
+      _openPendingSharedRoute();
     } else {
       _taps.sessionEnded();
     }
@@ -151,6 +189,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
     // that cannot get one must still open.
     Push.register(_api);
     _taps.sessionReady();
+    _openPendingSharedRoute();
   }
 
   Future<void> _onSignedOut() async {
@@ -185,7 +224,8 @@ class _CarpoolAppState extends State<CarpoolApp> {
       _openTrip(trip.group(1)!);
       return;
     }
-    final request = RegExp(r'^/request/([0-9a-fA-F-]{1,64})$').firstMatch(route);
+    final request = RegExp(r'^/request/([0-9a-fA-F-]{1,64})$')
+        .firstMatch(route);
     if (request != null) {
       _openRequest(request.group(1)!);
       return;
@@ -194,13 +234,13 @@ class _CarpoolAppState extends State<CarpoolApp> {
   }
 
   MaterialPageRoute<void> _tripRoute(String id) => MaterialPageRoute<void>(
-        builder: (_) => TripScreen(
-          api: _api,
-          tripId: id,
-          onStartDrive: _startDrive,
-          onEndDrive: (trip) => DriveTracker.stop(_api, trip.id),
-        ),
-      );
+    builder: (_) => TripScreen(
+      api: _api,
+      tripId: id,
+      onStartDrive: _startDrive,
+      onEndDrive: (trip) => DriveTracker.stop(_api, trip.id),
+    ),
+  );
 
   void _openTrip(String id) {
     carpoolNavigatorKey.currentState?.push(_tripRoute(id));
@@ -231,27 +271,33 @@ class _CarpoolAppState extends State<CarpoolApp> {
   }
 
   void _openRequest(String id) {
-    carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => RequestScreen(api: _api, requestId: id),
-    ));
+    carpoolNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => RequestScreen(api: _api, requestId: id),
+      ),
+    );
   }
 
   void _openSearch() {
-    carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => SearchScreen(api: _api, onRequested: _openRequest),
-    ));
+    carpoolNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SearchScreen(api: _api, onRequested: _openRequest),
+      ),
+    );
   }
 
   void _openPublish() {
-    carpoolNavigatorKey.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => PublishScreen(
-        api: _api,
-        onPublished: (result) {
-          final id = result.firstOccurrenceId;
-          if (id != null) _openTrip(id);
-        },
+    carpoolNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => PublishScreen(
+          api: _api,
+          onPublished: (result) {
+            final id = result.firstOccurrenceId;
+            if (id != null) _openTrip(id);
+          },
+        ),
       ),
-    ));
+    );
   }
 
   /// «Φεύγω» is what starts sharing a position, with the screen off.
@@ -285,17 +331,17 @@ class _CarpoolAppState extends State<CarpoolApp> {
         home: signedIn == null
             ? const _Starting()
             : signedIn
-                ? HomeScreen(
-                    api: _api,
-                    routeObserver: carpoolRouteObserver,
-                    onOpenTrip: _openTrip,
-                    onOpenAsk: _openAsk,
-                    onOpenRequest: _openRequest,
-                    onSearch: _openSearch,
-                    onPublish: _openPublish,
-                    onSignOut: _onSignedOut,
-                  )
-                : PhoneScreen(api: _api),
+            ? HomeScreen(
+                api: _api,
+                routeObserver: carpoolRouteObserver,
+                onOpenTrip: _openTrip,
+                onOpenAsk: _openAsk,
+                onOpenRequest: _openRequest,
+                onSearch: _openSearch,
+                onPublish: _openPublish,
+                onSignOut: _onSignedOut,
+              )
+            : PhoneScreen(api: _api),
       ),
     );
   }

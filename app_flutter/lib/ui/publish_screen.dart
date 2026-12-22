@@ -21,6 +21,12 @@ class PublishScreen extends StatefulWidget {
     this.today,
     this.initialOrigin,
     this.initialDestination,
+    this.editingRouteId,
+    this.initialSeats,
+    this.initialWeekdays,
+    this.initialOneoffDate,
+    this.initialDepartEarliest,
+    this.initialDepartLatest,
     this.onPublished,
   });
 
@@ -29,6 +35,12 @@ class PublishScreen extends StatefulWidget {
   final DateTime? today;
   final Place? initialOrigin;
   final Place? initialDestination;
+  final String? editingRouteId;
+  final int? initialSeats;
+  final List<int>? initialWeekdays;
+  final String? initialOneoffDate;
+  final String? initialDepartEarliest;
+  final String? initialDepartLatest;
   final void Function(PublishResult)? onPublished;
 
   @override
@@ -51,6 +63,7 @@ class _PublishScreenState extends State<PublishScreen> {
   TimeOfDay _to = const TimeOfDay(hour: 7, minute: 45);
   int _seats = 3;
   bool _busy = false;
+  String? _errorMessage;
 
   /// The driver's cars: null until read, or when they could not be read.
   List<Vehicle>? _vehicles;
@@ -62,11 +75,42 @@ class _PublishScreenState extends State<PublishScreen> {
     _destination = widget.initialDestination;
     final today = widget.today ?? DateTime.now();
     _today = DateTime(today.year, today.month, today.day);
-    _oneoffDate = DateTime(today.year, today.month, today.day + 1);
+    final parsedDate = widget.initialOneoffDate == null
+        ? null
+        : DateTime.tryParse(widget.initialOneoffDate!);
+    _oneoffDate = parsedDate == null
+        ? DateTime(today.year, today.month, today.day + 1)
+        : DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
+    if (widget.initialWeekdays != null && widget.initialWeekdays!.isNotEmpty) {
+      _weekly = true;
+      _weekdays
+        ..clear()
+        ..addAll(widget.initialWeekdays!);
+    }
+    _seats = widget.initialSeats ?? _seats;
+    _from = _parseTime(widget.initialDepartEarliest, _from);
+    _to = _parseTime(widget.initialDepartLatest, _to);
     if (_origin != null && _destination != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _preview());
     }
     _loadVehicles();
+  }
+
+  TimeOfDay _parseTime(String? value, TimeOfDay fallback) {
+    if (value == null) return fallback;
+    final parts = value.split(':');
+    if (parts.length != 2) return fallback;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return fallback;
+    }
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   Future<void> _loadVehicles() async {
@@ -84,14 +128,19 @@ class _PublishScreenState extends State<PublishScreen> {
   Vehicle? get _car {
     final vehicles = _vehicles;
     if (vehicles == null || vehicles.isEmpty) return null;
-    return vehicles.firstWhere((v) => v.isDefault, orElse: () => vehicles.first);
+    return vehicles.firstWhere(
+      (v) => v.isDefault,
+      orElse: () => vehicles.first,
+    );
   }
 
   /// The car form, the first time or to change the car.
   Future<void> _editCar() async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (context) => DriverSetupScreen(api: widget.api)),
+      MaterialPageRoute(
+        builder: (context) => DriverSetupScreen(api: widget.api),
+      ),
     );
     if (mounted) await _loadVehicles();
   }
@@ -111,7 +160,10 @@ class _PublishScreenState extends State<PublishScreen> {
       _selected = 0;
     });
     try {
-      final routes = await widget.api.routePreview(origin.point, destination.point);
+      final routes = await widget.api.routePreview(
+        origin.point,
+        destination.point,
+      );
       if (!mounted || generation != _previewGeneration) return;
       setState(() {
         _routes = routes;
@@ -120,7 +172,8 @@ class _PublishScreenState extends State<PublishScreen> {
     } on ApiException catch (e) {
       if (!mounted || generation != _previewGeneration) return;
       setState(() => _previewing = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(e))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failureText(e))));
     } catch (_) {
       if (!mounted || generation != _previewGeneration) return;
       setState(() => _previewing = false);
@@ -133,13 +186,17 @@ class _PublishScreenState extends State<PublishScreen> {
     for (var i = 0; i < _routes.length; i++) {
       final route = _routes[i];
       if (route.line.length < 2) continue;
-      lines.add(MapLine(
-        route.line,
-        i == _selected ? LineStyle.route : LineStyle.alternative,
-      ));
+      lines.add(
+        MapLine(
+          route.line,
+          i == _selected ? LineStyle.route : LineStyle.alternative,
+        ),
+      );
     }
     if (_origin != null) pins.add(MapPin(_origin!.point, PinKind.origin));
-    if (_destination != null) pins.add(MapPin(_destination!.point, PinKind.destination));
+    if (_destination != null) {
+      pins.add(MapPin(_destination!.point, PinKind.destination));
+    }
     return MapSpec(lines: lines, pins: pins);
   }
 
@@ -185,25 +242,53 @@ class _PublishScreenState extends State<PublishScreen> {
       departLatest: _hm(_to),
     );
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
     try {
-      final result = await widget.api.publishRoute(draft);
+      final result = widget.editingRouteId == null
+          ? await widget.api.publishRoute(draft)
+          : await widget.api.updateRoute(widget.editingRouteId!, draft);
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Δημοσιεύτηκε')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.editingRouteId == null
+                ? 'Δημοσιεύτηκε'
+                : 'Η διαδρομή ενημερώθηκε',
+          ),
+        ),
+      );
       widget.onPublished?.call(result);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
       if (e.code == 'no_driver_profile' || e.code == 'no_vehicle') {
         await _askForCar();
+      } else if (e.code == 'route_via_changed') {
+        setState(
+          () => _errorMessage = 'Δεν αλλάζει ο δρόμος: υπάρχουν ήδη κρατήσεις ή εκκρεμή αιτήματα για μελλοντικά δρομολόγια.',
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Δεν αλλάζει ο δρόμος: υπάρχουν ήδη κρατήσεις ή εκκρεμή αιτήματα για μελλοντικά δρομολόγια.',
+            ),
+          ),
+        );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(e))));
+        setState(() => _errorMessage = failureText(e));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failureText(e))));
       }
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Κάτι πήγε στραβά')));
+      setState(() => _errorMessage = 'Κάτι πήγε στραβά');
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Κάτι πήγε στραβά')));
     }
   }
 
@@ -212,7 +297,9 @@ class _PublishScreenState extends State<PublishScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Πρόσθεσε πρώτα το αυτοκίνητό σου'),
-        content: const Text('Χρειάζεται μάρκα, χρώμα και πινακίδα για να προσφέρεις θέσεις.'),
+        content: const Text(
+          'Χρειάζεται μάρκα, χρώμα και πινακίδα για να προσφέρεις θέσεις.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -259,9 +346,15 @@ class _PublishScreenState extends State<PublishScreen> {
             builder: (context, controller) => Container(
               decoration: const BoxDecoration(
                 color: Ink.cream,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(Ink.radiusTile)),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(Ink.radiusTile),
+                ),
                 boxShadow: [
-                  BoxShadow(color: Color(0x22000000), blurRadius: 16, offset: Offset(0, -2)),
+                  BoxShadow(
+                    color: Color(0x22000000),
+                    blurRadius: 16,
+                    offset: Offset(0, -2),
+                  ),
                 ],
               ),
               child: ListView(
@@ -281,7 +374,12 @@ class _PublishScreenState extends State<PublishScreen> {
                   ),
                   const Text(
                     'Έχω θέση',
-                    style: TextStyle(color: Ink.ink, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+                    style: TextStyle(
+                      color: Ink.ink,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   JourneyFields(
@@ -290,7 +388,11 @@ class _PublishScreenState extends State<PublishScreen> {
                     to: _destination,
                     onPlacesChanged: _placesChanged,
                     today: _today,
-                    lastDay: DateTime(_today.year + 1, _today.month, _today.day),
+                    lastDay: DateTime(
+                      _today.year + 1,
+                      _today.month,
+                      _today.day,
+                    ),
                     day: _oneoffDate,
                     onDayChanged: (day) => setState(() => _oneoffDate = day),
                     windowStart: _from,
@@ -308,12 +410,19 @@ class _PublishScreenState extends State<PublishScreen> {
                         ..._routeRows(),
                         SegmentedButton<bool>(
                           segments: const [
-                            ButtonSegment(value: false, label: Text('Μία φορά')),
-                            ButtonSegment(value: true, label: Text('Κάθε εβδομάδα')),
+                            ButtonSegment(
+                              value: false,
+                              label: Text('Μία φορά'),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text('Κάθε εβδομάδα'),
+                            ),
                           ],
                           selected: {_weekly},
                           showSelectedIcon: false,
-                          onSelectionChanged: (values) => setState(() => _weekly = values.first),
+                          onSelectionChanged: (values) =>
+                              setState(() => _weekly = values.first),
                         ),
                       ],
                     ),
@@ -331,6 +440,13 @@ class _PublishScreenState extends State<PublishScreen> {
                       label: 'Πρόσφερε θέση',
                     ),
                   ),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _errorMessage!,
+                      style: const TextStyle(color: Ink.red, height: 1.35),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -346,7 +462,10 @@ class _PublishScreenState extends State<PublishScreen> {
     final car = _car;
     final description = car == null
         ? null
-        : [car.name, car.colour].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+        : [
+            car.name,
+            car.colour,
+          ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
     return Material(
       color: Ink.paper,
       shape: RoundedRectangleBorder(
@@ -363,19 +482,35 @@ class _PublishScreenState extends State<PublishScreen> {
               Container(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(color: Ink.cream, borderRadius: BorderRadius.circular(10)),
-                child: const Icon(Icons.directions_car_outlined, size: 17, color: Ink.night2),
+                decoration: BoxDecoration(
+                  color: Ink.cream,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.directions_car_outlined,
+                  size: 17,
+                  color: Ink.night2,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Αυτοκίνητο',
-                        style: TextStyle(color: Ink.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                    const Text(
+                      'Αυτοκίνητο',
+                      style: TextStyle(
+                        color: Ink.muted,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     Text(
                       description ?? 'Πρόσθεσε το αυτοκίνητό σου',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     if (car?.plate != null) ...[
                       const SizedBox(height: 4),
@@ -387,7 +522,11 @@ class _PublishScreenState extends State<PublishScreen> {
               const SizedBox(width: 8),
               Text(
                 car == null ? 'Πρόσθεσε' : 'Αλλαγή',
-                style: const TextStyle(color: Ink.night, fontSize: 13, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  color: Ink.night,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
@@ -401,7 +540,13 @@ class _PublishScreenState extends State<PublishScreen> {
       return const [
         Padding(
           padding: EdgeInsets.symmetric(vertical: 12),
-          child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+          child: Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
         ),
       ];
     }
@@ -412,7 +557,10 @@ class _PublishScreenState extends State<PublishScreen> {
             onTap: _preview,
             child: const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('Δεν βρέθηκαν δρόμοι. Ξανά;', style: TextStyle(color: Ink.muted)),
+              child: Text(
+                'Δεν βρέθηκαν δρόμοι. Ξανά;',
+                style: TextStyle(color: Ink.muted),
+              ),
             ),
           ),
         ];
@@ -421,10 +569,7 @@ class _PublishScreenState extends State<PublishScreen> {
     }
     return [
       for (var i = 0; i < _routes.length; i++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _routeRow(i),
-        ),
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: _routeRow(i)),
     ];
   }
 
