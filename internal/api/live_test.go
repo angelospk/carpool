@@ -101,10 +101,10 @@ func TestLiveAnswersTheDriversETAToThePassengerOnly(t *testing.T) {
 	h := newHarnessDeps(t, false, nil, func(d *api.Deps) {
 		d.Live = live.NewService(d.Pool, d.Clock).WithRouter(eightMinutes{})
 	})
-	driver, _, occurrenceID := h.bookedTrip(t)
+	_, _, occurrenceID := h.bookedTrip(t)
 	base := "/v1/trips/" + occurrenceID.String()
 	h.clock.Set(time.Date(2026, time.July, 30, 4, 15, 0, 0, time.UTC))
-	driver, _ = h.signUp("+306900000031", "Οδηγός")
+	driver, _ := h.signUp("+306900000031", "Οδηγός")
 	passenger, _ := h.signUp("+306900000032", "Επιβάτης")
 	if rec := h.do(http.MethodPut, base+"/position", map[string]any{"lat": 40.85, "lon": 25.85}, driver); rec.Code != http.StatusNoContent {
 		t.Fatalf("PUT: %d %s", rec.Code, rec.Body.String())

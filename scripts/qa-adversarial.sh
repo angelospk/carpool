@@ -504,30 +504,15 @@ req GET "/trips/$OCC/live" "$D"; lacks "D no longer sees B" "$BU"
 dbeq "B's last position is erased when the seat is cancelled" \
   "SELECT count(*) FROM trip_live_positions WHERE occurrence_id='$OCC' AND user_id='$BU'" 0
 
-section "4b. standing arrangements (repeat a booking) and again"
+section "4b. again (repeat a past booking) and retired standing routes"
 # Somebody else's booking answers exactly like one that does not exist (A7).
 NOBOOK=00000000-0000-4000-8000-000000000000
-req POST "/bookings/$NOBOOK/repeat" "$B"; RMISS=$CODE
 req POST "/bookings/$NOBOOK/again" "$B";  AMISS=$CODE
-req POST "/bookings/$BA/repeat" "$B";  want "B repeats A's booking" "403|404|$RMISS"
-req POST "/bookings/$BA/repeat" "$S";  want "S repeats A's booking" "403|404|$RMISS"
 req POST "/bookings/$BA/again" "$S";   want "S asks again on A's booking" "403|404|$AMISS"
 req POST "/bookings/$BA/again" "$B";   want "B asks again on A's booking" "403|404|$AMISS"
-req POST "/bookings/$BA/repeat" "$A";  want "A repeats her booking" 200
-AR=$(printf '%s' "$RES" | j .arrangement_id)
-if [ -n "$AR" ] && [ "$AR" != null ]; then
-  for who in S B E; do
-    req POST "/arrangements/$AR/approve" "${!who}"; want "$who approves A's arrangement" '403|404'
-    req POST "/arrangements/$AR/decline" "${!who}"; want "$who declines A's arrangement" '403|404'
-    req DELETE "/arrangements/$AR" "${!who}";       want "$who cancels A's arrangement" '403|404'
-  done
-  req POST "/arrangements/$AR/approve" "$A"; want "A approves her own arrangement (only the driver may)" '403|404'
-  req GET /arrangements "$S"; lacks "S's arrangement list does not carry A's" "$AR"
-  req GET /arrangements "$B"; lacks "B's arrangement list does not carry A's" "$AR"
-  req GET /arrangements "$D"; has "D's arrangement list carries it (control)" "$AR"
-  lacks "D's arrangement list carries no phone" "$APHONE"
-  dbeq "A's arrangement is still pending" "SELECT status FROM standing_arrangements WHERE id='$AR'" pending
-fi
+# Standing arrangements were retired in Phase 4a; old endpoints must return 404.
+req POST "/bookings/$BA/repeat" "$A";  want "retired /repeat returns 404" 404
+req GET  "/arrangements" "$A";         want "retired /arrangements returns 404" 404
 req POST "/users/00000000-0000-4000-8000-000000000000/block" "$S"
 lacks "blocking a missing user does not quote the database error" 'store:'
 note "block a missing user: [$CODE] $(excerpt 160)"

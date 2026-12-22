@@ -684,10 +684,11 @@ type PastTrip struct {
 	// booking rather than as the route's endpoints. It is what makes a past
 	// ride repeatable from the search screen: a label alone names a town, and
 	// the app has no geocoder to turn one back into a point.
-	OriginLon float64
-	OriginLat float64
-	DestLon   float64
-	DestLat   float64
+	OriginLon     float64
+	OriginLat     float64
+	DestLon       float64
+	DestLat       float64
+	ConfirmedByMe bool
 }
 
 // PastTrips lists a passenger's completed rides, newest first.
@@ -705,7 +706,8 @@ func PastTrips(
 		       t.origin_label, t.destination_label, b.price_eur, o.seats_free, b.seats,
 		       b.id, u.name,
 		       ST_X(b.pickup_point), ST_Y(b.pickup_point),
-		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point)
+		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point),
+		       b.passenger_confirmed
 		FROM bookings b
 		JOIN trip_occurrences o ON o.id = b.occurrence_id
 		JOIN route_templates t  ON t.id = o.template_id
@@ -727,7 +729,7 @@ func PastTrips(
 		if err := rows.Scan(&p.OccurrenceID, &p.DepartEarliest, &p.DepartLatest, &p.Status,
 			&p.RouteKm, &p.OriginLabel, &p.DestLabel, &p.PriceEUR, &p.SeatsFree, &p.Seats,
 			&p.BookingID, &p.DriverName,
-			&p.OriginLon, &p.OriginLat, &p.DestLon, &p.DestLat); err != nil {
+			&p.OriginLon, &p.OriginLat, &p.DestLon, &p.DestLat, &p.ConfirmedByMe); err != nil {
 			return nil, fmt.Errorf("store: scanning a past trip: %w", err)
 		}
 		out = append(out, p)

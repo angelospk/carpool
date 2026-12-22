@@ -34,6 +34,9 @@ type PendingAsk struct {
 	Seats            int
 	DepartEarliest   time.Time
 	ExpiresAt        time.Time
+	PickupLon        float64
+	PickupLat        float64
+	PickupAt         time.Time
 }
 
 // PendingAsks lists the asks still waiting on this driver, soonest to lapse
@@ -72,7 +75,10 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		       r.luggage::text, r.luggage_count::int, r.window_start, r.window_end,
 		       coalesce(r.origin_label, ''), coalesce(r.destination_label, ''),
 		       a.detour_min::float8, a.detour_km::float8, a.suggested_price_eur::float8,
-		       r.seats, o.depart_earliest, a.expires_at
+		       r.seats, o.depart_earliest, a.expires_at,
+		       ST_X(a.pickup_point), ST_Y(a.pickup_point),
+		       o.depart_earliest + ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, a.pickup_point))
+		                           * o.route_min * interval '1 minute'
 		FROM asks a
 		JOIN ride_requests r    ON r.id = a.request_id
 		JOIN users u            ON u.id = r.passenger_id
@@ -99,7 +105,8 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		if err := rows.Scan(&a.ID, &a.OccurrenceID, &a.PassengerID, &a.PassengerName,
 			&a.PhotoVersion, &a.Rating, &a.RatingCount, &a.Luggage, &a.LuggageCount, &a.WindowStart, &a.WindowEnd,
 			&a.OriginLabel, &a.DestinationLabel,
-			&a.DetourMin, &a.DetourKm, &a.PriceEUR, &a.Seats, &a.DepartEarliest, &a.ExpiresAt); err != nil {
+			&a.DetourMin, &a.DetourKm, &a.PriceEUR, &a.Seats, &a.DepartEarliest, &a.ExpiresAt,
+			&a.PickupLon, &a.PickupLat, &a.PickupAt); err != nil {
 			return nil, fmt.Errorf("store: scanning ask: %w", err)
 		}
 		out = append(out, a)

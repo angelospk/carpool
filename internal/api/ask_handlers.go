@@ -113,7 +113,7 @@ func (d Deps) handlePendingAsks(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "internal", "could not list asks")
 			return
 		}
-		out = append(out, askJSON(a, shared))
+		out = append(out, d.askJSON(a, shared))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asks": out})
 }
@@ -138,7 +138,7 @@ func (d Deps) handleGetAsk(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not load the request")
 		return
 	}
-	writeJSON(w, http.StatusOK, askJSON(a, shared))
+	writeJSON(w, http.StatusOK, d.askJSON(a, shared))
 }
 
 // askJSON is built field by field, so a new field on the store type does not
@@ -146,7 +146,7 @@ func (d Deps) handleGetAsk(w http.ResponseWriter, r *http.Request) {
 //
 // shared is the groups the driver has in common with the passenger, the same
 // trust signal the trip screen shows.
-func askJSON(a store.PendingAsk, shared []string) map[string]any {
+func (d Deps) askJSON(a store.PendingAsk, shared []string) map[string]any {
 	return map[string]any{
 		"id":                     a.ID,
 		"occurrence_id":          a.OccurrenceID,
@@ -167,5 +167,8 @@ func askJSON(a store.PendingAsk, shared []string) map[string]any {
 		"seats":                  a.Seats,
 		"depart_earliest":        a.DepartEarliest,
 		"expires_at":             a.ExpiresAt,
+		"pickup_lon":             a.PickupLon,
+		"pickup_lat":             a.PickupLat,
+		"pickup_at":              d.inZone(a.PickupAt),
 	}
 }

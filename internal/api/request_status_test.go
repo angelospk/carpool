@@ -109,8 +109,10 @@ func TestGetRequestJSONShape(t *testing.T) {
 	stamp := func(d time.Duration) string { return now.Add(d).In(loc).Format(time.RFC3339) }
 
 	wantKeys := []string{
-		"ask_expires_at", "booking_id", "destination_label", "id", "occurrence_id",
-		"origin_label", "seats", "server_time", "status", "window_end", "window_start",
+		"ask_expires_at", "booking_id", "depart_earliest", "destination_label",
+		"destination_lat", "destination_lon", "driver_name", "id", "occurrence_id",
+		"origin_label", "origin_lat", "origin_lon", "seats", "server_time", "status",
+		"window_end", "window_start",
 	}
 	read := func(requestID string) map[string]json.RawMessage {
 		t.Helper()

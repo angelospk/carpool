@@ -244,7 +244,7 @@ class _JourneysScreenState extends State<JourneysScreen> {
     final status = switch (trip.status) {
       'completed' => ' · Ολοκληρώθηκε',
       'cancelled' => ' · Ακυρώθηκε',
-      _ => '',
+      _ => past.confirmedByMe ? ' · Επιβεβαίωσες' : '',
     };
     final Widget? action = switch (trip.status) {
       'completed' => FilledButton(
@@ -259,15 +259,25 @@ class _JourneysScreenState extends State<JourneysScreen> {
           child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 16), label: 'Ξανά'),
         ),
       'cancelled' => null,
-      _ => OutlinedButton(
-          onPressed: _busy ? null : () => _complete(past),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 36),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
-          ),
-          child: const Text('Ολοκληρώσαμε'),
-        ),
+      _ => past.confirmedByMe
+          ? const OutlinedButton(
+              onPressed: null,
+              style: ButtonStyle(
+                minimumSize: WidgetStatePropertyAll(Size(0, 36)),
+                padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+                textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ),
+              child: Text('Επιβεβαίωσες'),
+            )
+          : OutlinedButton(
+              onPressed: _busy ? null : () => _complete(past),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              child: const Text('Ολοκληρώσαμε'),
+            ),
     };
     return _card(
       onTap: widget.onOpenTrip == null ? null : () => widget.onOpenTrip!(trip.id),

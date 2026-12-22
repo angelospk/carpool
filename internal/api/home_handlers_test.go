@@ -108,6 +108,7 @@ func TestHomePassengerWithABooking(t *testing.T) {
 		},
 		"pending_actions": []any{},
 		"open_request":    nil,
+		"recent_routes":   []any{},
 	})
 }
 
@@ -155,7 +156,8 @@ func TestHomeDriverWithAPendingAsk(t *testing.T) {
 			"seats":          1,
 			"expires_at":     stamp(25 * time.Minute),
 		}},
-		"open_request": nil,
+		"open_request":  nil,
+		"recent_routes": []any{},
 	})
 }
 
@@ -180,13 +182,20 @@ func TestHomePassengerWaiting(t *testing.T) {
 			"status":            "asking",
 			"origin_label":      "Αλεξανδρούπολη",
 			"destination_label": "Φέρες",
+			"origin_lon":        25.8743,
+			"origin_lat":        40.8476,
+			"destination_lon":   26.1717,
+			"destination_lat":   40.8975,
 			"window_start":      stamp(time.Hour),
 			"window_end":        stamp(3 * time.Hour),
 			"seats":             1,
 			"ask_expires_at":    stamp(25 * time.Minute),
+			"driver_name":       "Μαρία",
+			"depart_earliest":   time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC).In(loc).Format(time.RFC3339),
 			"booking_id":        nil,
 			"occurrence_id":     nil,
 		},
+		"recent_routes": []any{},
 	})
 }
 
@@ -201,6 +210,7 @@ func TestHomeWithNothingActive(t *testing.T) {
 		"next_trip":       nil,
 		"pending_actions": []any{},
 		"open_request":    nil,
+		"recent_routes":   []any{},
 	})
 
 	if rec := h.do(http.MethodGet, "/v1/home", nil, ""); rec.Code != http.StatusUnauthorized {
@@ -268,6 +278,7 @@ func TestHomeShowsOnlyTheCallersData(t *testing.T) {
 		"next_trip":       nil,
 		"pending_actions": []any{},
 		"open_request":    nil,
+		"recent_routes":   []any{},
 	})
 
 	// Other people's stops, coordinates, prices, phones, the plate: none of it

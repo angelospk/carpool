@@ -34,6 +34,24 @@ type Home struct {
 	// OpenRequest is the passenger's request that is still being looked after
 	// (open or asking), the one whose window comes first. Nil when none is.
 	OpenRequest *RequestStatus
+	// RecentRoutes are up to three recent distinct passenger routes, newest first,
+	// for «Συχνές διαδρομές / Ξανά» on the home screen. Never nil.
+	RecentRoutes []RecentRoute
+}
+
+// RecentRoute is one past passenger route, carrying both labels and the
+// passenger's own pickup/dropoff coordinates so tapping it can prefill a search
+// or repeat the booking directly.
+type RecentRoute struct {
+	BookingID        uuid.UUID
+	OriginLabel      string
+	DestinationLabel string
+	OriginLon        float64
+	OriginLat        float64
+	DestLon          float64
+	DestLat          float64
+	DriverName       string
+	LastDepart       time.Time
 }
 
 // HomeUser is the user the home was read for, and nothing more of them.
@@ -133,7 +151,65 @@ func loadHome(ctx context.Context, db dbReader, userID uuid.UUID, now time.Time)
 			return Home{}, err
 		}
 	}
+
+	h.RecentRoutes, err = loadRecentRoutes(ctx, db, userID, now, 3)
+	if err != nil {
+		return Home{}, err
+	}
 	return h, nil
+}
+
+// loadRecentRoutes reads up to limit distinct past passenger routes, newest
+// first, within the same repeatable-read transaction as the rest of LoadHome.
+func loadRecentRoutes(ctx context.Context, db dbReader, userID uuid.UUID, now time.Time, limit int) ([]RecentRoute, error) {
+	rows, err := db.Query(ctx, `
+		SELECT booking_id, origin_label, destination_label,
+		       origin_lon, origin_lat, dest_lon, dest_lat,
+		       driver_name, depart_earliest
+		FROM (
+			SELECT DISTINCT ON (lower(trim(coalesce(nullif(rr.origin_label, ''), t.origin_label, ''))),
+			                    lower(trim(coalesce(nullif(rr.destination_label, ''), t.destination_label, ''))))
+			       b.id AS booking_id,
+			       coalesce(nullif(rr.origin_label, ''), t.origin_label, '') AS origin_label,
+			       coalesce(nullif(rr.destination_label, ''), t.destination_label, '') AS destination_label,
+			       ST_X(b.pickup_point) AS origin_lon,
+			       ST_Y(b.pickup_point) AS origin_lat,
+			       ST_X(b.dropoff_point) AS dest_lon,
+			       ST_Y(b.dropoff_point) AS dest_lat,
+			       u.name AS driver_name,
+			       o.depart_earliest
+			FROM bookings b
+			JOIN trip_occurrences o ON o.id = b.occurrence_id
+			JOIN route_templates t  ON t.id = o.template_id
+			JOIN users u            ON u.id = t.driver_id
+			LEFT JOIN ride_requests rr ON rr.id = b.request_id
+			WHERE b.passenger_id = $1
+			  AND b.status IN ('confirmed', 'completed')
+			  AND `+tripEndsAt("o")+` < $2
+			ORDER BY lower(trim(coalesce(nullif(rr.origin_label, ''), t.origin_label, ''))),
+			         lower(trim(coalesce(nullif(rr.destination_label, ''), t.destination_label, ''))),
+			         o.depart_earliest DESC, b.id DESC
+		) latest
+		ORDER BY depart_earliest DESC, booking_id DESC
+		LIMIT $3`, userID, now, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: home: reading recent routes: %w", err)
+	}
+	defer rows.Close()
+
+	out := []RecentRoute{}
+	for rows.Next() {
+		var r RecentRoute
+		if err := rows.Scan(
+			&r.BookingID, &r.OriginLabel, &r.DestinationLabel,
+			&r.OriginLon, &r.OriginLat, &r.DestLon, &r.DestLat,
+			&r.DriverName, &r.LastDepart,
+		); err != nil {
+			return nil, fmt.Errorf("store: home: scanning recent route: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // loadHomeTrip fills the card for one trip. The state is decided by the

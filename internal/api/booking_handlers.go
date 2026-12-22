@@ -81,6 +81,7 @@ func (d Deps) handlePastTrips(w http.ResponseWriter, r *http.Request) {
 			"origin_lat":        t.OriginLat,
 			"destination_lon":   t.DestLon,
 			"destination_lat":   t.DestLat,
+			"confirmed_by_me":   t.ConfirmedByMe,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"trips": out})

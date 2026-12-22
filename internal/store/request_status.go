@@ -44,11 +44,18 @@ type RequestStatus struct {
 	Status           string
 	OriginLabel      *string
 	DestinationLabel *string
+	OriginLon        float64
+	OriginLat        float64
+	DestLon          float64
+	DestLat          float64
 	WindowStart      time.Time
 	WindowEnd        time.Time
 	Seats            int
 	// AskExpiresAt is set only while somebody is being asked.
 	AskExpiresAt *time.Time
+	// DriverName and DepartEarliest identify the driver being asked or matched.
+	DriverName     *string
+	DepartEarliest *time.Time
 	// BookingID and OccurrenceID name the exact seat, set only when there is one.
 	BookingID    *uuid.UUID
 	OccurrenceID *uuid.UUID
@@ -60,6 +67,10 @@ type RequestStatusRow struct {
 	RequestStatus    string
 	OriginLabel      *string
 	DestinationLabel *string
+	OriginLon        float64
+	OriginLat        float64
+	DestLon          float64
+	DestLat          float64
 	WindowStart      time.Time
 	WindowEnd        time.Time
 	Seats            int
@@ -67,9 +78,13 @@ type RequestStatusRow struct {
 	OccurrenceID     *uuid.UUID
 	BookingStatus    *string
 	OccurrenceStatus *string
+	BookedDriverName *string
+	BookedDepart     *time.Time
 	// AskExpiresAt is the live ask's deadline: a pending matcher ask on a trip
 	// that can still run, with its deadline after now. Nil otherwise.
 	AskExpiresAt      *time.Time
+	AskDriverName     *string
+	AskDepart         *time.Time
 	LastBookingStatus *string
 }
 
@@ -82,6 +97,10 @@ const requestStatusSelect = `
 		    r.status,
 		    r.origin_label,
 		    r.destination_label,
+		    ST_X(r.origin),
+		    ST_Y(r.origin),
+		    ST_X(r.destination),
+		    ST_Y(r.destination),
 		    r.window_start,
 		    r.window_end,
 		    r.seats,
@@ -89,7 +108,11 @@ const requestStatusSelect = `
 		    b.occurrence_id,
 		    b.status,
 		    o.status,
+		    bdu.name,
+		    o.depart_earliest,
 		    a.expires_at,
+		    a.driver_name,
+		    a.depart_earliest,
 		    last_booking.status
 		FROM ride_requests r
 		LEFT JOIN bookings b
@@ -98,11 +121,19 @@ const requestStatusSelect = `
 		      AND b.status IN ('confirmed', 'completed')
 		LEFT JOIN trip_occurrences o
 		       ON o.id = b.occurrence_id
+		LEFT JOIN route_templates bt
+		       ON bt.id = o.template_id
+		LEFT JOIN users bdu
+		       ON bdu.id = bt.driver_id
 		LEFT JOIN LATERAL (
-		    SELECT pending.expires_at
+		    SELECT pending.expires_at, adu.name AS driver_name, candidate.depart_earliest
 		    FROM asks pending
 		    JOIN trip_occurrences candidate
 		      ON candidate.id = pending.occurrence_id
+		    JOIN route_templates ct
+		      ON ct.id = candidate.template_id
+		    JOIN users adu
+		      ON adu.id = ct.driver_id
 		    WHERE pending.request_id = r.id
 		      AND pending.status = 'pending'
 		      AND pending.offered_by = 'matcher'
@@ -126,9 +157,11 @@ func scanRequestStatusRow(from rowScanner) (RequestStatusRow, error) {
 	var row RequestStatusRow
 	err := from.Scan(
 		&row.ID, &row.RequestStatus, &row.OriginLabel, &row.DestinationLabel,
+		&row.OriginLon, &row.OriginLat, &row.DestLon, &row.DestLat,
 		&row.WindowStart, &row.WindowEnd, &row.Seats,
 		&row.BookingID, &row.OccurrenceID, &row.BookingStatus, &row.OccurrenceStatus,
-		&row.AskExpiresAt, &row.LastBookingStatus,
+		&row.BookedDriverName, &row.BookedDepart,
+		&row.AskExpiresAt, &row.AskDriverName, &row.AskDepart, &row.LastBookingStatus,
 	)
 	return row, err
 }
@@ -199,6 +232,10 @@ func ResolveRequestStatus(row RequestStatusRow, now time.Time) (RequestStatus, e
 		ID:               row.ID,
 		OriginLabel:      row.OriginLabel,
 		DestinationLabel: row.DestinationLabel,
+		OriginLon:        row.OriginLon,
+		OriginLat:        row.OriginLat,
+		DestLon:          row.DestLon,
+		DestLat:          row.DestLat,
 		WindowStart:      row.WindowStart,
 		WindowEnd:        row.WindowEnd,
 		Seats:            row.Seats,
@@ -239,10 +276,14 @@ func ResolveRequestStatus(row RequestStatusRow, now time.Time) (RequestStatus, e
 
 	if out.Status == RequestAsking {
 		out.AskExpiresAt = row.AskExpiresAt
+		out.DriverName = row.AskDriverName
+		out.DepartEarliest = row.AskDepart
 	}
 	if out.Status == RequestMatched || out.Status == RequestCompleted {
 		out.BookingID = row.BookingID
 		out.OccurrenceID = row.OccurrenceID
+		out.DriverName = row.BookedDriverName
+		out.DepartEarliest = row.BookedDepart
 	}
 	return out, nil
 }

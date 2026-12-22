@@ -214,6 +214,8 @@ class _RequestScreenState extends State<RequestScreen>
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
       builder: (_) => SearchScreen(
         api: widget.api,
+        initialOrigin: status.originPlace,
+        initialDestination: status.destinationPlace,
         initialDay: day,
         initialWindow: later == null
             ? null
@@ -292,13 +294,20 @@ class _RequestScreenState extends State<RequestScreen>
   List<Widget> _waiting(RequestStatus status) {
     final asking = status.status == 'asking';
     final expires = status.askExpiresAt;
+    final driver = status.driverName?.trim();
+    final hasDriver = asking && driver != null && driver.isNotEmpty;
+    final depart = status.departEarliest;
+    final title = hasDriver
+        ? 'Ρωτήσαμε τον/την $driver'
+        : (asking ? 'Ρωτήσαμε έναν οδηγό' : 'Ψάχνουμε θέση');
+    final subtitle = asking && depart != null
+        ? 'Αναχώρηση ${athensHm(depart)} για ${status.destinationLabel}.\n'
+            'Θα σου στείλουμε ειδοποίηση μόλις απαντήσει.'
+        : 'Για ${status.destinationLabel}, ${_when(status)}.\n'
+            '${asking ? 'Θα σου στείλουμε ειδοποίηση μόλις απαντήσει.' : 'Θα σου στείλουμε ειδοποίηση μόλις δεχτεί ένας οδηγός.'}';
     return [
       SizedBox(height: 210, child: _Radar(pulse: _pulse)),
-      _center(
-        asking ? 'Ρωτήσαμε έναν οδηγό' : 'Ψάχνουμε θέση',
-        'Για ${status.destinationLabel}, ${_when(status)}.\n'
-            '${asking ? 'Θα σου στείλουμε ειδοποίηση μόλις απαντήσει.' : 'Θα σου στείλουμε ειδοποίηση μόλις δεχτεί ένας οδηγός.'}',
-      ),
+      _center(title, subtitle),
       const SizedBox(height: 8),
       _route(status),
       const SizedBox(height: 18),

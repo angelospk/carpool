@@ -48,6 +48,21 @@ func (d Deps) handleHome(w http.ResponseWriter, r *http.Request) {
 		openRequest = d.requestStatusJSON(*home.OpenRequest)
 	}
 
+	recent := make([]map[string]any, 0, len(home.RecentRoutes))
+	for _, rr := range home.RecentRoutes {
+		recent = append(recent, map[string]any{
+			"booking_id":        rr.BookingID,
+			"origin_label":      rr.OriginLabel,
+			"destination_label": rr.DestinationLabel,
+			"origin_lon":        rr.OriginLon,
+			"origin_lat":        rr.OriginLat,
+			"destination_lon":   rr.DestLon,
+			"destination_lat":   rr.DestLat,
+			"driver_name":       rr.DriverName,
+			"last_depart":       d.inZone(rr.LastDepart),
+		})
+	}
+
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"server_time":     d.inZone(home.ServerTime),
@@ -55,6 +70,7 @@ func (d Deps) handleHome(w http.ResponseWriter, r *http.Request) {
 		"next_trip":       d.homeTripJSON(home.NextTrip),
 		"pending_actions": actions,
 		"open_request":    openRequest,
+		"recent_routes":   recent,
 	})
 }
 

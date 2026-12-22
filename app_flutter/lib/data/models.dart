@@ -400,6 +400,9 @@ class PendingAsk {
     required this.departEarliest,
     required this.expiresAt,
     this.passengerRating,
+    this.pickupLon,
+    this.pickupLat,
+    this.pickupAt,
   });
 
   factory PendingAsk.fromJson(Map<String, dynamic> json) => PendingAsk(
@@ -418,6 +421,9 @@ class PendingAsk {
         windowEnd: _t(json['window_end']),
         departEarliest: _t(json['depart_earliest']),
         expiresAt: _t(json['expires_at']),
+        pickupLon: _dn(json['pickup_lon']),
+        pickupLat: _dn(json['pickup_lat']),
+        pickupAt: _tn(json['pickup_at']),
       );
 
   final String id;
@@ -435,6 +441,12 @@ class PendingAsk {
   final DateTime windowEnd;
   final DateTime departEarliest;
   final DateTime expiresAt;
+  final double? pickupLon;
+  final double? pickupLat;
+  final DateTime? pickupAt;
+
+  LatLon? get pickupPoint =>
+      pickupLat != null && pickupLon != null ? LatLon(pickupLat!, pickupLon!) : null;
 }
 
 /// A ride the caller asked for and is still waiting on.
@@ -485,7 +497,13 @@ class RequestStatus {
     required this.windowStart,
     required this.windowEnd,
     required this.seats,
+    this.originLon,
+    this.originLat,
+    this.destinationLon,
+    this.destinationLat,
     this.askExpiresAt,
+    this.driverName,
+    this.departEarliest,
     this.bookingId,
     this.occurrenceId,
     this.serverTime,
@@ -496,10 +514,16 @@ class RequestStatus {
         status: json['status'] as String? ?? 'open',
         originLabel: _label(json['origin_label'], 'Σημείο παραλαβής'),
         destinationLabel: _label(json['destination_label'], 'Προορισμός'),
+        originLon: _dn(json['origin_lon']),
+        originLat: _dn(json['origin_lat']),
+        destinationLon: _dn(json['destination_lon']),
+        destinationLat: _dn(json['destination_lat']),
         windowStart: _t(json['window_start']),
         windowEnd: _t(json['window_end']),
         seats: (json['seats'] as num?)?.toInt() ?? 1,
         askExpiresAt: _tn(json['ask_expires_at']),
+        driverName: _s(json['driver_name']),
+        departEarliest: _tn(json['depart_earliest']),
         bookingId: json['booking_id'] as String?,
         occurrenceId: json['occurrence_id'] as String?,
         serverTime: _tn(json['server_time']),
@@ -515,13 +539,27 @@ class RequestStatus {
   final String status;
   final String originLabel;
   final String destinationLabel;
+  final double? originLon;
+  final double? originLat;
+  final double? destinationLon;
+  final double? destinationLat;
   final DateTime windowStart;
   final DateTime windowEnd;
   final int seats;
   final DateTime? askExpiresAt;
+  final String? driverName;
+  final DateTime? departEarliest;
   final String? bookingId;
   final String? occurrenceId;
   final DateTime? serverTime;
+
+  Place? get originPlace => originLat != null && originLon != null
+      ? Place(id: 'req-origin-$id', name: originLabel, area: '', lat: originLat!, lon: originLon!, kind: 'place')
+      : null;
+
+  Place? get destinationPlace => destinationLat != null && destinationLon != null
+      ? Place(id: 'req-dest-$id', name: destinationLabel, area: '', lat: destinationLat!, lon: destinationLon!, kind: 'place')
+      : null;
 
   bool get isMatched => status == 'matched' || status == 'completed';
 
@@ -870,6 +908,61 @@ class HomeAction {
   final DateTime expiresAt;
 }
 
+/// One of the caller's recent passenger routes (`recent_routes` of `GET /v1/home`).
+class RecentRoute {
+  const RecentRoute({
+    required this.bookingId,
+    required this.originLabel,
+    required this.destinationLabel,
+    required this.originLon,
+    required this.originLat,
+    required this.destinationLon,
+    required this.destinationLat,
+    required this.driverName,
+    required this.lastDepart,
+  });
+
+  factory RecentRoute.fromJson(Map<String, dynamic> json) => RecentRoute(
+        bookingId: json['booking_id'] as String? ?? '',
+        originLabel: json['origin_label'] as String? ?? '',
+        destinationLabel: json['destination_label'] as String? ?? '',
+        originLon: _d(json['origin_lon'] ?? 0),
+        originLat: _d(json['origin_lat'] ?? 0),
+        destinationLon: _d(json['destination_lon'] ?? 0),
+        destinationLat: _d(json['destination_lat'] ?? 0),
+        driverName: json['driver_name'] as String? ?? '',
+        lastDepart: _t(json['last_depart']),
+      );
+
+  final String bookingId;
+  final String originLabel;
+  final String destinationLabel;
+  final double originLon;
+  final double originLat;
+  final double destinationLon;
+  final double destinationLat;
+  final String driverName;
+  final DateTime lastDepart;
+
+  Place get originPlace => Place(
+        id: 'recent-origin-$bookingId',
+        name: originLabel,
+        area: '',
+        lat: originLat,
+        lon: originLon,
+        kind: 'place',
+      );
+
+  Place get destinationPlace => Place(
+        id: 'recent-dest-$bookingId',
+        name: destinationLabel,
+        area: '',
+        lat: destinationLat,
+        lon: destinationLon,
+        kind: 'place',
+      );
+}
+
 /// Everything the home screen shows, from one consistent read (`GET /v1/home`).
 class HomeSnapshot {
   const HomeSnapshot({
@@ -879,6 +972,7 @@ class HomeSnapshot {
     this.nextTrip,
     this.pendingActions = const [],
     this.openRequest,
+    this.recentRoutes = const [],
   });
 
   factory HomeSnapshot.fromJson(Map<String, dynamic> json) {
@@ -895,6 +989,10 @@ class HomeSnapshot {
           if (a is Map) HomeAction.fromJson(_m(a)),
       ],
       openRequest: request is Map ? RequestStatus.fromJson(_m(request)) : null,
+      recentRoutes: [
+        for (final r in (json['recent_routes'] as List? ?? const []))
+          if (r is Map) RecentRoute.fromJson(_m(r)),
+      ],
     );
   }
 
@@ -904,6 +1002,7 @@ class HomeSnapshot {
   final HomeTrip? nextTrip;
   final List<HomeAction> pendingActions;
   final RequestStatus? openRequest;
+  final List<RecentRoute> recentRoutes;
 
   /// Nothing to show but the two roles.
   bool get isEmpty => nextTrip == null && pendingActions.isEmpty && openRequest == null;

@@ -489,15 +489,26 @@ func (d Deps) requestStatusJSON(got store.RequestStatus) map[string]any {
 		t := d.inZone(*got.AskExpiresAt)
 		askExpires = &t
 	}
+	var departEarliest *time.Time
+	if got.DepartEarliest != nil {
+		t := d.inZone(*got.DepartEarliest)
+		departEarliest = &t
+	}
 	return map[string]any{
 		"id":                got.ID,
 		"status":            got.Status,
 		"origin_label":      got.OriginLabel,
 		"destination_label": got.DestinationLabel,
+		"origin_lon":        got.OriginLon,
+		"origin_lat":        got.OriginLat,
+		"destination_lon":   got.DestLon,
+		"destination_lat":   got.DestLat,
 		"window_start":      d.inZone(got.WindowStart),
 		"window_end":        d.inZone(got.WindowEnd),
 		"seats":             got.Seats,
 		"ask_expires_at":    askExpires,
+		"driver_name":       got.DriverName,
+		"depart_earliest":   departEarliest,
 		"booking_id":        got.BookingID,
 		"occurrence_id":     got.OccurrenceID,
 	}

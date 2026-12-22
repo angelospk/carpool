@@ -104,14 +104,18 @@ class _AskScreenState extends State<AskScreen> {
     }
   }
 
-  /// The driver's road. The asking passenger's own points are not in the ask,
-  /// so no pin is drawn for them; another passenger's pick-up would mislead.
-  MapSpec _spec(TripDetail? trip) {
+  /// The driver's road and the asking passenger's pickup point, when present.
+  MapSpec _spec(TripDetail? trip, PendingAsk ask) {
     final lines = <MapLine>[];
+    final pins = <MapPin>[];
     if (trip != null && trip.route.length >= 2) {
       lines.add(MapLine(trip.route, LineStyle.route));
     }
-    return MapSpec(lines: lines);
+    final pickup = ask.pickupPoint;
+    if (pickup != null) {
+      pins.add(MapPin(pickup, PinKind.pickup, label: ask.originLabel));
+    }
+    return MapSpec(lines: lines, pins: pins);
   }
 
   /// Refusals that mean the ask is over: another yes or no cannot change them,
@@ -243,7 +247,7 @@ class _AskScreenState extends State<AskScreen> {
             height: 170,
             child: Stack(
               children: [
-                Positioned.fill(child: ColoredBox(color: Ink.map, child: widget.mapBuilder(context, _spec(_trip)))),
+                Positioned.fill(child: ColoredBox(color: Ink.map, child: widget.mapBuilder(context, _spec(_trip, ask)))),
                 Positioned(
                   left: 12,
                   top: 12,
@@ -277,7 +281,9 @@ class _AskScreenState extends State<AskScreen> {
               Expanded(
                 child: _Stat(
                   label: 'Ώρα',
-                  value: '${athensHm(ask.windowStart)}–${athensHm(ask.windowEnd)}',
+                  value: ask.pickupAt != null
+                      ? athensHm(ask.pickupAt!)
+                      : '${athensHm(ask.windowStart)}–${athensHm(ask.windowEnd)}',
                 ),
               ),
               const SizedBox(width: 8),

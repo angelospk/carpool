@@ -12,6 +12,7 @@ import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
 import 'messages.dart';
 import 'profile_screen.dart';
+import 'search_screen.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
 
@@ -283,6 +284,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         ),
         const SizedBox(height: 14),
         _RoleTiles(onSearch: widget.onSearch, onPublish: widget.onPublish),
+        ..._recentRoutesSection(snapshot.recentRoutes),
       ]);
       return rows;
     }
@@ -311,8 +313,94 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
       const _Label('ΚΙ ΑΛΛΗ ΔΙΑΔΡΟΜΗ;'),
       const SizedBox(height: 8),
       _RoleButtons(onSearch: widget.onSearch, onPublish: widget.onPublish),
+      ..._recentRoutesSection(snapshot.recentRoutes),
     ]);
     return rows;
+  }
+
+  List<Widget> _recentRoutesSection(List<RecentRoute> routes) {
+    if (routes.isEmpty) return const [];
+    return [
+      const SizedBox(height: 22),
+      const _Label('ΣΥΧΝΕΣ ΔΙΑΔΡΟΜΕΣ'),
+      const SizedBox(height: 8),
+      for (final route in routes)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: Ink.paper,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Ink.line),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _searchRecent(route),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${route.originLabel} → ${route.destinationLabel}',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            route.driverName,
+                            style: const TextStyle(color: Ink.muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _busy ? null : () => _againRecent(route),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Ink.amberSoft,
+                        foregroundColor: Ink.night,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 15), label: 'Ξανά'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  void _searchRecent(RecentRoute route) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SearchScreen(
+        api: widget.api,
+        initialOrigin: route.originPlace,
+        initialDestination: route.destinationPlace,
+      ),
+    ));
+  }
+
+  Future<void> _againRecent(RecentRoute route) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final result = await widget.api.again(route.bookingId);
+      if (!mounted) return;
+      _say(result.asking ? 'Ζητήθηκε από τον οδηγό' : 'Δεν υπάρχει επόμενη διαδρομή με ελεύθερη θέση');
+    } catch (e) {
+      if (!mounted) return;
+      _say(failureText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    await _load();
   }
 
   VoidCallback? _bell(HomeSnapshot? snapshot) {

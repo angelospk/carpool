@@ -139,7 +139,7 @@ class ApiException implements Exception {
 const messagePage = 50;
 
 /// A ride already taken, as the home list shows it.
-typedef PastRide = ({TripSummary trip, String driverName, String bookingId});
+typedef PastRide = ({TripSummary trip, String driverName, String bookingId, bool confirmedByMe});
 
 /// The JSON API, with the one refresh shared by every call that needs it.
 
@@ -616,6 +616,7 @@ class Api {
           trip: TripSummary.fromJson(t),
           driverName: t['driver_name'] as String? ?? '',
           bookingId: t['booking_id'] as String? ?? '',
+          confirmedByMe: t['confirmed_by_me'] == true,
         ),
     ];
   }
