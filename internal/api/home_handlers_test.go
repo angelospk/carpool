@@ -342,10 +342,18 @@ func TestHomePickupMatchesTripStops(t *testing.T) {
 		return got["next_trip"].(map[string]any)["pickup_at"].(string)
 	}
 
-	if home, trip := pickup(passenger), stopsAt(passenger, true); home != trip {
+	sameInstant := func(a, b string) bool {
+		ta, errA := time.Parse(time.RFC3339, a)
+		tb, errB := time.Parse(time.RFC3339, b)
+		if errA != nil || errB != nil {
+			t.Fatalf("not RFC 3339: %q (%v), %q (%v)", a, errA, b, errB)
+		}
+		return ta.Equal(tb)
+	}
+	if home, trip := pickup(passenger), stopsAt(passenger, true); !sameInstant(home, trip) {
 		t.Errorf("passenger: home pickup_at %s, trip stop %s", home, trip)
 	}
-	if home, trip := pickup(driver), stopsAt(driver, false); home != trip {
+	if home, trip := pickup(driver), stopsAt(driver, false); !sameInstant(home, trip) {
 		t.Errorf("driver: home pickup_at %s, first trip stop %s", home, trip)
 	}
 }
