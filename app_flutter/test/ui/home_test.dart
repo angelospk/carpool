@@ -89,6 +89,22 @@ void main() {
     expect(find.text('Πού πάμε αύριο;'), findsNothing);
   });
 
+  testWidgets('a driver card shows the next pickup time and calls it a pickup', (tester) async {
+    final driverHome = {
+      ...homeDriverAskingJson,
+      'next_trip': {
+        ...(homeDriverAskingJson['next_trip'] as Map),
+        'pickup_at': '2026-12-14T07:35:00+02:00',
+        'pickup_label': 'Αλεξανδρούπολη · Λιμάνι',
+      },
+    };
+    await open(tester, driverHome);
+    expect(find.text('07:35'), findsOneWidget);
+    expect(find.text('07:30'), findsNothing);
+    expect(find.textContaining('παραλαβή ·'), findsOneWidget);
+    expect(find.textContaining('αναχώρηση ·'), findsNothing);
+  });
+
   testWidgets('failure after success keeps the card, stale, with the time of the last update', (tester) async {
     final h = await open(tester, homeBookedJson);
     h.routes[homeKey] = const Fail(500, 'internal');

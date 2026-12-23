@@ -481,11 +481,9 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     final passenger = trip.role == TripRole.passenger;
     final role = passenger ? TicketRole.passenger : TicketRole.driver;
     final matched = state == TripState.matched;
-    final pickup = passenger
-        ? (trip.pickupAt ?? trip.departEarliest)
-        : trip.departEarliest;
+    final pickup = trip.pickupAt ?? trip.departEarliest;
     final until = untilText(pickup);
-    final what = passenger && trip.pickupAt != null ? 'παραλαβή' : 'αναχώρηση';
+    final what = trip.pickupAt != null ? 'παραλαβή' : 'αναχώρηση';
     final (fromName, fromArea) = splitLabel(trip.pickupLabel ?? '');
     final (toName, toArea) = splitLabel(trip.destinationLabel ?? '');
     final cancellable =

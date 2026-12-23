@@ -277,6 +277,29 @@ func TestHomePendingActionsAreOnlyWhatAwaitsTheDriver(t *testing.T) {
 	}
 }
 
+// Every ask waiting on the driver stays on the home: a cap drops the later
+// ones silently and leaves the driver with no way to reach them.
+func TestHomePendingActionsHasNoCap(t *testing.T) {
+	w := newStatusWorld(t)
+	occ := w.occurrence("scheduled", w.tomorrow())
+	const total = 21
+	want := make([]uuid.UUID, total)
+	for i := range want {
+		req := w.openRequest("asking")
+		want[i] = w.ask(req, occ, "pending", "matcher", statusNow.Add(time.Duration(i+1)*time.Minute))
+	}
+
+	got := w.home(w.driver)
+	if len(got.PendingActions) != total {
+		t.Fatalf("pending actions = %d, want all %d", len(got.PendingActions), total)
+	}
+	for i, a := range got.PendingActions {
+		if a.ID != want[i] {
+			t.Errorf("action %d = %s, want %s", i, a.ID, want[i])
+		}
+	}
+}
+
 // The driver already has a passenger and a second ask arrives: the trip stays
 // matched, the ask is an action, and the pickup is the passenger's stop.
 func TestHomeDriverWithPassengerAndPendingAsk(t *testing.T) {

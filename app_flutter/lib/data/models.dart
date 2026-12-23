@@ -1,3 +1,4 @@
+import '../core/athens_time.dart';
 import '../core/geo.dart';
 import '../core/polyline.dart';
 
@@ -305,6 +306,10 @@ class TripDetail {
         if (stop.mine) return stop;
       }
       return null;
+    }
+    final now = clock();
+    for (final stop in pickups) {
+      if (stop.at != null && !stop.at!.isBefore(now)) return stop;
     }
     return pickups.isEmpty ? null : pickups.first;
   }

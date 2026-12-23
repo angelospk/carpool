@@ -176,7 +176,7 @@ func homePendingAsks(ctx context.Context, db dbReader, driverID uuid.UUID, now t
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 		                  WHERE (b.blocker_id = t.driver_id AND b.blocked_id = r.passenger_id)
 		                     OR (b.blocker_id = r.passenger_id AND b.blocked_id = t.driver_id))
-		ORDER BY a.expires_at, a.id LIMIT 20`, driverID, now)
+		ORDER BY a.expires_at, a.id`, driverID, now)
 	if err != nil {
 		return nil, fmt.Errorf("store: home: listing pending asks: %w", err)
 	}

@@ -104,6 +104,13 @@ void main() {
     expect(driver.label, 'Πλ. Δημαρχείου');
   });
 
+  testWidgets('a driver skips a past pick-up and sees the next one', (tester) async {
+    holdClock(DateTime.utc(2026, 7, 30, 4, 45));
+    final driver = await look(tester, driverView);
+    expect(driver.label, 'Πλατεία Φερών');
+    expect(driver.time, startsWith('Περίπου 07:50'));
+  });
+
   testWidgets('a trip with no pick-up yet says so instead of a pin', (tester) async {
     await phoneOf(tester, 390);
     final f = fakeApi({'GET /v1/trips/occ1': {...tripJson, 'role': 'driver', 'stops': <Object>[]}});
