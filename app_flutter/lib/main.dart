@@ -118,7 +118,8 @@ class _CarpoolAppState extends State<CarpoolApp> {
   void _handleDeepLink(Uri uri) {
     final token = parseSharedRouteToken(uri);
     if (token == null || token.isEmpty) return;
-    if (_signingOut || _signedIn != true) {
+    if (_signingOut) return;
+    if (_signedIn != true) {
       _pendingSharedRouteToken = token;
       return;
     }
@@ -126,7 +127,8 @@ class _CarpoolAppState extends State<CarpoolApp> {
   }
 
   void _openSharedRoute(String token) {
-    if (_signingOut || _signedIn != true) {
+    if (_signingOut) return;
+    if (_signedIn != true) {
       _pendingSharedRouteToken = token;
       return;
     }
@@ -172,6 +174,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
   /// The server refused the session. The tokens are already gone, so the only
   /// work left is to forget the pushed screens and ask for a number.
   void _onSessionEnded() {
+    _pendingSharedRouteToken = null;
     // No session, so no position goes anywhere; the service must not run on.
     DriveTracker.stop(_api, null);
     _taps.sessionEnded();
@@ -194,6 +197,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
 
   Future<void> _onSignedOut() async {
     _signingOut = true;
+    _pendingSharedRouteToken = null;
     _taps.sessionEnded();
     final navigator = carpoolNavigatorKey.currentState;
     navigator?.popUntil((route) => route.isFirst);

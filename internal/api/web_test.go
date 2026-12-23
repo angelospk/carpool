@@ -43,6 +43,32 @@ func webBuild(t *testing.T) string {
 	return dir
 }
 
+// Android claims the public hostname's route links only when the host proves
+// the app signature. The release key's fingerprint is pinned in flutter-apk.
+func TestAndroidAppLinksAssetLinksNamesTheReleaseApp(t *testing.T) {
+	h := NewRouter(Deps{Ready: ready})
+	rec := get(t, h, http.MethodGet, "/.well-known/assetlinks.json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /.well-known/assetlinks.json = %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"delegate_permission/common.handle_all_urls",
+		"gr.carpool.app.flutter",
+		"29:3B:78:EE:2F:24:02:04:E4:36:85:1C:CE:AA:73:4E:83:6A:D3:41:47:DE:04:1C:7C:E6:2C:80:3E:08:17:EC",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("assetlinks.json lacks %q: %s", want, body)
+		}
+	}
+	if s := strings.TrimSpace(body); !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
+		t.Errorf("assetlinks.json is not a JSON array: %s", body)
+	}
+}
+
 // The root of the public hostname used to be a JSON 404. It is the address
 // people are given, so it says what this is and how to try it.
 func TestLandingPageSaysWhatThisIsAndHowToTryIt(t *testing.T) {

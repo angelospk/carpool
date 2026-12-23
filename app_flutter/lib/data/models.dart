@@ -629,6 +629,7 @@ class RouteDraft {
     required this.departEarliest,
     required this.departLatest,
     this.via,
+    this.clearVia = false,
     this.oneoffDate,
     this.weekdays,
   });
@@ -636,6 +637,9 @@ class RouteDraft {
   final Place origin;
   final Place destination;
   final LatLon? via;
+
+  /// Send an explicit null `via` so an edit clears a saved alternative road.
+  final bool clearVia;
   final int seats;
   final String? oneoffDate;
   final List<int>? weekdays;
@@ -658,6 +662,7 @@ class RouteDraft {
       'depart_earliest': departEarliest,
       'depart_latest': departLatest,
       if (via != null) 'via': [via!.lon, via!.lat],
+      if (via == null && clearVia) 'via': null,
     };
   }
 }
@@ -821,6 +826,7 @@ class MyRoute {
     required this.nudgeWhenLeaving,
     required this.origin,
     required this.destination,
+    this.via,
     this.oneoffDate,
   });
 
@@ -847,6 +853,7 @@ class MyRoute {
       _d(json['destination_lat'] ?? 0),
       _d(json['destination_lon'] ?? 0),
     ),
+    via: _point(json['via']),
   );
 
   final String id;
@@ -872,6 +879,9 @@ class MyRoute {
   final LatLon origin;
   final LatLon destination;
 
+  /// The alternative road's via point, when the route uses one.
+  final LatLon? via;
+
   /// The same route with the nudge switched on or off, for the local echo of
   /// the call that just went out.
   MyRoute withNudge(bool on) => MyRoute(
@@ -891,6 +901,7 @@ class MyRoute {
     nudgeWhenLeaving: on,
     origin: origin,
     destination: destination,
+    via: via,
   );
 }
 

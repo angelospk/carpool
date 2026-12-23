@@ -36,6 +36,7 @@ void main() {
     double scale = 1,
     void Function(String)? onOpenAsk,
     void Function(String)? onOpenRequest,
+    RouteObserver<ModalRoute<void>>? routeObserver,
   }) async {
     holdClock(fixtureNow);
     await phoneOf(tester, width);
@@ -47,6 +48,7 @@ void main() {
         key: key,
         api: f.api,
         mapBuilder: fakeMap,
+        routeObserver: routeObserver,
         onOpenAsk: onOpenAsk,
         onOpenRequest: onOpenRequest,
         onOpenTrip: (_) {},
@@ -54,6 +56,7 @@ void main() {
         onPublish: () {},
       ),
       scale: scale,
+      observers: routeObserver == null ? const [] : [routeObserver],
     ));
     await tester.pumpAndSettle();
     return (key: key, calls: f.calls, routes: routes, api: f.api);
@@ -203,6 +206,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(JourneysScreen), findsOneWidget);
     expect(h.calls, contains('GET /v1/trips/past'));
+  });
+
+  testWidgets('a visit to another screen refreshes the tabs without rebuilding them', (tester) async {
+    final observer = RouteObserver<ModalRoute<void>>();
+    final h = await open(tester, homeBookedJson, routeObserver: observer);
+    h.routes.addAll({
+      'GET /v1/trips/upcoming': {'trips': <Object>[]},
+      'GET /v1/requests/mine': {'requests': <Object>[]},
+      'GET /v1/trips/past': {'trips': <Object>[]},
+    });
+    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.pumpAndSettle();
+    expect(count(h.calls, 'GET /v1/trips/past'), 1);
+    final state = tester.state(find.byType(JourneysScreen));
+    await tester.tap(find.text('Αρχική'));
+    await tester.pumpAndSettle();
+    // Push and pop a screen from Home: what it changed may touch the tabs.
+    h.routes['GET /v1/trips/$tripId'] = {...tripJson, 'id': tripId};
+    await tester.tap(find.text('Δες το σημείο'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.pumpAndSettle();
+    expect(
+      count(h.calls, 'GET /v1/trips/past'),
+      2,
+      reason: 'returning to a stale tab must read it again',
+    );
+    expect(
+      tester.state(find.byType(JourneysScreen)),
+      same(state),
+      reason: 'the tab stays alive instead of being rebuilt',
+    );
   });
 
   testWidgets('cancelling a booked seat asks first, then frees it and reads again', (tester) async {

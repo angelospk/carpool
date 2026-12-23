@@ -9,11 +9,20 @@ import 'theme.dart';
 /// «Διαδρομές μου»: every trip still ahead, every request still open, and the
 /// rides already taken, where «Ολοκληρώσαμε» and «Ξανά» live.
 class JourneysScreen extends StatefulWidget {
-  const JourneysScreen({super.key, required this.api, this.onOpenTrip, this.onOpenRequest});
+  const JourneysScreen({
+    super.key,
+    required this.api,
+    this.onOpenTrip,
+    this.onOpenRequest,
+    this.refreshTick = 0,
+  });
 
   final Api api;
   final void Function(String id)? onOpenTrip;
   final void Function(String id)? onOpenRequest;
+
+  /// Bumped by the home screen to read the lists again without losing state.
+  final int refreshTick;
 
   @override
   State<JourneysScreen> createState() => _JourneysScreenState();
@@ -36,6 +45,12 @@ class _JourneysScreenState extends State<JourneysScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant JourneysScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshTick != oldWidget.refreshTick) _load();
   }
 
   Future<T?> _soft<T>(Future<T> call) async {

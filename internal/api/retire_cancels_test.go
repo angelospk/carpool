@@ -96,15 +96,19 @@ func TestMyRoutesCountsTheDeparturesRetiringWouldKeep(t *testing.T) {
 // to carry where the route goes, not only what its ends are called.
 func TestMyRoutesCarriesTheEndsAsCoordinates(t *testing.T) {
 	h := newHarness(t)
-	token, _ := driverWithRoute(t, h, "+306900001105")
+	token, routeID := driverWithRoute(t, h, "+306900001105")
+	h.mustExec(`UPDATE route_templates
+		   SET via = ST_SetSRID(ST_MakePoint(25.9, 40.95), 4326)
+		 WHERE id = $1::uuid`, routeID)
 
 	rec := h.do(http.MethodGet, "/v1/me/routes", nil, token)
 	var got struct {
 		Routes []struct {
-			OriginLon      float64 `json:"origin_lon"`
-			OriginLat      float64 `json:"origin_lat"`
-			DestinationLon float64 `json:"destination_lon"`
-			DestinationLat float64 `json:"destination_lat"`
+			OriginLon      float64   `json:"origin_lon"`
+			OriginLat      float64   `json:"origin_lat"`
+			DestinationLon float64   `json:"destination_lon"`
+			DestinationLat float64   `json:"destination_lat"`
+			Via            []float64 `json:"via"`
 		} `json:"routes"`
 	}
 	h.decode(rec, &got)
@@ -114,6 +118,9 @@ func TestMyRoutesCarriesTheEndsAsCoordinates(t *testing.T) {
 	r := got.Routes[0]
 	if r.OriginLon != 25.8743 || r.OriginLat != 40.8476 || r.DestinationLon != 26.1717 || r.DestinationLat != 40.8975 {
 		t.Errorf("ends: %+v", r)
+	}
+	if len(r.Via) != 2 || r.Via[0] != 25.9 || r.Via[1] != 40.95 {
+		t.Errorf("via = %v, want [25.9 40.95] so «Αλλαγή» can preselect it", r.Via)
 	}
 }
 

@@ -156,7 +156,7 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
           initialOneoffDate: route.oneoffDate,
           initialDepartEarliest: route.departEarliest,
           initialDepartLatest: route.departLatest,
-          onPublished: (_) => _load(),
+          initialVia: route.via,
         ),
       ),
     );

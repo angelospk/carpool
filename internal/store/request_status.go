@@ -139,6 +139,12 @@ const requestStatusSelect = `
 		      AND pending.offered_by = 'matcher'
 		      AND pending.expires_at > $1
 		      AND candidate.status IN ('scheduled', 'started')
+		      AND adu.status = 'active'
+		      AND NOT EXISTS (
+		          SELECT 1 FROM blocks bl
+		          WHERE (bl.blocker_id = ct.driver_id AND bl.blocked_id = r.passenger_id)
+		             OR (bl.blocker_id = r.passenger_id AND bl.blocked_id = ct.driver_id)
+		      )
 		    ORDER BY pending.expires_at, pending.id
 		    LIMIT 1
 		) a ON true

@@ -48,6 +48,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="carpool" android:host="r" />
             </intent-filter>
+            <!-- https route links open the app directly when Android verifies
+                 the host against /.well-known/assetlinks.json. Without the app,
+                 or before verification, the browser still opens the page. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/r/" />
+                <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/app/r/" />
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

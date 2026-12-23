@@ -300,6 +300,28 @@ func TestRequestStatusWithExpiredPendingAsk(t *testing.T) {
 	}
 }
 
+// An ask whose driver has been blocked or suspended cannot be answered. The
+// passenger is still searching, not waiting on somebody who will never reply.
+func TestRequestStatusIgnoresAnAskFromADriverWhoCannotAnswer(t *testing.T) {
+	w := newStatusWorld(t)
+	occ := w.occurrence("scheduled", w.tomorrow())
+	expiry := statusNow.Add(time.Hour)
+
+	blocked := w.openRequest("asking")
+	w.ask(blocked, occ, "pending", "matcher", expiry)
+	w.must(w.exec(`INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, w.driver, w.passenger))
+	if got := w.read(blocked); got.Status != "open" || got.AskExpiresAt != nil || got.DriverName != nil {
+		t.Errorf("ask from a blocked driver = %+v, want open with no driver", got)
+	}
+
+	suspended := w.openRequest("asking")
+	w.ask(suspended, occ, "pending", "matcher", expiry)
+	w.must(w.exec(`UPDATE users SET status = 'suspended' WHERE id = $1`, w.driver))
+	if got := w.read(suspended); got.Status != "open" || got.AskExpiresAt != nil || got.DriverName != nil {
+		t.Errorf("ask from a suspended driver = %+v, want open with no driver", got)
+	}
+}
+
 // Somebody else's request and one that never existed are the same answer.
 func TestRequestStatusNotFoundForAnotherPassenger(t *testing.T) {
 	w := newStatusWorld(t)

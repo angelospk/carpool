@@ -74,8 +74,12 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   bool _subscribed = false;
   int _tab = 0;
 
-  /// Bumped when a pushed screen closes, so the trips tab reads again.
-  int _epoch = 0;
+  /// The tabs stay alive while switching. A pushed screen closing or a change
+  /// made here marks them stale; the next visit reads them again in place.
+  int _journeysTick = 0;
+  int _profileTick = 0;
+  bool _journeysStale = false;
+  bool _profileStale = false;
   Widget? _journeysTab;
   Widget? _profileTab;
 
@@ -109,15 +113,20 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   /// A screen on top of this one closed: what it changed may be here too.
   @override
   void didPopNext() {
+    _journeysStale = true;
+    _profileStale = true;
     if (_tab == 0) {
       refresh();
       return;
     }
     setState(() {
-      _epoch++;
       if (_tab == 1) {
+        _journeysStale = false;
+        _journeysTick++;
         _journeysTab = _journeysWidget();
       } else {
+        _profileStale = false;
+        _profileTick++;
         _profileTab = _profileWidget();
       }
     });
@@ -166,23 +175,35 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     if (tab == _tab) return;
     setState(() {
       _tab = tab;
-      if (tab == 1) _journeysTab ??= _journeysWidget();
-      if (tab == 2) _profileTab ??= _profileWidget();
+      if (tab == 1 && (_journeysTab == null || _journeysStale)) {
+        final refresh = _journeysTab != null;
+        _journeysStale = false;
+        if (refresh) _journeysTick++;
+        _journeysTab = _journeysWidget();
+      }
+      if (tab == 2 && (_profileTab == null || _profileStale)) {
+        final refresh = _profileTab != null;
+        _profileStale = false;
+        if (refresh) _profileTick++;
+        _profileTab = _profileWidget();
+      }
     });
     if (tab == 0) _load();
   }
 
   Widget _journeysWidget() => JourneysScreen(
-    key: ValueKey('journeys-$_epoch'),
+    key: const ValueKey('journeys'),
     api: widget.api,
     onOpenTrip: widget.onOpenTrip,
     onOpenRequest: widget.onOpenRequest,
+    refreshTick: _journeysTick,
   );
 
   Widget _profileWidget() => ProfileScreen(
-    key: ValueKey('profile-$_epoch'),
+    key: const ValueKey('profile'),
     api: widget.api,
     onSignOut: widget.onSignOut,
+    refreshTick: _profileTick,
   );
 
   Future<void> _push(Widget screen) =>
@@ -240,6 +261,8 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
       ),
     );
     if (ok != true || !mounted || _busy) return;
+    _journeysStale = true;
+    _profileStale = true;
     setState(() => _busy = true);
     try {
       if (passenger) {
@@ -450,6 +473,8 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
 
   Future<void> _againRecent(RecentRoute route) async {
     if (_busy) return;
+    _journeysStale = true;
+    _profileStale = true;
     setState(() => _busy = true);
     try {
       final result = await widget.api.again(route.bookingId);

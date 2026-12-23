@@ -241,6 +241,32 @@ func TestEditingARouteWithANewViaUpdatesTheRoad(t *testing.T) {
 		t.Fatalf("omitting via wiped it: (%v, %v)", lon, lat)
 	}
 
+	// An explicit null via clears the stored alternative: the route goes back
+	// to the road the router prefers, and the next save may send a new one.
+	cleared := map[string]any{}
+	for k, v := range base {
+		cleared[k] = v
+	}
+	cleared["via"] = nil
+	if rec := h.do(http.MethodPut, "/v1/me/routes/"+created.TemplateID, cleared, token); rec.Code != http.StatusOK {
+		t.Fatalf("edit clearing via: %d %s", rec.Code, rec.Body.String())
+	}
+	if u := spy.last(); !strings.Contains(u, "25.8,40.85;26,40.85") || strings.Contains(u, "25.9,40.95") {
+		t.Fatalf("OSRM was asked %s, want the preferred road without a via", u)
+	}
+	var viaIsNull bool
+	h.mustQuery(`SELECT via IS NULL FROM route_templates WHERE id = $1::uuid`, &viaIsNull, created.TemplateID)
+	if !viaIsNull {
+		t.Fatal("an explicit null via did not clear the stored via")
+	}
+	if rec := h.do(http.MethodPut, "/v1/me/routes/"+created.TemplateID, withVia, token); rec.Code != http.StatusOK {
+		t.Fatalf("restoring via: %d %s", rec.Code, rec.Body.String())
+	}
+	h.mustQuery(`SELECT ST_X(via), ST_Y(via) FROM route_templates WHERE id = $1::uuid`, &lon, &lat, created.TemplateID)
+	if lon != 25.90 || lat != 40.95 {
+		t.Fatalf("restored via = (%v, %v), want (25.90, 40.95)", lon, lat)
+	}
+
 	// With a confirmed booking on a future departure, changing via is refused
 	// (409 route_via_changed).
 	h.signUp("+306901000045", "Επιβάτης")

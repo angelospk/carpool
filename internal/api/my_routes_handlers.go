@@ -40,6 +40,10 @@ type myRoute struct {
 	OriginLat      float64 `json:"origin_lat"`
 	DestinationLon float64 `json:"destination_lon"`
 	DestinationLat float64 `json:"destination_lat"`
+	// Via is the stored alternative road's [lon, lat], so «Επεξεργασία» can
+	// preselect the road the driver chose instead of silently switching to the
+	// shortest one.
+	Via []float64 `json:"via"`
 	// Everything else the driver chose, for the same reason: «Αλλαγή» retires
 	// this route, so the replacement has to keep all of it. A missing group
 	// would republish a group-only route to everybody.
@@ -87,6 +91,7 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		                         WHERE a.occurrence_id = o.id AND a.status = 'pending'))),
 		       rt.share_opens, rt.nudge_when_leaving,
 		       ST_X(rt.origin), ST_Y(rt.origin), ST_X(rt.destination), ST_Y(rt.destination),
+		       ST_X(rt.via), ST_Y(rt.via),
 		       rt.group_id::text, rt.vehicle_id::text, rt.luggage, rt.luggage_capacity,
 		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8
 		  FROM route_templates rt
@@ -106,10 +111,12 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var m myRoute
 		var oneoff *string
+		var viaLon, viaLat *float64
 		if err := rows.Scan(&m.ID, &m.OriginLabel, &m.DestinationLabel, &m.RouteKm,
 			&m.Seats, &m.PricingMode, &m.Kind, &m.Weekdays, &oneoff,
 			&m.DepartEarliest, &m.DepartLatest, &m.UpcomingTrips, &m.KeptTrips, &m.LinkOpens, &m.NudgeWhenLeaving,
 			&m.OriginLon, &m.OriginLat, &m.DestinationLon, &m.DestinationLat,
+			&viaLon, &viaLat,
 			&m.GroupID, &m.VehicleID, &m.Luggage, &m.LuggageCapacity,
 			&m.ContributionShare, &m.AllowStops, &m.DetourKm); err != nil {
 			slog.Error("reading a route", "driver", userID, "error", err)
@@ -117,6 +124,9 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m.OneoffDate = oneoff
+		if viaLon != nil && viaLat != nil {
+			m.Via = []float64{*viaLon, *viaLat}
+		}
 		out = append(out, m)
 	}
 	if rows.Err() != nil {

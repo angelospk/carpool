@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,22 @@ import (
 	"carpool/internal/match"
 	"carpool/internal/store"
 )
+
+// routeVia remembers whether the request named a via at all, so an edit can
+// tell "leave the stored road alone" from "go back to the preferred road".
+type routeVia struct {
+	Present bool
+	Values  []float64
+}
+
+func (v *routeVia) UnmarshalJSON(data []byte) error {
+	v.Present = true
+	if string(data) == "null" {
+		v.Values = nil
+		return nil
+	}
+	return json.Unmarshal(data, &v.Values)
+}
 
 // routeBody is the publish-wizard payload.
 type routeBody struct {
@@ -75,7 +92,10 @@ type routeBody struct {
 	// preview gave for the alternative the driver picked. Absent is the road
 	// the router prefers. The server still routes it; the client never sends
 	// geometry, so the stored line is always a real road.
-	Via []float64 `json:"via"`
+	//
+	// On an edit an absent via keeps the stored road, while an explicit null
+	// clears it back to the preferred one.
+	Via routeVia `json:"via"`
 
 	Kind           string   `json:"kind"` // oneoff | recurring
 	OneOffDate     string   `json:"oneoff_date"`
@@ -166,7 +186,11 @@ func (d Deps) handleEditRoute(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	params, ok := d.routeParams(w, r, userID, body, len(body.Via) == 2)
+	// A via snaps a new road through it. An explicit null snaps the preferred
+	// road again and clears the stored via; an absent via only changes the
+	// rest of the form and keeps the existing line.
+	snap := len(body.Via.Values) == 2 || (body.Via.Present && len(body.Via.Values) == 0)
+	params, ok := d.routeParams(w, r, userID, body, snap)
 	if !ok {
 		return
 	}
@@ -393,10 +417,10 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		{"start", origin},
 		{"destination", destination},
 	}
-	switch len(body.Via) {
+	switch len(body.Via.Values) {
 	case 0:
 	case 2:
-		via = &geo.Point{Lon: body.Via[0], Lat: body.Via[1]}
+		via = &geo.Point{Lon: body.Via.Values[0], Lat: body.Via.Values[1]}
 		waypoints = []geo.Point{origin, *via, destination}
 		ends = append(ends, struct {
 			what string

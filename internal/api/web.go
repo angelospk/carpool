@@ -77,6 +77,26 @@ footer a{color:#2d4a3e}
 <footer>Ανοιχτός κώδικας · <a href="https://github.com/angelospk/carpool">github.com/angelospk/carpool</a></footer>
 </main></body></html>`))
 
+// releaseCertSHA256 is the certificate digest the flutter-apk workflow checks
+// every release APK against. Android App Links accepts links to this host only
+// when the page names the same certificate.
+const releaseCertSHA256 = "29:3B:78:EE:2F:24:02:04:E4:36:85:1C:CE:AA:73:4E:83:6A:D3:41:47:DE:04:1C:7C:E6:2C:80:3E:08:17:EC"
+
+// handleAssetLinks is the Android App Links statement for the Flutter app.
+// The mobile web build still answers when the app is not installed or does
+// not verify, and the route page keeps its own custom-scheme button as well.
+func (d Deps) handleAssetLinks(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, []map[string]any{{
+		"relation": []string{"delegate_permission/common.handle_all_urls"},
+		"target": map[string]any{
+			"namespace":                "android_app",
+			"package_name":             "gr.carpool.app.flutter",
+			"sha256_cert_fingerprints": []string{releaseCertSHA256},
+		},
+	}})
+}
+
 // handleLanding is the page at the root of the hostname.
 func (d Deps) handleLanding(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()

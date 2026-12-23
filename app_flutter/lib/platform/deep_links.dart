@@ -19,8 +19,8 @@ String? parseSharedRouteToken(Uri uri) {
   return null;
 }
 
-/// The small platform bridge for deep links. Android sends later links as
-/// method calls and returns the launch link from the same channel.
+/// The small platform bridge for deep links. Android and iOS send later links
+/// as method calls and return the launch link from the same channel.
 class DeepLinks {
   static const _channel = MethodChannel('gr.carpool.app/links');
 
@@ -36,8 +36,8 @@ class DeepLinks {
       final uri = Uri.tryParse(initial);
       if (uri != null) onLink(uri);
     } on PlatformException catch (_) {
-      // iOS and desktop builds without this Android channel simply have no
-      // native link source.
+      // Builds without this channel (desktop, tests) simply have no native
+      // link source.
     } on MissingPluginException catch (_) {}
   }
 }

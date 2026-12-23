@@ -143,6 +143,9 @@ func NewRouter(deps Deps) http.Handler {
 	// The root of the hostname is a page for a person, like a route link.
 	r.Get("/", deps.handleLanding)
 	r.Head("/", deps.handleLanding)
+	// Lets Android hand https route links straight to the app once installed.
+	r.Get("/.well-known/assetlinks.json", deps.handleAssetLinks)
+	r.Head("/.well-known/assetlinks.json", deps.handleAssetLinks)
 	if deps.WebDir != "" {
 		app := webApp(deps.WebDir)
 		toApp := http.RedirectHandler("/app/", http.StatusMovedPermanently).ServeHTTP

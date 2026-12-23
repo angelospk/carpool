@@ -75,9 +75,15 @@ Future<void> phoneOf(WidgetTester tester, double width, {double height = 844}) a
 }
 
 /// The app's theme around [home], with the text scaled by [scale].
-Widget scaledApp(Widget home, {double scale = 1, GlobalKey<NavigatorState>? navigatorKey}) => MaterialApp(
+Widget scaledApp(
+  Widget home, {
+  double scale = 1,
+  GlobalKey<NavigatorState>? navigatorKey,
+  List<NavigatorObserver> observers = const [],
+}) => MaterialApp(
       theme: carpoolTheme(),
       navigatorKey: navigatorKey,
+      navigatorObservers: observers,
       debugShowCheckedModeBanner: false,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),

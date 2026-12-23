@@ -13,9 +13,17 @@ import 'theme.dart';
 
 /// Somebody signed in: who they are, and the two things they can do from here.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.api, this.onSignOut});
+  const ProfileScreen({
+    super.key,
+    required this.api,
+    this.onSignOut,
+    this.refreshTick = 0,
+  });
 
   final Api api;
+
+  /// Bumped by the home screen to read the profile again without losing state.
+  final int refreshTick;
 
   /// Where signing out lands. The app's own root screen when it is wired to
   /// one; a popped screen when it is not.
@@ -33,6 +41,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshTick != oldWidget.refreshTick) _load();
   }
 
   Future<void> _load() async {

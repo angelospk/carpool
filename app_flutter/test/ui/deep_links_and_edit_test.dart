@@ -1,5 +1,6 @@
 import 'package:carpool/data/models.dart';
 import 'package:carpool/platform/deep_links.dart';
+import 'package:carpool/ui/my_routes_screen.dart';
 import 'package:carpool/ui/publish_screen.dart';
 import 'package:carpool/ui/shared_route_screen.dart';
 import 'package:flutter/material.dart';
@@ -92,8 +93,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Έχω θέση'), findsOneWidget);
-    final publish = find.text('Πρόσφερε θέση');
+    expect(find.text('Αλλαγή διαδρομής'), findsOneWidget);
+    final publish = find.text('Αποθήκευση αλλαγών');
     await tester.scrollUntilVisible(
       publish,
       250,
@@ -108,6 +109,61 @@ void main() {
     expect(body['origin_label'], 'Αλεξανδρούπολη');
     expect(body['destination_label'], 'Φέρες');
   });
+
+  testWidgets(
+    'route edit selects the saved alternative road, can clear it, and closes the form',
+    (tester) async {
+      await bigPhone(tester);
+      final f = fakeApi({
+        'GET /v1/me/routes': {
+          'routes': [
+            {
+              ...routeJson,
+              'via': [25.9, 40.95],
+            },
+          ],
+        },
+        'POST /v1/routes/preview': previewJson,
+        'PUT /v1/me/routes/r1': {'template_id': 'r1'},
+      });
+      await tester.pumpWidget(scaledApp(MyRoutesScreen(api: f.api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Επεξεργασία'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Αλλαγή διαδρομής'), findsOneWidget);
+      // The saved alternative road is selected, not the shortest one.
+      final check = find.byIcon(Icons.check);
+      expect(check, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(of: check, matching: find.byType(Row)),
+          matching: find.textContaining('25′'),
+        ),
+        findsOneWidget,
+      );
+
+      // Choosing the main road sends an explicit null via, clearing the saved
+      // alternative, and a successful save returns to the list.
+      await tester.tap(find.text('Ο συντομότερος'));
+      await tester.pumpAndSettle();
+      final save = find.text('Αποθήκευση αλλαγών');
+      await tester.scrollUntilVisible(
+        save,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(f.calls, contains('PUT /v1/me/routes/r1'));
+      final body = f.bodies['PUT /v1/me/routes/r1'] as Map<String, dynamic>;
+      expect(body.containsKey('via'), isTrue);
+      expect(body['via'], isNull);
+      expect(find.byType(PublishScreen), findsNothing);
+      expect(find.byType(MyRoutesScreen), findsOneWidget);
+    },
+  );
 
   test('shared route model keeps the public API shape', () {
     final route = SharedRoute.fromJson(const {

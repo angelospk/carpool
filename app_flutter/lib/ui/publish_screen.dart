@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Ink;
 
 import '../core/format.dart';
+import '../core/geo.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import 'driver_setup_screen.dart';
@@ -27,6 +28,7 @@ class PublishScreen extends StatefulWidget {
     this.initialOneoffDate,
     this.initialDepartEarliest,
     this.initialDepartLatest,
+    this.initialVia,
     this.onPublished,
   });
 
@@ -41,6 +43,7 @@ class PublishScreen extends StatefulWidget {
   final String? initialOneoffDate;
   final String? initialDepartEarliest;
   final String? initialDepartLatest;
+  final LatLon? initialVia;
   final void Function(PublishResult)? onPublished;
 
   @override
@@ -52,6 +55,7 @@ class _PublishScreenState extends State<PublishScreen> {
   Place? _destination;
   List<RouteOption> _routes = const [];
   int _selected = 0;
+  bool _routeChosen = false;
   bool _previewing = false;
 
   bool _weekly = false;
@@ -158,6 +162,7 @@ class _PublishScreenState extends State<PublishScreen> {
       _previewing = true;
       _routes = const [];
       _selected = 0;
+      _routeChosen = false;
     });
     try {
       final routes = await widget.api.routePreview(
@@ -165,8 +170,20 @@ class _PublishScreenState extends State<PublishScreen> {
         destination.point,
       );
       if (!mounted || generation != _previewGeneration) return;
+      var selected = 0;
+      final initialVia = widget.initialVia;
+      if (widget.editingRouteId != null && initialVia != null) {
+        final match = routes.indexWhere(
+          (route) =>
+              route.via != null &&
+              (route.via!.lat - initialVia.lat).abs() < 1e-4 &&
+              (route.via!.lon - initialVia.lon).abs() < 1e-4,
+        );
+        if (match >= 0) selected = match;
+      }
       setState(() {
         _routes = routes;
+        _selected = selected;
         _previewing = false;
       });
     } on ApiException catch (e) {
@@ -235,6 +252,10 @@ class _PublishScreenState extends State<PublishScreen> {
       origin: origin,
       destination: destination,
       via: selected?.via,
+      clearVia:
+          widget.editingRouteId != null &&
+          _routeChosen &&
+          selected?.via == null,
       seats: _seats,
       oneoffDate: _weekly ? null : _oneoffText,
       weekdays: _weekly ? (_weekdays.toList()..sort()) : null,
@@ -262,6 +283,9 @@ class _PublishScreenState extends State<PublishScreen> {
         ),
       );
       widget.onPublished?.call(result);
+      if (widget.editingRouteId != null && mounted) {
+        Navigator.of(context).maybePop();
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -373,9 +397,11 @@ class _PublishScreenState extends State<PublishScreen> {
                       ),
                     ),
                   ),
-                  const Text(
-                    'Έχω θέση',
-                    style: TextStyle(
+                  Text(
+                    widget.editingRouteId == null
+                        ? 'Έχω θέση'
+                        : 'Αλλαγή διαδρομής',
+                    style: const TextStyle(
                       color: Ink.ink,
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -438,7 +464,9 @@ class _PublishScreenState extends State<PublishScreen> {
                     onPressed: _busy ? null : _publish,
                     child: IconLabel(
                       icon: WheelGlyph(color: _busy ? Ink.muted : Ink.amber),
-                      label: 'Πρόσφερε θέση',
+                      label: widget.editingRouteId == null
+                          ? 'Πρόσφερε θέση'
+                          : 'Αποθήκευση αλλαγών',
                     ),
                   ),
                   if (_errorMessage != null) ...[
@@ -578,7 +606,10 @@ class _PublishScreenState extends State<PublishScreen> {
     final route = _routes[index];
     final selected = index == _selected;
     return InkWell(
-      onTap: () => setState(() => _selected = index),
+      onTap: () => setState(() {
+        _selected = index;
+        _routeChosen = true;
+      }),
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
