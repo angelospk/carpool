@@ -299,7 +299,7 @@ class CarpoolBackend {
     final tag = (prefix.codeUnits.fold<int>(0, (n, c) => n + c) & 0xffff)
         .toRadixString(16)
         .padLeft(4, '0');
-    final tail = _seq.toRadixString(16).padLeft(12, '0');
+    final tail = _seq.toRadixString(16).padLeft(8, '0');
     return '00000000-0000-4000-8000-$tag$tail';
   }
 
@@ -589,50 +589,15 @@ class CarpoolBackend {
       requests.where((r) => r.id == id).firstOrNull;
 
   /// The driver says yes to the request: booking, trip and matched status.
-  FakeBooking matchRequest(String requestId, {FakeTrip? trip}) {
+  FakeBooking matchRequest(String requestId) {
     final req = _requestById(requestId);
     if (req == null) throw ArgumentError('no request $requestId');
-    if (req.askId != null) {
-      final ask = asks[req.askId];
-      final askTrip = trip ?? (ask == null ? null : trips[ask.tripId]);
-      if (ask != null && askTrip != null) {
-        final driver = usersById[askTrip.driverId]!;
-        return _acceptAskInternal(ask, driver, request: req);
-      }
+    final ask = asks[req.askId];
+    final askTrip = ask == null ? null : trips[ask.tripId];
+    if (ask == null || askTrip == null) {
+      throw StateError('request $requestId has no ask for a seeded trip');
     }
-    final chosen =
-        trip ??
-        trips.values.where((t) => t.status == 'scheduled').firstOrNull ??
-        seedTrip(
-          driver: addDriver(phone: '+306900000021', name: 'Νίκος'),
-          originLabel: req.originLabel,
-          destinationLabel: req.destinationLabel,
-          originLon: req.originLon,
-          originLat: req.originLat,
-          destinationLon: req.destinationLon,
-          destinationLat: req.destinationLat,
-        );
-    final passenger = usersById[req.userId]!;
-    final booking = addBooking(
-      trip: chosen,
-      passenger: passenger,
-      pickupLabel: req.originLabel,
-      pickupLon: req.originLon,
-      pickupLat: req.originLat,
-      dropoffLabel: req.destinationLabel,
-      dropoffLon: req.destinationLon,
-      dropoffLat: req.destinationLat,
-      pickupAt: chosen.departEarliest.add(const Duration(minutes: 8)),
-      seats: req.seats,
-      requestId: req.id,
-    );
-    req
-      ..status = 'matched'
-      ..occurrenceId = chosen.id
-      ..bookingId = booking.id
-      ..driverName = usersById[chosen.driverId]?.name
-      ..departEarliest = chosen.departEarliest;
-    return booking;
+    return _acceptAskInternal(ask, usersById[askTrip.driverId]!, request: req);
   }
 
   void expireRequest(String requestId) {
@@ -683,6 +648,25 @@ class CarpoolBackend {
 
   int _seatsFree(FakeTrip trip) =>
       trip.seats - _activeBookings(trip).fold<int>(0, (n, b) => n + b.seats);
+
+  bool _participant(FakeTrip trip, FakeUser user) =>
+      trip.driverId == user.id ||
+      bookings.any((b) => b.tripId == trip.id && b.passengerId == user.id);
+
+  bool _windowOverlaps(FakeTrip trip, DateTime start, DateTime end) =>
+      !trip.departEarliest.isAfter(end) && !trip.departLatest.isBefore(start);
+
+  DateTime _liveOpens(FakeTrip trip) =>
+      trip.departEarliest.subtract(const Duration(minutes: 30));
+
+  DateTime _liveCloses(FakeTrip trip) =>
+      trip.departLatest.add(Duration(minutes: trip.routeMin + 60));
+
+  bool _liveOpen(FakeTrip trip) {
+    if (trip.status == 'cancelled') return false;
+    final at = now;
+    return !at.isBefore(_liveOpens(trip)) && at.isBefore(_liveCloses(trip));
+  }
 
   bool _driveOngoing(FakeTrip trip) =>
       trip.driveSetAt != null && trip.driveEndedAt == null;
@@ -977,9 +961,14 @@ class CarpoolBackend {
         .firstMatch(path);
     final getAsk = RegExp(r'^/v1/asks/([^/]+)$').firstMatch(path);
     if (getAsk != null && method == 'GET') {
-      _user(r);
+      final user = _user(r);
       final ask = asks[getAsk.group(1)];
-      if (ask == null || ask.status == 'expired' || ask.status == 'declined') {
+      final askTrip = ask == null ? null : trips[ask.tripId];
+      if (ask == null ||
+          askTrip == null ||
+          askTrip.driverId != user.id ||
+          ask.status == 'expired' ||
+          ask.status == 'declined') {
         throw const _ApiFailure(404, 'not_found');
       }
       return json(_askJson(ask));
@@ -1043,12 +1032,21 @@ class CarpoolBackend {
       final trip = trips[tripId];
       if (trip == null) throw const _ApiFailure(404, 'not_found');
       if (action == 'live' && method == 'GET') {
+        if (!_participant(trip, user)) {
+          throw const _ApiFailure(404, 'not_found');
+        }
         return json(_liveJson(trip));
       }
       if (action == 'messages' && method == 'GET') {
+        if (!_participant(trip, user)) {
+          throw const _ApiFailure(404, 'not_found');
+        }
         return json({'messages': _messagesPage(tripId, r.url)});
       }
       if (action == 'messages' && method == 'POST') {
+        if (!_participant(trip, user)) {
+          throw const _ApiFailure(404, 'not_found');
+        }
         final text = (body['body'] as String? ?? '').trim();
         if (text.isEmpty) throw const _ApiFailure(400, 'invalid_request');
         final message = {
@@ -1059,10 +1057,16 @@ class CarpoolBackend {
           'created_at': iso(now),
         };
         messages.putIfAbsent(tripId, () => []).add(message);
-        return json(message);
+        return json(message, 201);
       }
       if (action == 'position' && method == 'PUT') {
-        if (trip.driverId != user.id) throw const _ApiFailure(403, 'not_yours');
+        if (!_participant(trip, user)) {
+          throw const _ApiFailure(404, 'not_found');
+        }
+        if (!_liveOpen(trip) ||
+            (trip.driverId == user.id && trip.driveEndedAt != null)) {
+          throw const _ApiFailure(409, 'not_sharing_now');
+        }
         positions.putIfAbsent(tripId, () => []).add({
           'user_id': user.id,
           'name': user.name,
@@ -1074,18 +1078,21 @@ class CarpoolBackend {
         return noContent();
       }
       if (action == 'position' && method == 'DELETE') {
+        if (!_participant(trip, user)) {
+          throw const _ApiFailure(404, 'not_found');
+        }
         positions.remove(tripId);
         return noContent();
       }
       if (action == 'drive' && method == 'POST') {
         if (trip.driverId != user.id) throw const _ApiFailure(403, 'not_yours');
         trip.driveSetAt = now;
-        return json(<String, Object?>{});
+        return json({'departs_at': iso(trip.driveSetAt!)});
       }
       if (action == 'drive/end' && method == 'POST') {
         if (trip.driverId != user.id) throw const _ApiFailure(403, 'not_yours');
         trip.driveEndedAt = now;
-        return json(<String, Object?>{});
+        return noContent();
       }
       if (action == 'confirm' && method == 'POST') {
         final wasPassenger = _confirmBy(user, trip);
@@ -1093,9 +1100,15 @@ class CarpoolBackend {
           throw const _ApiFailure(404, 'not_found');
         }
         _maybeComplete(trip);
-        return json(<String, Object?>{});
+        return noContent();
       }
       if (action == 'share' && method == 'POST') {
+        final isPassenger = bookings.any(
+          (b) => b.tripId == tripId && b.passengerId == user.id && !b.cancelled,
+        );
+        if (!isPassenger) {
+          throw const _ApiFailure(403, 'passengers_only');
+        }
         shareCalls.add(tripId);
         final token = 't-${trip.id}';
         return json({
@@ -1104,16 +1117,28 @@ class CarpoolBackend {
         });
       }
       if (action == 'share' && method == 'DELETE') {
+        final isPassenger = bookings.any(
+          (b) => b.tripId == tripId && b.passengerId == user.id,
+        );
+        if (!isPassenger) {
+          throw const _ApiFailure(403, 'passengers_only');
+        }
         return noContent();
       }
       if (action == 'rate' && method == 'POST') {
+        if (!_participant(trip, user)) {
+          throw const _ApiFailure(404, 'not_found');
+        }
+        if (trip.status != 'completed') {
+          throw const _ApiFailure(409, 'not_completed');
+        }
         final ratee = body['ratee_id'] as String? ?? '';
         final stars = (body['stars'] as num?)?.toInt() ?? 0;
         if (ratee.isEmpty || stars < 1 || stars > 5) {
           throw const _ApiFailure(400, 'invalid_request');
         }
         ratings['$tripId:${user.id}:$ratee'] = stars;
-        return json(<String, Object?>{});
+        return http.Response('', 201);
       }
     }
     final cancelBooking = RegExp(r'^/v1/bookings/([^/]+)$').firstMatch(path);
@@ -1142,27 +1167,40 @@ class CarpoolBackend {
       }
       final trip = trips[booking.tripId];
       if (trip == null) throw const _ApiFailure(409, 'nothing_to_repeat');
-      final req =
-          FakeRideRequest(
-              id: _id('req'),
-              userId: user.id,
-              originLabel: trip.originLabel,
-              destinationLabel: trip.destinationLabel,
-              originLon: trip.originLon,
-              originLat: trip.originLat,
-              destinationLon: trip.destinationLon,
-              destinationLat: trip.destinationLat,
-              windowStart: athensAt(1, 7, 0),
-              windowEnd: athensAt(1, 10, 0),
-              seats: booking.seats,
-            )
-            ..status = 'asking'
-            ..driversAsked = 1
-            ..driverName = usersById[trip.driverId]?.name
-            ..askId = _id('ask')
-            ..askExpiresAt = now.add(const Duration(minutes: 25));
+      final next =
+          trips.values
+              .where(
+                (t) =>
+                    t.driverId == trip.driverId &&
+                    t.templateId != null &&
+                    t.templateId == trip.templateId &&
+                    t.status == 'scheduled' &&
+                    t.departEarliest.isAfter(now) &&
+                    _seatsFree(t) >= booking.seats &&
+                    !bookings.any(
+                      (b) => b.tripId == t.id && b.passengerId == user.id,
+                    ),
+              )
+              .toList()
+            ..sort((a, b) => a.departEarliest.compareTo(b.departEarliest));
+      if (next.isEmpty) throw const _ApiFailure(409, 'nothing_to_repeat');
+      final target = next.first;
+      final req = FakeRideRequest(
+        id: _id('req'),
+        userId: user.id,
+        originLabel: trip.originLabel,
+        destinationLabel: trip.destinationLabel,
+        originLon: trip.originLon,
+        originLat: trip.originLat,
+        destinationLon: trip.destinationLon,
+        destinationLat: trip.destinationLat,
+        windowStart: target.departEarliest.subtract(const Duration(hours: 1)),
+        windowEnd: target.departLatest.add(const Duration(hours: 1)),
+        seats: booking.seats,
+      );
       requests.add(req);
-      return json({'request_id': req.id, 'ask_id': req.askId, 'asking': true});
+      final ask = _askForRequest(req, target);
+      return json({'request_id': req.id, 'ask_id': ask.id, 'asking': true});
     }
     final shared = RegExp(r'^/v1/shared-routes/([^/]+)$').firstMatch(path);
     if (shared != null && method == 'GET') {
@@ -1247,7 +1285,8 @@ class CarpoolBackend {
                 t.status == 'scheduled' &&
                 t.driverId != user.id &&
                 _seatsFree(t) >= req.seats &&
-                _isUpcoming(t),
+                _isUpcoming(t) &&
+                _windowOverlaps(t, req.windowStart, req.windowEnd),
           )
           .firstOrNull;
       if (trip != null) {
@@ -1258,7 +1297,7 @@ class CarpoolBackend {
       'request_id': req.id,
       'asking': req.status == 'asking',
       if (req.askId != null) 'ask_id': req.askId,
-    });
+    }, 201);
   }
 
   Map<String, Object?> _requestStatusJson(FakeRideRequest req) => {
@@ -1729,8 +1768,8 @@ class CarpoolBackend {
         },
     ];
     return {
-      'opens': iso(trip.departEarliest.subtract(const Duration(hours: 2))),
-      'closes': iso(trip.departEarliest.add(const Duration(hours: 3))),
+      'opens': iso(_liveOpens(trip)),
+      'closes': iso(_liveCloses(trip)),
       'positions': out,
       'driver_eta_min': out.isEmpty ? null : 8,
       'eta_at': out.isEmpty ? null : iso(now.add(const Duration(minutes: 8))),
@@ -1799,7 +1838,7 @@ class CarpoolBackend {
       'route_km': trip.routeKm,
       'ends_at_port': false,
       'first_occurrence_id': trip.id,
-    });
+    }, 201);
   }
 
   FakeTrip _tripFromRoute(FakeRoute route) {

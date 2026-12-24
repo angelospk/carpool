@@ -62,11 +62,12 @@ void main() {
     expect(find.text('Πλ. Δημαρχείου'), findsOneWidget);
 
     // A drive left running across a relaunch shares again.
+    final driveNow = nowUtc();
     final drive = e.backend.seedTrip(
       driver: driver,
-      departEarliest: athensAt(1, 7, 30),
-      departLatest: athensAt(1, 8, 0),
-      driveSetAt: nowUtc().subtract(const Duration(minutes: 5)),
+      departEarliest: driveNow.add(const Duration(minutes: 10)),
+      departLatest: driveNow.add(const Duration(minutes: 30)),
+      driveSetAt: driveNow.subtract(const Duration(minutes: 5)),
     );
     await DriveTracker.memory.write(drive.id);
     final fixes = StreamController<Position>.broadcast();

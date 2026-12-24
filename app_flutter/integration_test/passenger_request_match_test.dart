@@ -21,10 +21,11 @@ void main() {
   ) async {
     final e = E2E(t);
     final driver = e.backend.addDriver(phone: '+306900000021', name: 'Νίκος');
+    final now = nowUtc();
     e.backend.seedTrip(
       driver: driver,
-      departEarliest: athensAt(1, 7, 30),
-      departLatest: athensAt(1, 8, 0),
+      departEarliest: now.add(const Duration(minutes: 30)),
+      departLatest: now.add(const Duration(minutes: 60)),
     );
     await e.startSignedIn('+306900000022', name: 'Γιώργος');
 

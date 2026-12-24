@@ -164,8 +164,8 @@ Run these and record the results in the PR body:
 make check
 make test-race
 scripts/e2e.sh                 # against a local API + PostGIS + OSRM, DEV_MODE
-cd app && npm run check        # Expo still builds and passes on the shared API
-cd app_flutter && flutter analyze && flutter test
+(cd app && npm run check)      # Expo still builds and passes on the shared API
+(cd app_flutter && flutter analyze && flutter test)
 app_flutter/tool/e2e.sh        # or E2E_SMOKE=1 locally; all 11 in CI nightly
 ```
 

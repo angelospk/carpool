@@ -27,6 +27,13 @@ void main() {
       driver: driver,
       departEarliest: athensAt(-1, 7, 30),
       departLatest: athensAt(-1, 8, 0),
+      templateId: 'tpl-history',
+    );
+    final nextTrip = e.backend.seedTrip(
+      driver: driver,
+      departEarliest: athensAt(1, 7, 30),
+      departLatest: athensAt(1, 8, 0),
+      templateId: 'tpl-history',
     );
     final booking = e.backend.addBooking(
       trip: trip,
@@ -66,6 +73,11 @@ void main() {
     await waitFor(t, find.text('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ'));
     expect(e.backend.requests, hasLength(1));
     expect(e.backend.requests.single.status, 'asking');
+    final againAsks = e.backend.asks.values.where(
+      (a) => a.tripId == nextTrip.id,
+    );
+    expect(againAsks, hasLength(1));
+    expect(againAsks.single.status, 'pending');
 
     expectNoMissing(e.net);
     await endFilm(t);

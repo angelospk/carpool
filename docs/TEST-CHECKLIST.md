@@ -18,8 +18,8 @@ GPS εν κινήσει, κλείσιμο/επανεκκίνηση εφαρμο�
 - [ ] Δύο Android κινητά, καθαρά από παλιά δεδομένα: Κινητό Α = Οδηγός,
       Κινητό Β = Επιβάτης. Το Flutter εγκαθίσταται ως `gr.carpool.app.flutter`,
       δίπλα στο Expo `gr.carpool.app`.
-- [ ] Build APK με σωστό `API_URL` (χωρίς αυτό η build μιλά στον δημόσιο
-      server — `lib/config.dart` δεν έχει default):
+- [ ] Build APK με σωστό `API_URL` (χωρίς αυτό η build δείχνει μήνυμα ότι λείπει
+      το `API_URL` — `lib/config.dart` δεν έχει default):
       ```bash
       cd app_flutter
       flutter build apk --release \
