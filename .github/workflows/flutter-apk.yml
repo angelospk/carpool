@@ -145,12 +145,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
           script: |
-            cd app_flutter
-            if [ "${{ github.event_name }}" = "schedule" ]; then
-              ./tool/e2e.sh
-            else
-              E2E_SMOKE=1 ./tool/e2e.sh
-            fi
+            cd app_flutter && if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then ./tool/e2e.sh; else E2E_SMOKE=1 ./tool/e2e.sh; fi
 
   expo-compat:
     runs-on: ubuntu-latest
