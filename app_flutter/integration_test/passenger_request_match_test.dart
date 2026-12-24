@@ -22,7 +22,7 @@ void main() {
     final e = E2E(t);
     final driver = e.backend.addDriver(phone: '+306900000021', name: 'Νίκος');
     final now = nowUtc();
-    e.backend.seedTrip(
+    final trip = e.backend.seedTrip(
       driver: driver,
       departEarliest: now.add(const Duration(minutes: 30)),
       departLatest: now.add(const Duration(minutes: 60)),
@@ -45,6 +45,12 @@ void main() {
     final request = e.backend.requests.single;
     expect(request.status, 'asking');
     expect(request.askId, isNotNull);
+    final submitted = e.backend.requestPosts.single;
+    final windowStart = DateTime.parse(submitted['window_start'] as String);
+    final windowEnd = DateTime.parse(submitted['window_end'] as String);
+    expect(windowStart.isBefore(windowEnd), isTrue);
+    expect(trip.departEarliest.isAfter(windowEnd), isFalse);
+    expect(trip.departLatest.isBefore(windowStart), isFalse);
 
     // The driver answers yes; the request polls and opens the trip.
     await beat(t);
