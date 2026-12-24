@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 
 import 'config.dart';
 import 'core/athens_time.dart';
@@ -13,6 +14,8 @@ import 'ui/app_scope.dart';
 import 'ui/ask_screen.dart';
 import 'ui/auth_screens.dart';
 import 'ui/home_screen.dart';
+import 'ui/map/carpool_map.dart';
+import 'ui/map/map_spec.dart';
 import 'ui/publish_screen.dart';
 import 'ui/request_screen.dart';
 import 'ui/search_screen.dart';
@@ -28,6 +31,13 @@ final GlobalKey<NavigatorState> carpoolNavigatorKey =
 /// Tells screens when a pushed screen closes, so the home lists read again.
 final RouteObserver<ModalRoute<void>> carpoolRouteObserver =
     RouteObserver<ModalRoute<void>>();
+
+/// Where platform deep links come from. The app listens to [DeepLinks]; an
+/// end-to-end scenario swaps this for a controller it can fire links at.
+typedef LinkListener = Future<void> Function(void Function(Uri uri) onLink);
+
+/// Shares a text. Production opens the system sheet; a scenario records it.
+typedef ShareText = Future<void> Function(String text);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,10 +83,29 @@ class _MissingApiUrl extends StatelessWidget {
 /// Screens are pushed on top of the home screen rather than switched between,
 /// so nobody loses their place in the map when a driver is answered.
 class CarpoolApp extends StatefulWidget {
-  const CarpoolApp({super.key, required this.baseUrl});
+  const CarpoolApp({
+    super.key,
+    required this.baseUrl,
+    this.client,
+    this.tokens,
+    this.pushTokens,
+    this.mapBuilder = carpoolMap,
+    this.listenLinks = DeepLinks.listen,
+    this.shareText,
+  });
 
   /// The server this build talks to; see `requireApiUrl`.
   final String baseUrl;
+
+  /// Optional seams for end-to-end tests: the real app passes none of these,
+  /// except the defaults above. A scenario gives its fake HTTP client, memory
+  /// session, recorded map and link source so it starts clean.
+  final http.Client? client;
+  final TokenStore? tokens;
+  final PushTokenStore? pushTokens;
+  final MapBuilder mapBuilder;
+  final LinkListener listenLinks;
+  final ShareText? shareText;
 
   @override
   State<CarpoolApp> createState() => _CarpoolAppState();
@@ -103,15 +132,16 @@ class _CarpoolAppState extends State<CarpoolApp> {
     super.initState();
     _api = Api(
       baseUrl: widget.baseUrl,
-      tokens: SecureTokenStore(),
-      pushTokens: SecurePushTokenStore(),
+      tokens: widget.tokens ?? SecureTokenStore(),
+      pushTokens: widget.pushTokens ?? SecurePushTokenStore(),
+      client: widget.client,
       onSessionEnded: _onSessionEnded,
     );
     _taps = TapRouter(readRequest: _api.requestStatus, open: _openRoute);
     // Registered before the session is read: the callback is what a tap needs,
     // and the tap may have launched the app.
     Push.listen(_taps.handle);
-    DeepLinks.listen(_handleDeepLink);
+    widget.listenLinks(_handleDeepLink);
     _restoreSession();
   }
 
@@ -241,6 +271,8 @@ class _CarpoolAppState extends State<CarpoolApp> {
     builder: (_) => TripScreen(
       api: _api,
       tripId: id,
+      mapBuilder: widget.mapBuilder,
+      share: widget.shareText,
       onStartDrive: _startDrive,
       onEndDrive: (trip) => DriveTracker.stop(_api, trip.id),
     ),
@@ -258,6 +290,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
       builder: (_) => AskScreen(
         api: _api,
         askId: id,
+        mapBuilder: widget.mapBuilder,
         // This ask's own route, not whatever a notification pushed on top
         // while the yes was on the wire.
         onAccepted: (tripId) {
@@ -295,6 +328,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
       MaterialPageRoute<void>(
         builder: (_) => PublishScreen(
           api: _api,
+          mapBuilder: widget.mapBuilder,
           onPublished: (result) {
             final id = result.firstOccurrenceId;
             if (id != null) _openTrip(id);
@@ -337,6 +371,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
             : signedIn
             ? HomeScreen(
                 api: _api,
+                mapBuilder: widget.mapBuilder,
                 routeObserver: carpoolRouteObserver,
                 onOpenTrip: _openTrip,
                 onOpenAsk: _openAsk,
