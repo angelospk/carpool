@@ -1,17 +1,27 @@
-# carpool
+# Carpool Flutter
 
-A new Flutter project.
+The Flutter rewrite of the Carpool app. It installs next to the Expo app
+(`gr.carpool.app.flutter` vs `gr.carpool.app`) and talks to the same Go API.
 
-## Getting Started
+```bash
+flutter pub get
+flutter analyze
+flutter test
+./tool/e2e.sh                 # all scenarios on an Android emulator
+E2E_SMOKE=1 ./tool/e2e.sh     # the PR smoke subset
+E2E_VIDEO=1 ./tool/e2e.sh integration_test/trip_chat_test.dart
+```
 
-This project is a starting point for a Flutter application.
+## End-to-end tests
 
-A few resources to get you started if this is your first Flutter project:
+`integration_test/` runs the whole app on an Android emulator
+(`tool/e2e.sh`), its HTTP answered by the fake backend in
+`integration_test/backends.dart`; `harness.dart` provides `net.on(...)`,
+`net.offline`, `net.missing`, recorded date/time fixtures around Europe/Athens
+and the wait/scroll helpers. The same rule as the other apps applies: a change
+to UI or behaviour adds or extends a scenario, `tool/e2e.sh` passes, and the new
+test fails without the change. One scenario per file; each file is its own
+launch. Films go to `build/e2e-video/<scenario>_test.mp4`.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The manual two-Android-phone checklist is [../docs/TEST-CHECKLIST.md](../docs/TEST-CHECKLIST.md).
+The full PR gate is listed in [../README.md](../README.md#gate-for-every-flutter-pr).

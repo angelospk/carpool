@@ -1,0 +1,97 @@
+// Phone → OTP → sign-up with an invite code, then sign out and sign back in
+// with the same number: a wrong code is refused and the right one opens home.
+import 'package:carpool/core/athens_time.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+
+import 'backends.dart';
+import 'fixtures.dart';
+import 'harness.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() {
+    ensureAthensTime();
+    initAthensTime();
+  });
+
+  testWidgets('phone OTP signs up with an invite, then signs back in', (
+    t,
+  ) async {
+    final e = E2E(t);
+    e.backend.requiredInvite = 'AB12CD';
+    await e.startSignedOut();
+
+    await waitFor(t, find.text('Ο αριθμός σου'));
+    await typeInto(t, find.byType(TextField), '6900000001');
+    await dismissKeyboard(t);
+    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+    await waitFor(t, find.text('Ο κωδικός'));
+    expect(
+      t.widget<TextField>(find.byType(TextField)).controller!.text,
+      '123456',
+      reason: 'DEV_MODE fills the code the server returned',
+    );
+    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+
+    await waitFor(t, find.text('Πες μας λίγα για σένα'));
+    await typeInto(t, find.byType(TextField).first, 'Ελένη Τεστ');
+    await dismissKeyboard(t);
+    await tapOn(t, find.text('Αναζήτηση'));
+    await pickPlace(t, typed: 'Φερ', name: 'Φέρες');
+    await waitFor(t, find.text('Φέρες · Έβρος'));
+
+    await scrollAndTap(t, find.text('Διάλεξε'));
+    await waitFor(t, find.text('ΟΚ'));
+    await tapOn(t, find.text('ΟΚ'));
+    await dismissKeyboard(t);
+
+    final invite = find.byType(TextField).last;
+    await bringIntoView(t, invite);
+    await typeInto(t, invite, 'ab12cd');
+    await dismissKeyboard(t);
+    await scrollAndTap(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+
+    await waitFor(t, find.text('Θέλω θέση'));
+    expect(e.backend.usersByPhone['+306900000001']?.name, 'Ελένη Τεστ');
+    expect(e.backend.usersByPhone['+306900000001']?.homePlaceId, 'pl-feres');
+
+    // Sign out through the profile, then sign in again: wrong code first.
+    await openTab(t, 'Προφίλ');
+    await waitFor(t, find.text('Το προφίλ σου'));
+    await scrollAndTap(t, find.text('Αποσύνδεση'));
+    await waitFor(t, find.byType(AlertDialog));
+    await tapOn(
+      t,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Αποσύνδεση'),
+      ),
+    );
+    await waitFor(t, find.text('Ο αριθμός σου'));
+
+    await typeInto(t, find.byType(TextField), '6900000001');
+    await dismissKeyboard(t);
+    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+    await waitFor(t, find.text('Ο κωδικός'));
+    await typeInto(t, find.byType(TextField), '000000');
+    await dismissKeyboard(t);
+    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+    await waitFor(t, find.text('Λάθος ή ληγμένος κωδικός'));
+
+    await typeInto(t, find.byType(TextField), '123456');
+    expect(
+      t.widget<TextField>(find.byType(TextField)).controller!.text,
+      '123456',
+    );
+    await dismissKeyboard(t);
+    await idle(t, const Duration(milliseconds: 300));
+    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+    await waitFor(t, find.text('Θέλω θέση'));
+    expect(find.text('Ελένη'), findsWidgets);
+
+    expectNoMissing(e.net);
+    await endFilm(t);
+  });
+}

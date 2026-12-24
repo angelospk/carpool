@@ -121,6 +121,56 @@ scripts/build-osrm.sh osrm-data/evros-buffered.osm.pbf
 
 Preprocessing peaks around 5.7 GB for whole Greece, so it runs off the server.
 
+## End-to-end tests (`app_flutter/tool/e2e.sh`)
+
+The Flutter rewrite has the same pipeline as `athens-transit-app`: the whole
+app runs on an Android emulator, and a fake backend written in Dart answers
+every HTTP request. The answers are built around the current time in
+Europe/Athens, with fixtures in `app_flutter/integration_test/fixtures.dart`, so
+a scenario never goes stale.
+
+- A change to UI or behaviour adds or extends a scenario in
+  `app_flutter/integration_test/`, then `app_flutter/tool/e2e.sh` passes before
+  the work is done. Check that the new test fails without the change.
+- One scenario per file: each file is its own launch of the app. The current
+  files are `auth_otp`, `driver_vehicle_publish`, `passenger_request_match`,
+  `driver_accept_decline_refusals`, `trip_pickup_meeting_point`, `trip_chat`,
+  `offline_stale_booking_and_relaunch`, `cancel_passenger_and_driver`,
+  `request_no_driver_retry`, `history_complete_rate_again` and
+  `deep_link_route_and_trip_share`.
+- Stage a case on the fake backend: `net.on(pattern, answer)` (a later rule
+  wins), `net.offline` (requests fail as with no network), and `net.missing`
+  lists URLs nothing answered. The stateful `CarpoolBackend` holds both roles'
+  state, so the two-role flows (accept/decline, chat, cancelling, rating) run
+  without a server; the real PostGIS + OSRM stack stays covered by
+  `scripts/e2e.sh` and the two-phone checklist.
+- To film a flow: `E2E_VIDEO=1 app_flutter/tool/e2e.sh
+  integration_test/<scenario>_test.dart` writes
+  `app_flutter/build/e2e-video/<scenario>_test.mp4`.
+- With no emulator up, `tool/e2e.sh` boots AVD `$E2E_AVD` (default `qa36`) in a
+  windowless mode and shuts that one down at the end. An emulator already up
+  stays up. `E2E_SMOKE=1` runs the PR smoke subset; CI (`flutter-apk.yml`) runs
+  that on PR/push and the full suite nightly.
+- While Expo and Flutter coexist, the API must serve both: the gate runs
+  `cd app && npm run check` (also a CI job in `flutter-apk.yml`) and
+  `scripts/e2e.sh` against the shared Go API. A Flutter change that breaks the
+  Expo app does not pass the gate.
+
+### Gate for every Flutter PR
+
+Run these and record the results in the PR body:
+
+```bash
+make check
+make test-race
+scripts/e2e.sh                 # against a local API + PostGIS + OSRM, DEV_MODE
+(cd app && npm run check)      # Expo still builds and passes on the shared API
+(cd app_flutter && flutter analyze && flutter test)
+app_flutter/tool/e2e.sh        # or E2E_SMOKE=1 locally; all 11 in CI nightly
+```
+
+The manual two-phone check is [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
+
 ## Recent work
 
 ### Cost sharing was quietly turning into profit
@@ -252,6 +302,7 @@ internal/
   store/          pgx repositories and migrations
   ws/             in-process websocket hub
 app/              the Expo app (expo-router)
+app_flutter/      the Flutter app; E2E in integration_test/ and tool/e2e.sh
 scripts/          dev-lan and demo seed, OSRM build, e2e, backup, restore drill
 fixtures/         region boundaries (OSM, ODbL)
 ```
@@ -259,6 +310,7 @@ fixtures/         region boundaries (OSM, ODbL)
 ## Docs
 
 - [docs/pricing.md](docs/pricing.md) — how a price is arrived at, and why
+- [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md) — the two-Android manual check before the pilot
 - [docs/research/sources.md](docs/research/sources.md) — the outside sources, with checked claims kept apart from reported ones
 - [docs/legal/](docs/legal/) — terms, privacy notice, and what is still unbuilt
 

@@ -250,14 +250,23 @@ func TestAPricingModeMustBeOneTheAppKnows(t *testing.T) {
 	token, _ := h.signUp("+306901000010", "Οδηγός")
 	h.becomeDriver(token)
 
-	route := func(mode any) map[string]any {
+	// The duplicate-route rule refuses a second active route with the same
+	// ends, day and hours. Each pricing mode needs its own departure slot so
+	// the test exercises four publishes rather than colliding with itself.
+	windows := [][2]string{
+		{"07:30", "08:00"},
+		{"08:30", "09:00"},
+		{"09:30", "10:00"},
+		{"10:30", "11:00"},
+	}
+	route := func(mode any, slot int) map[string]any {
 		body := map[string]any{
 			"origin_lon": 25.80, "origin_lat": 40.85,
 			"destination_lon": 26.00, "destination_lat": 40.85,
 			"origin_label": "A", "destination_label": "B",
 			"seats": 3, "kind": "oneoff",
 			"oneoff_date":     h.clock.Now().Add(48 * time.Hour).Format("2006-01-02"),
-			"depart_earliest": "07:30", "depart_latest": "08:00",
+			"depart_earliest": windows[slot][0], "depart_latest": windows[slot][1],
 		}
 		if mode != nil {
 			body["pricing_mode"] = mode
@@ -265,7 +274,7 @@ func TestAPricingModeMustBeOneTheAppKnows(t *testing.T) {
 		return body
 	}
 
-	rec := h.do(http.MethodPost, "/v1/routes", route("whatever"), token)
+	rec := h.do(http.MethodPost, "/v1/routes", route("whatever", 0), token)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown mode gave %d, want 400", rec.Code)
 	} else if code := h.errorCode(rec); code != "invalid_pricing_mode" {
@@ -274,8 +283,8 @@ func TestAPricingModeMustBeOneTheAppKnows(t *testing.T) {
 
 	// Every mode the app can choose publishes, and so does the client that has
 	// never heard of the field.
-	for _, mode := range []any{nil, "formula", "free_contribution", "free"} {
-		rec := h.do(http.MethodPost, "/v1/routes", route(mode), token)
+	for i, mode := range []any{nil, "formula", "free_contribution", "free"} {
+		rec := h.do(http.MethodPost, "/v1/routes", route(mode, i), token)
 		if rec.Code != http.StatusCreated {
 			t.Errorf("pricing_mode %v gave %d: %s", mode, rec.Code, rec.Body.String())
 		}
