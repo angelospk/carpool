@@ -60,6 +60,9 @@ const (
 	DriveNudge Event = "drive_nudge"
 	// PassengerHere reaches a driver on a drive: a passenger is at the pickup.
 	PassengerHere Event = "passenger_here"
+	// MeetingProposed reaches a passenger whose driver proposed another place
+	// to meet.
+	MeetingProposed Event = "meeting_proposed"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -73,6 +76,7 @@ func All() []Event {
 		DriveRetimed,
 		DriveNudge,
 		PassengerHere,
+		MeetingProposed,
 	}
 }
 
@@ -127,6 +131,10 @@ func (p Payload) Validate() error {
 		}
 		if p.Count < 1 {
 			return fmt.Errorf("notices: %s is about nobody", p.Event)
+		}
+	case MeetingProposed:
+		if p.RequestID == nil || *p.RequestID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no request", p.Event)
 		}
 	case AskCreated:
 		if p.AskID == nil || *p.AskID == uuid.Nil {
@@ -197,6 +205,16 @@ func Ask(driver, ask, occurrence, request uuid.UUID, detourMin float64, drive bo
 	return message(Payload{Event: AskCreated, RecipientID: driver, AskID: &ask,
 		OccurrenceID: &occurrence, RequestID: &request, DetourMin: detourMin, Drive: drive},
 		"ask:"+ask.String())
+}
+
+// Proposal builds the notice for a passenger whose driver proposed another
+// place to meet. Each proposal is its own message.
+func Proposal(passenger, proposal, request uuid.UUID) (outbox.Message, error) {
+	if request == uuid.Nil {
+		return outbox.Message{}, fmt.Errorf("notices: %s names no request", MeetingProposed)
+	}
+	return message(Payload{Event: MeetingProposed, RecipientID: passenger, RequestID: &request},
+		"proposal:"+proposal.String())
 }
 
 // Retimed builds the notice for a passenger whose driver has pinned the

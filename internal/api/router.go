@@ -358,6 +358,9 @@ func NewRouter(deps Deps) http.Handler {
 				r.Get("/asks/{id}", deps.handleGetAsk)
 				r.Post("/asks/{id}/accept", deps.handleAcceptAsk)
 				r.Post("/asks/{id}/decline", deps.handleDeclineAsk)
+				r.Post("/asks/{id}/proposal", deps.handleProposePoint)
+				r.Post("/requests/{id}/proposal/accept", deps.handleAcceptPoint)
+				r.Delete("/requests/{id}/proposal", deps.handleRejectPoint)
 			}
 
 			// Guarded on its own collaborator: the handler dereferences

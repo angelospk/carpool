@@ -37,6 +37,9 @@ type PendingAsk struct {
 	PickupLon        float64
 	PickupLat        float64
 	PickupAt         time.Time
+	// ProposedLabel is the meeting point the driver proposed and the passenger
+	// has not answered; empty for none.
+	ProposedLabel string
 }
 
 // PendingAsks lists the asks still waiting on this driver, soonest to lapse
@@ -77,7 +80,8 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		       r.seats, o.depart_earliest, a.expires_at,
 		       ST_X(a.pickup_point), ST_Y(a.pickup_point),
 		       o.depart_earliest + ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, a.pickup_point))
-		                           * o.route_min * interval '1 minute'
+		                           * o.route_min * interval '1 minute',
+		       coalesce((SELECT p.label FROM ask_proposals p WHERE p.ask_id = a.id), '')
 		FROM asks a
 		JOIN ride_requests r    ON r.id = a.request_id
 		JOIN users u            ON u.id = r.passenger_id
@@ -111,7 +115,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 			&a.PhotoVersion, &a.Rating, &a.RatingCount, &a.Luggage, &a.LuggageCount, &a.WindowStart, &a.WindowEnd,
 			&a.OriginLabel, &a.DestinationLabel,
 			&a.DetourMin, &a.DetourKm, &a.PriceEUR, &a.Seats, &a.DepartEarliest, &a.ExpiresAt,
-			&a.PickupLon, &a.PickupLat, &a.PickupAt); err != nil {
+			&a.PickupLon, &a.PickupLat, &a.PickupAt, &a.ProposedLabel); err != nil {
 			return nil, fmt.Errorf("store: scanning ask: %w", err)
 		}
 		out = append(out, a)

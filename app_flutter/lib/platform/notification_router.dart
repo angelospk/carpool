@@ -149,6 +149,11 @@ class TapRouter {
     switch (tap.event) {
       case 'ask_created':
         return (route: _ask(tap.askId), settled: true);
+      case 'meeting_proposed':
+        return (
+          route: tap.requestId.isEmpty ? '' : '/request/${tap.requestId}',
+          settled: true
+        );
       case 'booking_confirmed':
       case 'booking_cancelled_for_passenger':
         // The server decides what is current: a late cancellation must not

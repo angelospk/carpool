@@ -17,6 +17,12 @@ import (
 // different message for each, so they must not collapse into one code.
 func askErrorStatus(err error) (int, string, string) {
 	switch {
+	case errors.Is(err, asks.ErrProposalChanged):
+		return http.StatusConflict, "proposal_changed", "the driver changed the meeting point"
+	case errors.Is(err, asks.ErrPointTooFar):
+		return http.StatusBadRequest, "point_too_far", "that point is too far from where the passenger is"
+	case errors.Is(err, asks.ErrPointDoesNotFit):
+		return http.StatusConflict, "point_does_not_fit", "the car cannot go by that point"
 	// Somebody else's ask and one that does not exist are one answer: a 403
 	// here would tell a caller holding an id which of the two it is.
 	case errors.Is(err, asks.ErrNotYours), errors.Is(err, asks.ErrAskNotFound):
@@ -174,5 +180,6 @@ func (d Deps) askJSON(a store.PendingAsk, shared []string) map[string]any {
 		"pickup_lon":             a.PickupLon,
 		"pickup_lat":             a.PickupLat,
 		"pickup_at":              d.inZone(a.PickupAt),
+		"proposed_label":         a.ProposedLabel,
 	}
 }

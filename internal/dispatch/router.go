@@ -306,7 +306,7 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	}
 	if err := (notices.Payload{
 		Event: p.Event, RecipientID: p.RecipientID,
-		BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
+		RequestID: p.RequestID, BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
 	}).Validate(); err != nil {
 		return uuid.Nil, "", "", err
 	}
@@ -333,7 +333,7 @@ func (p *pushPayload) upgradeLegacy() {
 // as the single booking contract.
 func (p pushPayload) hasContract() bool {
 	switch p.Event {
-	case notices.AskCreated, notices.BookingConfirmed,
+	case notices.AskCreated, notices.BookingConfirmed, notices.MeetingProposed,
 		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
 		return true
 	}
@@ -431,6 +431,9 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 		// The body names the detour, which only the payload knows: see
 		// notification.
 		return "Νέο αίτημα διαδρομής", "", true
+	case notices.MeetingProposed:
+		return "Ο οδηγός πρότεινε άλλο σημείο",
+			"Πες ναι ή όχι για να κλείσει η θέση.", true
 	case notices.PassengerHere:
 		return "Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.", true

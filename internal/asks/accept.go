@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/clock"
+	"carpool/internal/geo"
 	"carpool/internal/match"
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
@@ -141,8 +142,12 @@ func (s *Service) WithRouter(r match.Router) *Service {
 // themselves (offered_by = 'driver', written before reverse offers were
 // removed) is not answered here.
 func (s *Service) Accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.UUID, error) {
+	return s.acceptAt(ctx, askID, driverID, nil)
+}
+
+func (s *Service) acceptAt(ctx context.Context, askID, driverID uuid.UUID, at *pickupOverride) (uuid.UUID, error) {
 	for attempt := 0; attempt < acceptAttempts; attempt++ {
-		bookingID, err := s.accept(ctx, askID, driverID)
+		bookingID, err := s.accept(ctx, askID, driverID, at)
 		if !errors.Is(err, errPlanMoved) {
 			return bookingID, err
 		}
@@ -150,7 +155,7 @@ func (s *Service) Accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 	return uuid.Nil, ErrBusy
 }
 
-func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.UUID, error) {
+func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pickupOverride) (uuid.UUID, error) {
 	// Read the version the ask was quoted against and the one the plan is at,
 	// then verify and route outside any transaction.
 	var (
@@ -205,7 +210,11 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		}
 	}
 
-	plan, err := s.planRequotes(ctx, preOccurrence, askID, planVersion)
+	var moved *geo.Point
+	if at != nil {
+		moved = &at.point
+	}
+	plan, err := s.planRequotes(ctx, preOccurrence, askID, planVersion, moved)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -321,11 +330,23 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		expiresAt  time.Time
 		askVersion int
 	)
+	var offeredPrice float64
 	err = tx.QueryRow(ctx, `
-		SELECT status, expires_at, itinerary_version FROM asks WHERE id = $1 FOR UPDATE`,
-		askID).Scan(&askState, &expiresAt, &askVersion)
+		SELECT status, expires_at, itinerary_version, suggested_price_eur::float8 FROM asks WHERE id = $1 FOR UPDATE`,
+		askID).Scan(&askState, &expiresAt, &askVersion, &offeredPrice)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: locking ask: %w", err)
+	}
+	// Read under the ask's lock: proposing takes it too.
+	if at != nil {
+		var current bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ask_proposals WHERE id = $1 AND ask_id = $2)`,
+			at.proposalID, askID).Scan(&current); err != nil {
+			return uuid.Nil, fmt.Errorf("asks: reading the meeting point: %w", err)
+		}
+		if !current {
+			return uuid.Nil, ErrProposalChanged
+		}
 	}
 
 	// Revalidate everything now that the rows are held.
@@ -400,9 +421,14 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 	// Quoted against another plan: something else moved it (a drive, a
 	// standing arrangement) and this offer was not re-quoted then. It was
 	// routed against the plan as it stands before the lock.
-	if askVersion != version {
+	// An agreed point is routed like a stale quote: it was never priced.
+	requote := askVersion != version || at != nil
+	if requote {
 		if plan.self == nil {
 			return uuid.Nil, errPlanMoved
+		}
+		if !plan.self.fits && at != nil {
+			return uuid.Nil, ErrPointDoesNotFit
 		}
 		if !plan.self.fits {
 			return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrStaleItinerary)
@@ -423,10 +449,21 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 	if luggageFree < luggage {
 		return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrNoLuggageRoom)
 	}
-	if askVersion != version {
+	if requote {
 		if err := applyQuote(ctx, tx, askID, *plan.self, version); err != nil {
 			return uuid.Nil, err
 		}
+	}
+	if at != nil {
+		if _, err := tx.Exec(ctx, `
+			UPDATE asks SET pickup_point = ST_SetSRID(ST_MakePoint($2, $3), 4326),
+			       suggested_price_eur = LEAST(suggested_price_eur, $4::numeric)
+			 WHERE id = $1`, askID, at.point.Lon, at.point.Lat, offeredPrice); err != nil {
+			return uuid.Nil, fmt.Errorf("asks: moving the pickup: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM ask_proposals WHERE ask_id = $1`, askID); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: clearing the meeting point: %w", err)
 	}
 
 	var bookingID uuid.UUID

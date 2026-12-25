@@ -111,7 +111,7 @@ func TestGetRequestJSONShape(t *testing.T) {
 	wantKeys := []string{
 		"ask_expires_at", "asked", "booking_id", "depart_earliest", "destination_label",
 		"destination_lat", "destination_lon", "driver_name", "id", "occurrence_id",
-		"origin_label", "origin_lat", "origin_lon", "seats", "server_time", "status",
+		"origin_label", "origin_lat", "origin_lon", "proposal", "seats", "server_time", "status",
 		"window_end", "window_start",
 	}
 	read := func(requestID string) map[string]json.RawMessage {

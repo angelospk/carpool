@@ -89,7 +89,9 @@ type pendingOffer struct {
 
 // planRequotes routes the accepted ask (if stale) and every other pending ask
 // on the occurrence against the plan they would join.
-func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUID, version int) (requotePlan, error) {
+func (s *Service) planRequotes(
+	ctx context.Context, occurrenceID, askID uuid.UUID, version int, pickup *geo.Point,
+) (requotePlan, error) {
 	plan := requotePlan{version: version, others: map[uuid.UUID]quote{}, passengers: map[uuid.UUID]bool{}}
 
 	var budget match.Budget
@@ -135,6 +137,10 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	if self == nil {
 		// No longer pending; the locked re-read says so with the right error.
 		return plan, nil
+	}
+
+	if pickup != nil {
+		self.pickup, self.version = *pickup, -1
 	}
 
 	itin, err := s.itinerary(ctx, occurrenceID)

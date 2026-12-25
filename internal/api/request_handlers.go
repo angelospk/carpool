@@ -398,6 +398,13 @@ func (d Deps) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body["asked"] = asked
+	proposal, err := store.ProposalFor(r.Context(), d.Pool, requestID, now)
+	if err != nil {
+		slog.Error("reading the meeting point", "request", requestID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal", "could not read the request")
+		return
+	}
+	body["proposal"] = proposal
 	body["server_time"] = d.inZone(now)
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, body)

@@ -55,6 +55,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"Ο οδηγός είπε πότε φεύγει",
 			"Άνοιξε τη διαδρομή για να δεις πότε περνά από το σημείο σου.",
 		},
+		notices.MeetingProposed: {
+			"Ο οδηγός πρότεινε άλλο σημείο",
+			"Πες ναι ή όχι για να κλείσει η θέση.",
+		},
 		notices.PassengerHere: {
 			"Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.",
@@ -119,6 +123,8 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 				field = "occurrence_id"
 			case notices.AskCreated:
 				field = "ask_id"
+			case notices.MeetingProposed:
+				field = "request_id"
 			}
 			if got.Data[field] != resource.String() {
 				t.Errorf("carried %s %v, want %s", field, got.Data[field], resource)
@@ -130,7 +136,7 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			// event has none, which TestTheBookingNoticesReachTheDeviceAsOneContract
 			// checks exactly.
 			switch event {
-			case notices.BookingConfirmed, notices.AskCreated,
+			case notices.BookingConfirmed, notices.AskCreated, notices.MeetingProposed,
 				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
 				return
 			}
@@ -157,6 +163,8 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 		return notices.Nudge(recipient, resource, 2)
 	case notices.PassengerHere:
 		return notices.Here(recipient, resource)
+	case notices.MeetingProposed:
+		return notices.Proposal(recipient, uuid.New(), resource)
 	}
 	return outbox.Message{}, errors.New("no builder for " + string(event))
 }

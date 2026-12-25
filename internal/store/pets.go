@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -79,4 +81,37 @@ func AskedDrivers(ctx context.Context, pool *pgxpool.Pool, requestID uuid.UUID, 
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// Proposal is a meeting point a driver proposed, as the passenger sees it.
+type Proposal struct {
+	ID        uuid.UUID `json:"id"`
+	AskID     uuid.UUID `json:"ask_id"`
+	Label     string    `json:"label"`
+	Lon       float64   `json:"lon"`
+	Lat       float64   `json:"lat"`
+	WalkM     int       `json:"walk_m"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// ProposalFor returns the point waiting for the passenger's answer on a
+// request, or nil.
+func ProposalFor(ctx context.Context, pool *pgxpool.Pool, requestID uuid.UUID, now time.Time) (*Proposal, error) {
+	var p Proposal
+	err := pool.QueryRow(ctx, `
+		SELECT p.id, a.id, p.label, ST_X(p.point), ST_Y(p.point),
+		       ST_Distance(rr.origin::geography, p.point::geography)::int, a.expires_at
+		  FROM ask_proposals p
+		  JOIN asks a ON a.id = p.ask_id
+		  JOIN ride_requests rr ON rr.id = a.request_id
+		 WHERE a.request_id = $1 AND a.status = 'pending' AND a.expires_at > $2
+		 ORDER BY p.created_at DESC LIMIT 1`, requestID, now).
+		Scan(&p.ID, &p.AskID, &p.Label, &p.Lon, &p.Lat, &p.WalkM, &p.ExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("store: reading the meeting point: %w", err)
+	}
+	return &p, nil
 }
