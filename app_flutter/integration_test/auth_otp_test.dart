@@ -89,7 +89,8 @@ void main() {
     await idle(t, const Duration(milliseconds: 300));
     await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
     await waitFor(t, find.text('Θέλω θέση'));
-    expect(find.text('Ελένη'), findsWidgets);
+    await openTab(t, 'Εγώ');
+    await waitFor(t, find.textContaining('Ελένη'));
 
     expectNoMissing(e.net);
     await endFilm(t);

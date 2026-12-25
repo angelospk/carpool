@@ -24,7 +24,7 @@ void main() {
     await e.startSignedIn('+306900000022', name: 'Γιώργος');
 
     await waitFor(t, find.text('Πού πας;'));
-    await tapOn(t, find.text('Θέλω θέση').first);
+    await tapOn(t, find.text('Πού πας;'));
     await waitFor(t, find.text('Πού θες να πας;'));
     await pickBothPlaces(t);
     await scrollAndTap(

@@ -25,6 +25,7 @@ void main() {
 
     await waitFor(t, find.text('Πού πας;'));
     await tapOn(t, find.text('Έχω θέση').first);
+    await tapOn(t, find.text('Πού πας;'));
     await waitFor(t, find.text('Γράψε μια πόλη ή χωριό').first);
 
     // No car yet: add it from the offer.

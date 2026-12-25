@@ -33,18 +33,20 @@ class NoContent {
 ///
 /// A key in [holds] answers only once its completer completes, to catch what
 /// the screen does while a request is still out.
-({Api api, List<String> calls, Map<String, Object?> bodies}) fakeApi(
+({Api api, List<String> calls, Map<String, Object?> bodies, Map<String, String> queries}) fakeApi(
   Map<String, Object> routes, {
   Map<String, Completer<void>> holds = const {},
 }) {
   final calls = <String>[];
   final bodies = <String, Object?>{};
+  final queries = <String, String>{};
   final api = Api(
     baseUrl: 'http://api',
     tokens: MemoryTokenStore(access: 'a', refresh: 'r'),
     client: MockClient((req) async {
       final key = '${req.method} ${req.url.path}';
       calls.add(key);
+      queries[key] = req.url.query;
       bodies[key] = req.body.isEmpty ? null : jsonDecode(req.body);
       await holds[key]?.future;
       final body = routes[key];
@@ -58,7 +60,7 @@ class NoContent {
           headers: {'content-type': 'application/json; charset=utf-8'});
     }),
   );
-  return (api: api, calls: calls, bodies: bodies);
+  return (api: api, calls: calls, bodies: bodies, queries: queries);
 }
 
 Future<void> bigPhone(WidgetTester tester) async {

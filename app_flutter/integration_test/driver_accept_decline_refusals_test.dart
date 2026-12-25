@@ -38,11 +38,19 @@ void main() {
     await e.startSignedIn('+306900000021', name: 'Νίκος');
 
     await waitFor(t, find.text('Γιώργος ζητά θέση'));
+    // At the wheel: the same question, answered later.
+    await scrollAndTap(t, find.text('Οδηγώ'));
+    await waitFor(t, find.textContaining('Γιώργος: στον δρόμο σου'));
+    await tapOn(t, find.text('Αργότερα'));
+    await waitFor(t, find.text('Κανένα αίτημα τώρα'));
+    expect(first.status, 'pending');
+    await pressBack(t);
+    await waitFor(t, find.text('Γιώργος ζητά θέση'));
     await tapOn(t, buttonWithText('Απάντησε').first);
-    await waitFor(t, find.text('Νέο αίτημα'));
+    await waitFor(t, find.text('Παίρνεις μαζί σου;'));
     await waitFor(t, find.text('Γιώργος'));
     expect(find.text('+6′'), findsOneWidget);
-    expect(find.text('3,50 €'), findsOneWidget);
+    expect(find.text('έως 3,50 €'), findsOneWidget);
     expect(e.map.last.pins.where((p) => p.kind == PinKind.pickup), isNotEmpty);
     await scrollAndTap(t, buttonWithText('Δέχομαι'));
     await waitFor(t, find.text('Η διαδρομή σου'));
@@ -61,7 +69,7 @@ void main() {
     await refreshHome(t);
     await waitFor(t, find.text('Μαρία ζητά θέση'));
     await tapOn(t, buttonWithText('Απάντησε').first);
-    await waitFor(t, find.text('Νέο αίτημα'));
+    await waitFor(t, find.text('Παίρνεις μαζί σου;'));
     await waitFor(t, find.text('Μαρία'));
     await tapOn(t, find.text('Δεν μπορώ'));
     await waitUntil(
@@ -84,7 +92,7 @@ void main() {
     await refreshHome(t);
     await waitFor(t, find.text('Σοφία ζητά θέση'));
     await tapOn(t, buttonWithText('Απάντησε').first);
-    await waitFor(t, find.text('Νέο αίτημα'));
+    await waitFor(t, find.text('Παίρνεις μαζί σου;'));
     await scrollAndTap(t, buttonWithText('Δέχομαι'));
     await waitFor(t, find.textContaining('Δεν υπάρχουν ελεύθερες θέσεις'));
     expect(find.text('Δέχομαι'), findsNothing);
@@ -105,7 +113,7 @@ void main() {
     await refreshHome(t);
     await waitFor(t, find.text('Ελένη ζητά θέση'));
     await tapOn(t, buttonWithText('Απάντησε').first);
-    await waitFor(t, find.text('Νέο αίτημα'));
+    await waitFor(t, find.text('Παίρνεις μαζί σου;'));
     await scrollAndTap(t, buttonWithText('Δέχομαι'));
     await waitFor(t, find.textContaining('Η ερώτηση έληξε'));
     expect(find.text('Δέχομαι'), findsNothing);

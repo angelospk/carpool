@@ -109,7 +109,12 @@ class RoadSign extends StatelessWidget {
               ),
               if (right != null) ...[
                 const SizedBox(width: 12),
-                Column(
+                // Never more than this: the place name is what must be read.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -134,6 +139,8 @@ class RoadSign extends StatelessWidget {
                         ),
                       ),
                   ],
+                    ),
+                  ),
                 ),
               ],
             ],

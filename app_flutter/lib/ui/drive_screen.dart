@@ -34,7 +34,7 @@ class DriveScreen extends StatefulWidget {
   State<DriveScreen> createState() => _DriveScreenState();
 }
 
-class _DriveScreenState extends State<DriveScreen> {
+class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
   List<PendingAsk> _asks = const [];
   final Set<String> _later = {};
   Timer? _timer;
@@ -42,29 +42,49 @@ class _DriveScreenState extends State<DriveScreen> {
   bool _failed = false;
   String? _note;
 
+  /// Only the answer to the latest read counts.
+  int _reads = 0;
+
   @override
   void initState() {
     super.initState();
-    _read();
-    _timer = Timer.periodic(widget.poll, (_) => _read());
+    WidgetsBinding.instance.addObserver(this);
+    _start();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _start();
+    } else {
+      _timer?.cancel();
+    }
+  }
+
+  void _start() {
+    _timer?.cancel();
+    _timer = Timer.periodic(widget.poll, (_) => _read());
+    _read();
+  }
+
   Future<void> _read() async {
+    final read = ++_reads;
     try {
       final asks = await widget.api.pendingAsks();
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
       setState(() {
         _asks = asks.where((a) => a.occurrenceId == widget.tripId).toList();
         _failed = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && read == _reads) setState(() => _failed = true);
     }
   }
 
@@ -91,8 +111,10 @@ class _DriveScreenState extends State<DriveScreen> {
       _later.add(ask.id);
       _note = yes ? 'Κλείστηκε: ${ask.passengerName}' : null;
     } catch (e) {
-      // Whatever the refusal, this question is not asked again.
-      if (e is ApiException) _later.add(ask.id);
+      // A refusal is final; a failure to reach the server is not.
+      if (e is ApiException && const [403, 404, 409, 410].contains(e.status)) {
+        _later.add(ask.id);
+      }
       _note = failureText(e);
     }
     if (mounted) setState(() => _busy = false);

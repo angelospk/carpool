@@ -865,6 +865,19 @@ class CarpoolBackend {
       final q = r.url.queryParameters['q'] ?? '';
       return json({'places': _searchPlaces(q)});
     }
+    if (method == 'GET' && path == '/v1/places/popular') {
+      _user(r);
+      return json({'places': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/asks/pending') {
+      final user = _user(r);
+      return json({
+        'asks': [
+          for (final ask in asks.values)
+            if (ask.status == 'pending' && trips[ask.tripId]?.driverId == user.id) _askJson(ask),
+        ],
+      });
+    }
     if (method == 'GET' && path == '/v1/home') {
       final user = _user(r);
       return json(_homeJson(user));

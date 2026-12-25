@@ -54,7 +54,7 @@ class Rig {
     router = TapRouter(readRequest: fake.api.requestStatus, open: opened.add);
   }
 
-  final ({Api api, List<String> calls, Map<String, Object?> bodies}) fake;
+  final ({Api api, List<String> calls, Map<String, Object?> bodies, Map<String, String> queries}) fake;
   final List<String> opened = [];
   late final TapRouter router;
   List<String> get calls => fake.calls;

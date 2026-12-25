@@ -323,12 +323,13 @@ class _CarpoolAppState extends State<CarpoolApp> {
     );
   }
 
-  void _openPublish() {
+  void _openPublish([Place? destination]) {
     carpoolNavigatorKey.currentState?.push(
       MaterialPageRoute<void>(
         builder: (_) => PublishScreen(
           api: _api,
           mapBuilder: widget.mapBuilder,
+          initialDestination: destination,
           onPublished: (result) {
             final id = result.firstOccurrenceId;
             if (id != null) _openTrip(id);
@@ -378,6 +379,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
                 onOpenRequest: _openRequest,
                 onSearch: _openSearch,
                 onPublish: _openPublish,
+                onPublishTo: _openPublish,
                 onSignOut: _onSignedOut,
               )
             : PhoneScreen(api: _api),

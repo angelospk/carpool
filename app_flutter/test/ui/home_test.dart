@@ -336,13 +336,15 @@ void main() {
     });
     await tester.pumpWidget(scaledApp(HomeScreen(
       api: fake.api,
-      locate: () async => (lat: 40.85, lon: 25.87),
+      locate: () async => (lat: 40.8491234, lon: 25.8743999),
     )));
     await tester.pumpAndSettle();
 
     expect(find.text('Κομοτηνή'), findsOneWidget);
     expect(find.text('Komotini'), findsOneWidget);
     expect(find.text('12 ταξίδια/μήνα'), findsOneWidget);
+    // About a kilometre is enough for the signs: the exact spot stays on the phone.
+    expect(fake.queries['GET /v1/places/popular'], 'lat=40.85&lon=25.87');
     expect(find.text('Θεσσαλονίκη'), findsOneWidget);
     expect(find.textContaining('ταξίδια/μήνα'), findsOneWidget);
   });

@@ -601,9 +601,11 @@ class Api {
     }
   }
 
-  /// The home signs for a position.
+  /// The home signs for a position. Two decimals, about a kilometre: the
+  /// radius is 15 km, and a query string ends up in logs.
   Future<List<PopularPlace>> popularPlaces(double lat, double lon) async {
-    final body = _map(await _call('GET', '/v1/places/popular?lat=$lat&lon=$lon'));
+    final body = _map(await _call('GET',
+        '/v1/places/popular?lat=${lat.toStringAsFixed(2)}&lon=${lon.toStringAsFixed(2)}'));
     return [
       for (final p in body['places'] as List? ?? const [])
         PopularPlace.fromJson((p as Map).cast<String, dynamic>()),

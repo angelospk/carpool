@@ -1,4 +1,6 @@
 import 'package:carpool/ui/drive_screen.dart';
+import 'package:carpool/ui/road/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -61,4 +63,53 @@ void main() {
     expect(find.text('Κανένα αίτημα τώρα'), findsOneWidget);
     expect(fake.calls.where((c) => c.startsWith('POST')), isEmpty);
   });
+
+  testWidgets('a server failure keeps the question; a refusal drops it', (tester) async {
+    await bigPhone(tester);
+    final routes = <String, Object>{
+      'GET /v1/asks/pending': {'asks': [ask('a1', 'Μαρία')]},
+      'POST /v1/asks/a1/accept': const Fail(500, 'internal'),
+    };
+    final fake = fakeApi(routes);
+    await tester.pumpWidget(scaledApp(DriveScreen(api: fake.api, tripId: 't1', destination: 'Ξάνθη')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ναι'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ναι'), findsOneWidget, reason: 'nothing was answered, so it can be tried again');
+
+    routes['POST /v1/asks/a1/accept'] = const Fail(409, 'no_seats');
+    await tester.tap(find.text('Ναι'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ναι'), findsNothing);
+  });
+
+  testWidgets('nothing is read while the app is in the background', (tester) async {
+    await bigPhone(tester);
+    final fake = fakeApi({'GET /v1/asks/pending': {'asks': []}});
+    await tester.pumpWidget(scaledApp(DriveScreen(api: fake.api, tripId: 't1', destination: 'Ξάνθη')));
+    await tester.pumpAndSettle();
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    final before = fake.calls.length;
+    await tester.pump(const Duration(seconds: 35));
+    expect(fake.calls.length, before);
+    for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pump();
+    expect(fake.calls.length, before + 1);
+  });
+
+  testWidgets('a long right column on a narrow sign does not overflow', (tester) async {
+    await phoneOf(tester, 320);
+    await tester.pumpWidget(scaledApp(
+      const Center(
+        child: RoadSign(place: 'Αλεξανδρούπολη', right: '340 χλμ', rightSub: '120 ταξίδια/μήνα'),
+      ),
+      scale: 2,
+    ));
+    expect(tester.takeException(), isNull);
+  });
 }
+
