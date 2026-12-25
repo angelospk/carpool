@@ -4,6 +4,7 @@
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
 **Επόμενο βήμα:** slice 3 (κρεμμύδι: server, `onion`, `widen`, `notify`, `prefs`, `groups`), από migration 00053.
+Όλη η e2e σουίτα (11 σενάρια) πράσινη μετά το slice 2 (`20caef2`).
 Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
 Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει στο τέλος.
 
