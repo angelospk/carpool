@@ -262,6 +262,8 @@ func NewRouter(deps Deps) http.Handler {
 			// The home screen in one read: next trip, what waits on the caller,
 			// the request they wait on. Read-only over the pool, one snapshot.
 			r.Get("/home", deps.handleHome)
+			// The home signs: places real routes reach from here.
+			r.Get("/places/popular", deps.handlePopularPlaces)
 
 			// The other direction: which roads people are waiting on, for a
 			// driver deciding whether publishing is worth it. Counts only, and
