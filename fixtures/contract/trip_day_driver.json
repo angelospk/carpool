@@ -1,0 +1,122 @@
+{
+  "booking_id": null,
+  "confirmed_by_me": false,
+  "depart_earliest": "2026-07-30T08:00:00+03:00",
+  "depart_latest": "2026-07-30T08:30:00+03:00",
+  "destination": [
+    26,
+    40.85
+  ],
+  "destination_label": "Φέρες",
+  "detour_min": 10,
+  "drive_ended_at": null,
+  "drive_set_at": null,
+  "driver": {
+    "bio": null,
+    "can_rate": false,
+    "car_color": null,
+    "car_model": "Polo",
+    "car_plate": "XYZ-9876",
+    "facebook_url": null,
+    "id": "67969afb-94f2-4884-b0fd-f9a46886f588",
+    "instagram_url": null,
+    "name": "Δεύτερος Οδηγός",
+    "photo_url": null,
+    "preferences": [],
+    "rated": false,
+    "rating": null,
+    "shared_groups": []
+  },
+  "ends_at_port": false,
+  "id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+  "offers_until": null,
+  "origin_label": "Αλεξανδρούπολη",
+  "passengers": [
+    {
+      "arrived_at": null,
+      "bio": null,
+      "board": {
+        "answer": "βουνό",
+        "say": "πράσινο"
+      },
+      "booking_id": "23770840-4560-4ab1-950f-335b37b17159",
+      "call_until": "2026-07-30T10:50:00+03:00",
+      "can_rate": false,
+      "come_to_you": false,
+      "dropoff": [
+        25.95,
+        40.85
+      ],
+      "facebook_url": null,
+      "id": "c49e883d-3302-4489-ac7e-a843fecd4d04",
+      "instagram_url": null,
+      "name": "Επιβάτης",
+      "phone": "+306900000050",
+      "phone_channels": [
+        "call",
+        "whatsapp",
+        "viber"
+      ],
+      "photo_url": null,
+      "pickup": [
+        25.85,
+        40.85
+      ],
+      "preferences": [],
+      "price_eur": 0,
+      "rated": false,
+      "rating": null,
+      "seats": 1,
+      "shared_groups": [],
+      "to_point_m": null,
+      "trust_marked": false
+    }
+  ],
+  "pickup_at": null,
+  "price_eur": 0,
+  "repeats": false,
+  "role": "driver",
+  "route_km": 17,
+  "route_min": 20,
+  "route_polyline": "_dh|lA_suep@?_seK",
+  "scheduled_earliest": null,
+  "scheduled_latest": null,
+  "seats": null,
+  "seats_free": 2,
+  "seats_total": 3,
+  "status": "scheduled",
+  "stops": [
+    {
+      "at": "2026-07-30T08:05:00+03:00",
+      "kind": "pickup",
+      "label": "Λουτρός",
+      "luggage": "none",
+      "luggage_count": 0,
+      "mine": false,
+      "name": "Επιβάτης",
+      "passenger_id": "c49e883d-3302-4489-ac7e-a843fecd4d04",
+      "point": [
+        25.85,
+        40.85
+      ],
+      "seats": 1
+    },
+    {
+      "at": "2026-07-30T08:15:00+03:00",
+      "kind": "dropoff",
+      "label": "Φέρες",
+      "luggage": "none",
+      "luggage_count": 0,
+      "mine": false,
+      "name": "Επιβάτης",
+      "passenger_id": "c49e883d-3302-4489-ac7e-a843fecd4d04",
+      "point": [
+        25.95,
+        40.85
+      ],
+      "seats": 1
+    }
+  ],
+  "template_id": "c4fecf2a-3673-46b4-bce8-6d89e5b330b4",
+  "weekday": 4
+}

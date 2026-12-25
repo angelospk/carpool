@@ -64,9 +64,10 @@ ALTER TABLE users DROP CONSTRAINT users_women_only_nb_gender;
 ALTER TABLE users DROP CONSTRAINT users_women_only_gender;
 
 -- Map the widened value back to the old vocabulary before restoring its check.
+-- A woman's «women only» is valid there and stays; only non-binary loses it.
 UPDATE users
 SET gender = CASE WHEN gender = 'non_binary' THEN 'other' ELSE gender END,
-    women_only = false,
+    women_only = women_only AND gender IS NOT DISTINCT FROM 'female',
     women_only_nb = false;
 
 ALTER TABLE users DROP CONSTRAINT users_gender_check;

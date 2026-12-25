@@ -1,0 +1,42 @@
+{
+  "routes": [
+    {
+      "allow_stops": true,
+      "contribution_share": 1,
+      "depart_earliest": "08:00",
+      "depart_latest": "08:30",
+      "destination_label": "Φέρες",
+      "destination_lat": 40.85,
+      "destination_lon": 26,
+      "detour_km": 10,
+      "detour_min": 10,
+      "group_id": null,
+      "id": "c4fecf2a-3673-46b4-bce8-6d89e5b330b4",
+      "kept_trips": 1,
+      "kind": "oneoff",
+      "link_opens": 0,
+      "luggage": "suitcase",
+      "luggage_capacity": 3,
+      "next_departure": {
+        "departs_at": "2026-07-30T05:00:00Z",
+        "occurrence_id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+        "passengers": [
+          "Επιβάτης"
+        ],
+        "seats_free": 2
+      },
+      "nudge_when_leaving": false,
+      "oneoff_date": "2026-07-31",
+      "origin_label": "Αλεξανδρούπολη",
+      "origin_lat": 40.85,
+      "origin_lon": 25.8,
+      "pricing_mode": "formula",
+      "route_km": 17,
+      "seats": 3,
+      "upcoming_trips": 1,
+      "vehicle_id": "4d36e2fd-d223-4043-864d-e382e957e70d",
+      "via": null,
+      "weekdays": []
+    }
+  ]
+}

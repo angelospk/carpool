@@ -439,7 +439,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 func tripStops(ctx context.Context, db dbReader, occurrenceID, userID uuid.UUID, role TripRole) ([]TripStop, error) {
 	rows, err := db.Query(ctx, `
 		WITH s AS (
-			SELECT 'pickup' AS kind, b.passenger_id, u.name, rr.origin_label AS label, b.pickup_point AS pt,
+			SELECT 'pickup' AS kind, b.passenger_id, u.name, COALESCE(b.pickup_label, rr.origin_label) AS label,
+			       b.pickup_point AS pt,
 			       b.seats, rr.luggage::text AS luggage, b.luggage_count
 			  FROM bookings b JOIN users u ON u.id = b.passenger_id
 			  LEFT JOIN ride_requests rr ON rr.id = b.request_id

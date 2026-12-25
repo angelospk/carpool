@@ -29,7 +29,7 @@ func (d Deps) handleGetMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := userResponse(user)
-	if !d.addAsksPaused(r, out) {
+	if !d.addAsksPaused(r, out) || !d.addRating(r, out) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not load the profile")
 		return
 	}
@@ -240,7 +240,7 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := userResponse(user)
-	if !d.addAsksPaused(r, out) {
+	if !d.addAsksPaused(r, out) || !d.addRating(r, out) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not load the profile")
 		return
 	}
@@ -321,6 +321,23 @@ func nonNil(in []string) []string {
 		return []string{}
 	}
 	return in
+}
+
+// addRating puts what others see of the caller's ratings on their own profile:
+// null until there is one to show.
+func (d Deps) addRating(r *http.Request, out map[string]any) bool {
+	userID, ok := callerID(r.Context())
+	if !ok {
+		return false
+	}
+	var rating *float64
+	if err := d.Pool.QueryRow(r.Context(),
+		`SELECT round(avg(stars)::numeric, 2)::float8 FROM visible_ratings WHERE ratee_id = $1`,
+		userID).Scan(&rating); err != nil {
+		return false
+	}
+	out["rating"] = rating
+	return true
 }
 
 // addAsksPaused puts the driver's pause switch on a profile response, and
