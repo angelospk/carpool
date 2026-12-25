@@ -251,7 +251,6 @@ func run() error {
 
 		PublicBaseURL: cfg.PublicBaseURL,
 		InstallURL:    cfg.InstallURL,
-		WebDir:        cfg.WebDir,
 		Support:       support,
 		Account:       account.NewService(pool, clk),
 		Drivers:       drivers.NewService(pool, clk),

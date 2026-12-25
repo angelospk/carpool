@@ -19,8 +19,9 @@ Cloudflare tunnel ──> Caddy 127.0.0.1:8180 ──> /get        APK in /opt/c
   waits for `/v1/readyz`. Not ready within 90 s means the previous image goes
   back. Migrations run at boot, so a deploy cannot roll back a schema: keep
   migrations additive.
-- **APK**: a push that touches `app/` runs `build-apk`, which publishes a release
-  APK signed with our own key and `versionCode` = the run number.
+- **APK**: a push to master that touches `app_flutter/` runs `flutter-apk`, which
+  publishes a release APK signed with our own key and `versionCode` = 100000 +
+  the run number.
   `https://carpool.haroldpoi.dev/get` serves the newest.
 
 ## What lives where

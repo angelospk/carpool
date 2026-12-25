@@ -68,10 +68,6 @@ type Config struct {
 	SupportDonateURL string
 	SupportCodeURL   string
 
-	// WebDir is where the Expo web build lies, served under /app. The image
-	// sets it; empty serves no web app.
-	WebDir string
-
 	// OpencarURL is the vehicle registry, https://opencar.data.gov.gr. Empty
 	// means the mock where mocks are allowed, and no plate lookup elsewhere.
 	OpencarURL string
@@ -83,7 +79,8 @@ type Config struct {
 	// AllowMockServices explicitly permits fake external providers in a deployment.
 	AllowMockServices bool
 	// OTPSignupDisabled is OTP_SIGNUP=false: phone codes sign old accounts in
-	// but create none. Open by default, because the Expo app has no other way.
+	// but create none. Open by default: with no real identity verifier yet, it is the only way
+	// to make an account.
 	OTPSignupDisabled bool
 }
 
@@ -121,7 +118,6 @@ func Load(lookup LookupFunc) (Config, error) {
 
 		PublicBaseURL: optional(lookup, "PUBLIC_BASE_URL", ""),
 		InstallURL:    optional(lookup, "INSTALL_URL", ""),
-		WebDir:        optional(lookup, "WEB_DIR", ""),
 
 		SupportCosts:     optional(lookup, "SUPPORT_COSTS", ""),
 		SupportDonateURL: optional(lookup, "SUPPORT_DONATE_URL", ""),

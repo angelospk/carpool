@@ -3,7 +3,4 @@
 bin
 osrm-data
 **/node_modules
-app/android
-app/.expo
-app/.env
-app/google-services.json
+app_flutter

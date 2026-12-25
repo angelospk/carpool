@@ -1,28 +1,23 @@
 #!/usr/bin/env bash
-# Bring the whole thing up on the LAN, so it can be opened from a phone or a laptop.
+# Bring the backend up on the LAN, so a phone can run the app against it.
 #
 #   scripts/dev-lan.sh
 #
-# Nothing here survives a reboot — not the containers, not the API, not the
-# static server — and a machine that restarts overnight leaves a page that loads
-# from browser cache and fails on the first request with a generic error. That
-# is a confusing ten minutes, so this exists to be re-run rather than debugged.
+# Nothing here survives a reboot, not the containers and not the API, so this
+# exists to be re-run rather than debugged.
 #
 # It is idempotent: containers are started if stopped, the API is replaced if
-# already running, the web bundle is rebuilt. Accounts and routes are left
+# already running. Accounts and routes are left
 # alone; use scripts/seed-demo.sh for those.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# The address the phone will use. Explicitly not localhost: the bundle has the
-# API URL compiled into it, and a bundle built against localhost is useless on
-# any other device.
+# The address the phone will use. Explicitly not localhost: the app has the
+# API URL compiled into it.
 IP=${IP:-$(hostname -I | awk '{print $1}')}
 API_PORT=${API_PORT:-8080}
-WEB_PORT=${WEB_PORT:-8099}
 DB=${DB:-lan}
-WEB_DIR=${WEB_DIR:-/tmp/carpool-web}
 
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
@@ -63,37 +58,16 @@ curl -fsS -o /dev/null "http://$IP:$API_PORT/v1/regions" ||
   { echo "the API did not come up; see /tmp/api-lan.log" >&2; exit 1; }
 echo "   up, DEV_MODE, log at /tmp/api-lan.log"
 
-step "web bundle"
-# The host in here is used by a device build only. A web build ignores it and
-# asks whichever host served the page, because this box is reachable at more
-# than one address (LAN, Tailscale, localhost) and a baked-in one is wrong from
-# every network but its own. See app/src/api/baseUrl.ts.
-#
-# --clear is not optional. Metro caches aggressively and will happily rebuild in
-# under a second while shipping yesterday's bundle, which then fails on a device
-# with no visible cause. And the value comes from app/.env: `expo export` does
-# not read EXPO_PUBLIC_* out of the environment.
-printf 'EXPO_PUBLIC_API_URL=http://%s:%s\n' "$IP" "$API_PORT" > app/.env
-(cd app && npx expo export --platform web --clear --output-dir "$WEB_DIR" > /tmp/expo-export.log 2>&1) ||
-  { echo "the export failed; see /tmp/expo-export.log" >&2; exit 1; }
-pkill -f 'serve-web.py' 2>/dev/null || true
-pkill -f "http.server $WEB_PORT" 2>/dev/null || true
-# setsid, not just nohup: a plain background job stays a child of this script,
-# and bash then waits for it at exit, so the script never returns and anything
-# reading its output hangs with everything apparently working.
-( setsid python3 scripts/serve-web.py "$WEB_DIR" "$WEB_PORT" \
-  < /dev/null > /tmp/carpool-web.log 2>&1 & )
-sleep 2
-
 # The LAN address and the Tailscale address are not interchangeable, and which
-# one works depends on where the person opening it is sitting. Printing both,
-# labelled, is cheaper than working out afterwards why a page would not load.
+# one works depends on where the phone is. Printing both, labelled, is cheaper
+# than working out afterwards why the app could not connect.
 TS=$(tailscale ip -4 2>/dev/null | head -1 || true)
 
 cat <<TXT
 
-$(printf 'Same wifi:  \033[1mhttp://%s:%s\033[0m' "$IP" "$WEB_PORT")${TS:+
-$(printf 'Tailscale:  \033[1mhttp://%s:%s\033[0m' "$TS" "$WEB_PORT")}
+Build the app against this API (from app_flutter/):
+$(printf 'Same wifi:  \033[1mflutter run --dart-define=API_URL=http://%s:%s\033[0m' "$IP" "$API_PORT")${TS:+
+$(printf 'Tailscale:  \033[1mflutter run --dart-define=API_URL=http://%s:%s\033[0m' "$TS" "$API_PORT")}
 
 Sign in with any seeded number — the code fills itself in, so tap through.
 Type the number in full, including +30; the field starts at +30 and the
@@ -104,5 +78,5 @@ button stays dead until the whole thing is there.
   +306900000103   Νίκος     passenger
 
 No accounts yet? Run scripts/seed-demo.sh.
-Stop everything: pkill -f bin/api; pkill -f serve-web.py; docker compose -f docker-compose.dev.yml down
+Stop everything: pkill -f bin/api; docker compose -f docker-compose.dev.yml down
 TXT
