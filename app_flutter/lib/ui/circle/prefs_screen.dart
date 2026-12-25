@@ -73,8 +73,9 @@ class _PrefsScreenState extends State<PrefsScreen> {
   void _set(String topic, TravelPref? pref) {
     final prefs = _prefs!;
     setState(() => pref == null ? prefs.remove(topic) : prefs[topic] = pref);
-    final all = prefs.values.toList();
-    _save(() => widget.api.setTravelPrefs(all));
+    // Read when its turn comes: a failed save before it reloads what the
+    // server has, and this must not send the failed change again.
+    _save(() => widget.api.setTravelPrefs(_prefs!.values.toList()));
   }
 
   @override

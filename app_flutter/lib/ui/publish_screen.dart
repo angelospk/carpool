@@ -293,7 +293,6 @@ class _PublishScreenState extends State<PublishScreen> {
           ? await widget.api.publishRoute(draft)
           : await widget.api.updateRoute(widget.editingRouteId!, draft);
       if (!mounted) return;
-      setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -307,6 +306,8 @@ class _PublishScreenState extends State<PublishScreen> {
         await offerNotify(context, widget.api, 'routes/${result.templateId}');
         if (!mounted) return;
       }
+      // Busy until here: a second tap would publish the route twice.
+      setState(() => _busy = false);
       widget.onPublished?.call(result);
       if (widget.editingRouteId != null && mounted) {
         Navigator.of(context).maybePop();

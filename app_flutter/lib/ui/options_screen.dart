@@ -220,7 +220,10 @@ class _OptionsScreenState extends State<OptionsScreen> {
             ),
             if (wider != null)
               RoadFooter(children: [
-                RoadButton('Άνοιξέ το για τώρα', onPressed: () => _widen(wider)),
+                RoadButton(
+                  'Άνοιξέ το για τώρα',
+                  onPressed: _busy ? null : () => _widen(wider),
+                ),
                 const SizedBox(height: 8),
                 RoadButton(
                   'Μείνε στους δικούς μου',
