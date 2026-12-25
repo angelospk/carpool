@@ -279,6 +279,8 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 			facebook_handle  = NULL,
 			instagram_handle = NULL,
 			gender     = NULL,
+			women_only = false,
+			women_only_nb = false,
 			status     = 'deleted',
 			updated_at = now()
 		WHERE id = $1`, userID); err != nil {
@@ -368,14 +370,15 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		photo, gender       *string
 		facebook, instagram *string
 		womenOnly           bool
+		womenOnlyNB         bool
 		status              string
 		createdAt           time.Time
 	)
 	err := s.pool.QueryRow(ctx, `
 		SELECT phone, name, photo_url, facebook_handle, instagram_handle,
-		       gender, women_only, status, created_at
+		       gender, women_only, women_only_nb, status, created_at
 		FROM users WHERE id = $1`, userID).
-		Scan(&phone, &name, &photo, &facebook, &instagram, &gender, &womenOnly, &status, &createdAt)
+		Scan(&phone, &name, &photo, &facebook, &instagram, &gender, &womenOnly, &womenOnlyNB, &status, &createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -392,6 +395,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 	profile["instagram_handle"] = instagram
 	profile["gender"] = gender
 	profile["women_only"] = womenOnly
+	profile["women_only_nb"] = womenOnlyNB
 	profile["status"] = status
 	profile["created_at"] = createdAt.UTC().Format(time.RFC3339)
 	out["profile"] = profile

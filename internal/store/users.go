@@ -29,6 +29,7 @@ type User struct {
 	Gender          *string
 	HomeRegionID    uuid.UUID
 	WomenOnly       bool
+	WomenOnlyNB     bool
 	Status          string
 	FacebookHandle  *string
 	InstagramHandle *string
@@ -79,10 +80,10 @@ func EnsureUserTx(ctx context.Context, q querier, phone, name string, regionID u
 		ON CONFLICT (phone) DO UPDATE SET updated_at = now()
 		RETURNING id, phone, name, photo_url,
 		          (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		          gender, home_region_id, women_only, status,
+		          gender, home_region_id, women_only, women_only_nb, status,
 		          facebook_handle, instagram_handle`,
 		phone, name, regionID, born.Year, int(born.Month), born.Day).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
 		&u.FacebookHandle, &u.InstagramHandle)
 	if err != nil {
 		return User{}, fmt.Errorf("store: ensuring user: %w", err)
@@ -96,10 +97,10 @@ func GetUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (User, error
 	err := pool.QueryRow(ctx, `
 		SELECT id, phone, name, photo_url,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		       gender, home_region_id, women_only, status,
+		       gender, home_region_id, women_only, women_only_nb, status,
 		       facebook_handle, instagram_handle, bio
 		FROM users WHERE id = $1`, id).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
 		&u.FacebookHandle, &u.InstagramHandle, &u.Bio)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -154,10 +155,10 @@ func UserByPhone(ctx context.Context, pool *pgxpool.Pool, phone string) (User, e
 	err := pool.QueryRow(ctx, `
 		SELECT id, phone, name, photo_url,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		       gender, home_region_id, women_only, status,
+		       gender, home_region_id, women_only, women_only_nb, status,
 		       facebook_handle, instagram_handle, bio
 		FROM users WHERE phone = $1`, phone).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
 		&u.FacebookHandle, &u.InstagramHandle, &u.Bio)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -184,6 +185,7 @@ type UserUpdate struct {
 	InstagramHandle *string
 	Gender          *string
 	WomenOnly       *bool
+	WomenOnlyNB     *bool
 	RegionID        *uuid.UUID
 	// Bio follows the handles' rule: nil leaves it, an empty string clears it.
 	Bio *string
@@ -216,22 +218,27 @@ func UpdateUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, up UserUp
 		UPDATE users SET
 			name             = COALESCE($2, name),
 			gender           = COALESCE($3, gender),
-			-- Only a woman may ask for women drivers only, and changing the
-			-- gender away from female turns it off rather than failing.
-			women_only       = CASE WHEN COALESCE($3, gender) = 'female'
-			                        THEN COALESCE($4, women_only) ELSE false END,
-			home_region_id   = COALESCE($5, home_region_id),
-			facebook_handle  = CASE WHEN $6::text IS NULL THEN facebook_handle  ELSE NULLIF($6, '') END,
-			instagram_handle = CASE WHEN $7::text IS NULL THEN instagram_handle ELSE NULLIF($7, '') END,
-			bio              = CASE WHEN $8::text IS NULL THEN bio              ELSE NULLIF($8, '') END,
+			-- The modifier is meaningful for non-binary profiles. A gender change
+			-- away from the setting's vocabulary clears both switches.
+			women_only       = CASE
+				WHEN COALESCE($3, gender) = 'female' THEN COALESCE($4, women_only)
+				WHEN COALESCE($3, gender) = 'non_binary' THEN
+					CASE WHEN COALESCE($4, women_only) THEN COALESCE($5, women_only_nb) ELSE false END
+				ELSE false END,
+			women_only_nb    = CASE WHEN COALESCE($3, gender) = 'non_binary'
+				THEN COALESCE($5, women_only_nb) ELSE false END,
+			home_region_id   = COALESCE($6, home_region_id),
+			facebook_handle  = CASE WHEN $7::text IS NULL THEN facebook_handle  ELSE NULLIF($7, '') END,
+			instagram_handle = CASE WHEN $8::text IS NULL THEN instagram_handle ELSE NULLIF($8, '') END,
+			bio              = CASE WHEN $9::text IS NULL THEN bio              ELSE NULLIF($9, '') END,
 			updated_at       = now()
 		WHERE id = $1
 		RETURNING id, phone, name, photo_url,
 		          (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		          gender, home_region_id, women_only, status,
+		          gender, home_region_id, women_only, women_only_nb, status,
 		          facebook_handle, instagram_handle, bio`,
-		id, up.Name, up.Gender, up.WomenOnly, up.RegionID, up.FacebookHandle, up.InstagramHandle, up.Bio).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
+		id, up.Name, up.Gender, up.WomenOnly, up.WomenOnlyNB, up.RegionID, up.FacebookHandle, up.InstagramHandle, up.Bio).Scan(
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
 		&u.FacebookHandle, &u.InstagramHandle, &u.Bio)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound

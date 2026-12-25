@@ -592,6 +592,18 @@ func (s *Service) createAsk(
 		}
 		return uuid.Nil, fmt.Errorf("asks: locking occurrence: %w", err)
 	}
+	// The occurrence lock makes this the same admission decision as Accept.
+	// A passenger or driver may have changed the preference after Gross ran,
+	// and a booked passenger may have changed the set since the candidate was
+	// read.
+	var allowed bool
+	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3)`,
+		c.DriverID, req.PassengerID, c.OccurrenceID).Scan(&allowed); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: checking the women-only rule: %w", err)
+	}
+	if !allowed {
+		return uuid.Nil, errNoRoomToAsk
+	}
 
 	// The clock is read here, after the row is held, and everything below uses
 	// this one instant. The filter that chose this candidate checked that the

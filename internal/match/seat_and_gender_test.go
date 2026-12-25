@@ -115,3 +115,47 @@ func TestWomenOnlyIsOfferedWomenDriversOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestWomenOnlyPassengerIsNotMatchedWhenAnotherPassengerIsMale(t *testing.T) {
+	f := setup(t)
+	occurrenceID := f.addOccurrence(t, corridorWKT)
+	driverGender(t, f, "female")
+	maleRequest := f.addRequest(t)
+	malePassenger := passengerOf(t, f, maleRequest)
+	if _, err := f.pool.Exec(context.Background(), `UPDATE users SET gender = 'male' WHERE id = $1`, malePassenger); err != nil {
+		t.Fatalf("setting male passenger gender: %v", err)
+	}
+	book(t, f, occurrenceID, malePassenger, "confirmed")
+
+	requestID := f.addRequest(t)
+	passenger := passengerOf(t, f, requestID)
+	if _, err := f.pool.Exec(context.Background(), `UPDATE users SET gender = 'male' WHERE id = $1`, passenger); err != nil {
+		t.Fatalf("setting male passenger gender: %v", err)
+	}
+	womenOnly(t, f, passenger)
+
+	if got := gross(t, f, passenger); len(got) != 0 {
+		t.Fatalf("women-only passenger was matched onto a car with a male rider: %+v", got)
+	}
+	if slices.Contains(waiting(t, f, occurrenceID), requestID) {
+		t.Fatal("women-only passenger was woken for a car with a male rider")
+	}
+}
+
+func TestWomenOnlyDriverRejectsMalePassenger(t *testing.T) {
+	f := setup(t)
+	occurrenceID := f.addOccurrence(t, corridorWKT)
+	driverGender(t, f, "female")
+	if _, err := f.pool.Exec(context.Background(),
+		`UPDATE users SET women_only = true WHERE id = $1`, f.driverID); err != nil {
+		t.Fatalf("setting driver women_only: %v", err)
+	}
+	requestID := f.addRequest(t)
+	passenger := passengerOf(t, f, requestID)
+	if got := len(gross(t, f, passenger)); got != 0 {
+		t.Fatalf("women-only driver was matched with a male/unknown passenger: %d", got)
+	}
+	if slices.Contains(waiting(t, f, occurrenceID), requestID) {
+		t.Fatal("women-only driver was woken for a male/unknown passenger")
+	}
+}

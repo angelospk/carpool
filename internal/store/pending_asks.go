@@ -97,6 +97,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 		                  WHERE (b.blocker_id = t.driver_id AND b.blocked_id = r.passenger_id)
 		                     OR (b.blocker_id = r.passenger_id AND b.blocked_id = t.driver_id))
+		  AND ride_allowed(t.driver_id, r.passenger_id, a.occurrence_id)
 		  AND `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: listing asks: %w", err)

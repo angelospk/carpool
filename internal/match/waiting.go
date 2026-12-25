@@ -48,7 +48,7 @@ func waitingFromWith(waitingStatuses, waitingSpentAsks, ownHold string) string {
 WITH trip AS (
 	SELECT o.id, o.route_geom, o.seats_free, o.luggage,
 	       o.depart_earliest, o.depart_latest, o.drive_set_at, o.route_min, o.detour_min, o.drive_detour_min,
-	       t.driver_id, d.notify_radius_km, du.gender AS driver_gender
+	       t.driver_id, d.notify_radius_km
 	FROM trip_occurrences o
 	JOIN route_templates t ON t.id = o.template_id
 	JOIN driver_profiles d ON d.user_id = t.driver_id
@@ -107,7 +107,7 @@ WHERE rr.status IN (` + waitingStatuses + `)
   AND NOT EXISTS (
         SELECT 1 FROM bookings bk
         WHERE bk.occurrence_id = trip.id AND bk.passenger_id = rr.passenger_id)
-  AND (NOT pu.women_only OR trip.driver_gender = 'female')
+	  AND ride_allowed(trip.driver_id, rr.passenger_id, trip.id)
   AND NOT EXISTS (
         SELECT 1 FROM blocks b
         WHERE (b.blocker_id = trip.driver_id AND b.blocked_id = rr.passenger_id)

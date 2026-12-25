@@ -69,8 +69,7 @@ WITH near AS (
 	        SELECT 1 FROM blocks b
 	        WHERE (b.blocker_id = t.driver_id AND b.blocked_id = $7::uuid)
 	           OR (b.blocker_id = $7::uuid    AND b.blocked_id = t.driver_id)))
-	  AND ($7::uuid IS NULL OR du.gender = 'female' OR NOT EXISTS (
-	        SELECT 1 FROM users pu WHERE pu.id = $7::uuid AND pu.women_only))
+	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id))
 	  AND (t.group_id IS NULL OR ($7::uuid IS NOT NULL AND EXISTS (
 	        SELECT 1 FROM group_members gm
 	        WHERE gm.group_id = t.group_id AND gm.user_id = $7::uuid AND gm.left_at IS NULL)))

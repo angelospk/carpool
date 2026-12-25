@@ -247,21 +247,6 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		}
 		return uuid.Nil, err
 	}
-	// Women drivers only, read again now that both rows are held. The matcher
-	// applies it when the offer is made; a passenger can turn it on, or a
-	// driver change their gender, while the offer sits on a phone. Answered
-	// like a block: the offer is simply no longer there.
-	var unwanted bool
-	if err := tx.QueryRow(ctx, `
-		SELECT p.women_only AND d.gender IS DISTINCT FROM 'female'
-		  FROM users p, users d
-		 WHERE p.id = $1 AND d.id = $2`, prePassenger, driverID).Scan(&unwanted); err != nil {
-		return uuid.Nil, fmt.Errorf("asks: reading the passenger's preference: %w", err)
-	}
-	if unwanted {
-		return uuid.Nil, ErrAskNotPending
-	}
-
 	// A seat elsewhere at the same hour, or another live offer for it, since
 	// this offer was made: an offer that lapsed at the last second lets the
 	// passenger's other request be put to somebody else. The ask is void.
@@ -316,6 +301,18 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		requestID).Scan(&requestState, &passengerID, &seats, &luggage)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: locking request: %w", err)
+	}
+
+	// The occurrence is already locked, so concurrent accepts see one stable
+	// set of passengers. A filtered-out passenger receives the same generic
+	// closed-ask response as any other offer that cannot be accepted.
+	var allowed bool
+	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3)`,
+		templateDriver, passengerID, occurrenceID).Scan(&allowed); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: checking the women-only rule: %w", err)
+	}
+	if !allowed {
+		return uuid.Nil, ErrAskNotPending
 	}
 
 	// 4. ask

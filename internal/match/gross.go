@@ -350,11 +350,9 @@ WITH cand AS (
 	  -- Nor one that overlaps a trip the passenger already has a seat on or is
 	  -- being asked about. createAsk asks again under the passenger's lock.
 	  AND ($7::uuid IS NULL OR NOT ` + PassengerHolds("o", "$7::uuid", "$13", "NULL") + `)
-	  -- A passenger who asked for women drivers only is not offered anybody
-	  -- else. The profile showed the setting as on long before anything read
-	  -- it, which for a safety setting is worse than not having one.
-	  AND ($7::uuid IS NULL OR du.gender = 'female' OR NOT EXISTS (
-	        SELECT 1 FROM users pu WHERE pu.id = $7::uuid AND pu.women_only))
+	  -- The whole car, including already booked passengers, must satisfy every
+	  -- women-only preference. The same function is used at admission.
+	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id))
 	  -- A route offered to one group is offered to its live members and nobody
 	  -- else. Without a passenger there is nobody to be a member, so it is not
 	  -- offered at all. Inside the filter for the same reason as the two below.
