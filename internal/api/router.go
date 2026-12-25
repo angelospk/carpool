@@ -241,7 +241,6 @@ func NewRouter(deps Deps) http.Handler {
 			r.Post("/refresh", deps.handleRefresh)
 			r.Post("/logout", deps.handleLogout)
 			if deps.Identity != nil && deps.IdentityVerifier != nil {
-				r.Post("/{provider}", deps.handleIdentitySignIn)
 				r.Post("/identity/{provider}", deps.handleIdentitySignIn)
 				r.Post("/identity/signup/complete", deps.handleIdentitySignup)
 			}
@@ -442,8 +441,6 @@ func NewRouter(deps Deps) http.Handler {
 			r.Route("/users/{id}", func(r chi.Router) {
 				r.Get("/photo", deps.handleGetPhoto)
 				r.Head("/photo", deps.handleGetPhoto)
-				r.Get("/contact", deps.handleGetContact)
-				r.Post("/contact-agreement", deps.handleContactAgreement)
 				r.Post("/block", deps.handleBlockUser)
 				r.Delete("/block", deps.handleUnblockUser)
 				if deps.Moderation != nil {

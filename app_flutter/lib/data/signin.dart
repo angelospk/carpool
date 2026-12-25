@@ -54,11 +54,13 @@ class SignInClient {
     required String name,
     required String homePlaceId,
     required String dateOfBirth,
+    String? inviteCode,
   }) => api.completeIdentitySignup(
     token: token,
     name: name,
     homePlaceId: homePlaceId,
     dateOfBirth: dateOfBirth,
+    inviteCode: inviteCode,
   );
 
   Future<void> link(

@@ -356,9 +356,6 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 	if _, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, userID); err != nil {
 		return fmt.Errorf("account: clearing identities: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM contact_agreements WHERE owner_id = $1 OR requester_id = $1`, userID); err != nil {
-		return fmt.Errorf("account: clearing contact agreements: %w", err)
-	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET contact_phone = NULL WHERE id = $1`, userID); err != nil {
 		return fmt.Errorf("account: clearing contact phone: %w", err)
 	}
@@ -432,7 +429,6 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		sql  string
 	}{
 		{"identities", `SELECT provider, created_at FROM user_identities WHERE user_id = $1 ORDER BY created_at`},
-		{"contact_agreements", `SELECT status, created_at, updated_at FROM contact_agreements WHERE owner_id = $1 OR requester_id = $1 ORDER BY created_at`},
 		{"routes_published", `
 			SELECT origin_label, destination_label, route_km, seats, active, created_at
 			FROM route_templates WHERE driver_id = $1 ORDER BY created_at`},

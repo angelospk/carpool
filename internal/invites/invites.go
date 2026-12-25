@@ -63,6 +63,25 @@ func (s *Service) Required() bool {
 	return s.required
 }
 
+// SpendForUserTx spends an invite for an identity account created in the
+// caller's transaction. The code and redemption are locked together with the
+// user row, just like OTP sign-up.
+func (s *Service) SpendForUserTx(ctx context.Context, tx pgx.Tx, code string, userID uuid.UUID, now time.Time) error {
+	if !s.required {
+		return nil
+	}
+	if code == "" {
+		return ErrCodeRequired
+	}
+	if err := s.spend(ctx, tx, code, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO invite_redemptions (code, user_id, redeemed_at) VALUES ($1,$2,$3)`, code, userID, now); err != nil {
+		return fmt.Errorf("invites: recording the redemption: %w", err)
+	}
+	return nil
+}
+
 // ForLink returns a member's invite code for a link they shared, and whether
 // that code can still admit anybody.
 //

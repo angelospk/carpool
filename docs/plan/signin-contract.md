@@ -1,46 +1,39 @@
 # Συμβόλαιο εισόδου Google και Apple
 
-Το API δεν χρησιμοποιεί email. Ο client παίρνει ένα opaque identity token από το
-SDK του Google ή του Apple και το στέλνει στον server. Ο server επαληθεύει το
-κρυπτογραφημένο token μέσω `IdentityTokenVerifier`.
+Το API δεν χρησιμοποιεί email. Ο client παίρνει opaque identity token από το
+SDK και το στέλνει στον server. Ο server επαληθεύει το token μέσω
+`IdentityTokenVerifier`.
 
-## Νέα είσοδος
+## Είσοδος
 
-`POST /v1/auth/google` ή `POST /v1/auth/apple`
+`POST /v1/auth/identity/google` ή `POST /v1/auth/identity/apple`
 
 ```json
 {"identity_token":"opaque-token"}
 ```
 
-Υπάρχων λογαριασμός επιστρέφει το ίδιο ζεύγος με το OTP:
-
-```json
-{"access_token":"...","refresh_token":"...","expires_at":"..."}
-```
-
-Νέος λογαριασμός επιστρέφει ticket, χωρίς session:
-
-```json
-{"signup_token":"...","expires_at":"..."}
-```
+Υπάρχων ενεργός λογαριασμός επιστρέφει το ίδιο ζεύγος με το OTP. Νέος
+λογαριασμός επιστρέφει `signup_token` χωρίς session.
 
 Ο client στέλνει το ticket στο `POST /v1/auth/identity/signup/complete` με
-`name`, `home_place_id` και `date_of_birth`. Η απάντηση είναι το ζεύγος session.
+`name`, `home_place_id`, `date_of_birth` και, όταν `INVITE_ONLY=true`,
+`invite_code`. Η απάντηση είναι το ζεύγος session. Η ίδια πρόσκληση ισχύει για
+OTP και identity sign-up.
 
 ## Σύνδεση παλιού λογαριασμού
 
 Με ενεργό session, `POST /v1/me/identities/google` ή `apple` με το ίδιο body.
-Η σύνδεση είναι ατομική και δεν αλλάζει ταξίδια, κρατήσεις ή προφίλ.
+Η σύνδεση δεν αλλάζει ταξίδια, κρατήσεις ή προφίλ.
 
-## Προαιρετική επαφή
+## Προαιρετικός αριθμός επαφής
 
-Ο κάτοχος βάζει ή αφαιρεί αριθμό με `PUT /v1/me/contact-phone`:
+Ο κάτοχος αποθηκεύει ή αφαιρεί αριθμό με `PUT /v1/me/contact-phone`:
 
 ```json
 {"phone":"+306900000000"}
 ```
 
-Η επαφή δεν εμφανίζεται από το προφίλ. Ο άλλος ζητά συμφωνία με
-`POST /v1/users/{id}/contact-agreement` και `{"status":"pending"}`. Ο κάτοχος
-απαντά με `accepted` ή `declined`. Μόνο μετά από `accepted` επιστρέφει
-`GET /v1/users/{id}/contact` το `{"phone":"..."}`.
+Ο αριθμός απαιτεί E.164 μορφή. Δεν εμφανίζεται στο προφίλ. Εμφανίζεται ως
+τηλέφωνο του άλλου συμμετέχοντα μόνο σε υπάρχουσα confirmed booking και μόνο
+μέσα στο call window της σχετικής trip response. Δεν υπάρχει endpoint συμφωνίας
+ή αναζήτησης επαφής.

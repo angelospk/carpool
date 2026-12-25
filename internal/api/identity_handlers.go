@@ -1,17 +1,18 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-
 	"carpool/internal/auth"
 	"carpool/internal/domain"
+	"carpool/internal/invites"
 	"carpool/internal/places"
 	"carpool/internal/store"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func identityProvider(name string) (auth.IdentityProvider, bool) {
@@ -75,7 +76,7 @@ func (d Deps) handleIdentitySignup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "identity sign-in is unavailable")
 		return
 	}
-	var body struct{ SignupToken, Name, HomePlaceID, DateOfBirth string }
+	var body struct{ SignupToken, Name, HomePlaceID, DateOfBirth, Invite string }
 	if !decodeJSON(w, r, &body) {
 		return
 	}
@@ -112,7 +113,24 @@ func (d Deps) handleIdentitySignup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not locate that town")
 		return
 	}
-	id, err := d.Identity.Complete(r.Context(), body.SignupToken, name, region.ID, born)
+	var spend func(context.Context, pgx.Tx, uuid.UUID) error
+	if d.Invites != nil && d.Invites.Required() {
+		// Identity sign-up has the same invite gate as OTP sign-up. The
+		// redemption is spent in the account transaction, after the user row is
+		// created, so a failed profile insert never consumes a code.
+		spend = func(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+			return d.Invites.SpendForUserTx(ctx, tx, strings.ToUpper(strings.TrimSpace(body.Invite)), id, d.Clock.Now())
+		}
+	}
+	id, err := d.Identity.Complete(r.Context(), body.SignupToken, name, region.ID, born, spend)
+	if errors.Is(err, invites.ErrCodeRequired) {
+		writeError(w, http.StatusForbidden, "invite_required", "this pilot is invite-only")
+		return
+	}
+	if errors.Is(err, invites.ErrCodeNotUsable) {
+		writeError(w, http.StatusForbidden, "invite_invalid", "that invite code cannot be used")
+		return
+	}
 	if errors.Is(err, auth.ErrIdentityTicket) {
 		writeError(w, http.StatusUnauthorized, "invalid_token", "that signup has expired; start again")
 		return
@@ -179,88 +197,16 @@ func (d Deps) handleSetContactPhone(w http.ResponseWriter, r *http.Request) {
 	}
 	phone := ""
 	if body.Phone != nil {
-		phone = strings.TrimSpace(*body.Phone)
-	}
-	if len(phone) > 32 {
-		writeError(w, http.StatusBadRequest, "invalid_phone", "contact phone is too long")
-		return
+		var err error
+		phone, err = auth.NormalizePhone(*body.Phone)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_phone", "contact phone must use E.164 format")
+			return
+		}
 	}
 	if _, err := d.Pool.Exec(r.Context(), `UPDATE users SET contact_phone=NULLIF($2,''), updated_at=now() WHERE id=$1`, id, phone); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "could not save contact phone")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-func (d Deps) handleContactAgreement(w http.ResponseWriter, r *http.Request) {
-	me, ok := callerID(r.Context())
-	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
-		return
-	}
-	other, err := uuid.Parse(chiURLParam(r, "id"))
-	if err != nil || other == me {
-		writeError(w, http.StatusBadRequest, "invalid_user", "that user is not valid")
-		return
-	}
-	var body struct {
-		Status string `json:"status"`
-	}
-	if !decodeJSON(w, r, &body) {
-		return
-	}
-	status := strings.ToLower(body.Status)
-	if status != "pending" && status != "accepted" && status != "declined" {
-		writeError(w, http.StatusBadRequest, "invalid_status", "status must be pending, accepted or declined")
-		return
-	}
-	// The pair is stored with the contact owner first. Only the owner may
-	// accept or decline an existing request. This prevents a requester from
-	// granting themselves access by posting `accepted`.
-	var owner, requester uuid.UUID
-	if status == "pending" {
-		owner, requester = other, me
-	} else {
-		owner, requester = me, other
-		var pending bool
-		if err = d.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM contact_agreements WHERE owner_id=$1 AND requester_id=$2 AND status='pending')`, owner, requester).Scan(&pending); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "could not check contact agreement")
-			return
-		}
-		if !pending {
-			writeError(w, http.StatusForbidden, "agreement_required", "there is no pending contact request")
-			return
-		}
-	}
-	if _, err = d.Pool.Exec(r.Context(), `INSERT INTO contact_agreements(owner_id,requester_id,status) VALUES($1,$2,$3) ON CONFLICT(owner_id,requester_id) DO UPDATE SET status=excluded.status,updated_at=now()`, owner, requester, status); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "could not save contact agreement")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-func (d Deps) handleGetContact(w http.ResponseWriter, r *http.Request) {
-	me, ok := callerID(r.Context())
-	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
-		return
-	}
-	other, err := uuid.Parse(chiURLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_user", "that user is not valid")
-		return
-	}
-	var phone *string
-	err = d.Pool.QueryRow(r.Context(), `SELECT u.contact_phone FROM users u WHERE u.id=$1 AND EXISTS (SELECT 1 FROM contact_agreements a WHERE ((a.owner_id=$1 AND a.requester_id=$2) OR (a.owner_id=$2 AND a.requester_id=$1)) AND a.status='accepted')`, other, me).Scan(&phone)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "not_found", "user not found")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "could not load contact")
-		return
-	}
-	if phone == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"phone": nil})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"phone": *phone})
 }

@@ -125,7 +125,7 @@ func (s *IdentityService) Link(ctx context.Context, userID uuid.UUID, claims Ide
 	return nil
 }
 
-func (s *IdentityService) Complete(ctx context.Context, token, name string, regionID uuid.UUID, born domain.Date) (uuid.UUID, error) {
+func (s *IdentityService) Complete(ctx context.Context, token, name string, regionID uuid.UUID, born domain.Date, afterCreate func(context.Context, pgx.Tx, uuid.UUID) error) (uuid.UUID, error) {
 	if strings.TrimSpace(token) == "" || strings.TrimSpace(name) == "" {
 		return uuid.Nil, ErrIdentityTicket
 	}
@@ -152,6 +152,11 @@ func (s *IdentityService) Complete(ctx context.Context, token, name string, regi
 	_, err = tx.Exec(ctx, `INSERT INTO user_identities(user_id,provider,subject) VALUES($1,$2,$3)`, id, provider, subject)
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if afterCreate != nil {
+		if err := afterCreate(ctx, tx, id); err != nil {
+			return uuid.Nil, err
+		}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE identity_signup_tickets SET used_at=$2 WHERE token_hash=$1 AND used_at IS NULL`, hashTicket(token), s.clock.Now())
 	if err != nil || tag.RowsAffected() != 1 {

@@ -1173,7 +1173,7 @@ extension IdentityApi on Api {
   ) async => _map(
     await _call(
       'POST',
-      '/v1/auth/$provider',
+      '/v1/auth/identity/$provider',
       body: {'identity_token': identityToken},
       anonymous: true,
     ),
@@ -1184,6 +1184,7 @@ extension IdentityApi on Api {
     required String name,
     required String homePlaceId,
     required String dateOfBirth,
+    String? inviteCode,
   }) async {
     final body = _map(
       await _call(
@@ -1194,6 +1195,7 @@ extension IdentityApi on Api {
           'name': name,
           'home_place_id': homePlaceId,
           'date_of_birth': dateOfBirth,
+          if (inviteCode != null && inviteCode.isNotEmpty) 'invite_code': inviteCode,
         },
         anonymous: true,
       ),
