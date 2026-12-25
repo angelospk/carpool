@@ -714,3 +714,26 @@ func TestTwoBookingsCannotShareTheLastLuggagePlace(t *testing.T) {
 		t.Errorf("%d of two racing bookings took the last luggage place, want 1 (%v)", won, errs)
 	}
 }
+
+// A boot described size by size: one suitcase and two cabin bags is three
+// places, but only one of them takes a suitcase.
+func TestASplitBootCountsEachSize(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.pool.Exec(context.Background(), `
+		UPDATE trip_occurrences
+		   SET luggage_suitcases = 1, luggage_cabins = 2, luggage_bulky = 0, luggage_capacity = 3
+		 WHERE id = $1`, f.occurrenceID); err != nil {
+		t.Fatalf("splitting the boot: %v", err)
+	}
+	svc := f.service()
+	ctx := context.Background()
+
+	_, _, first := f.luggageAsk("+306900000031", 1)
+	if _, err := svc.Accept(ctx, first, f.driverID); err != nil {
+		t.Fatalf("the one suitcase: %v", err)
+	}
+	_, _, second := f.luggageAsk("+306900000032", 1)
+	if _, err := svc.Accept(ctx, second, f.driverID); !errors.Is(err, asks.ErrNoLuggageRoom) {
+		t.Errorf("a second suitcase: %v, want ErrNoLuggageRoom", err)
+	}
+}

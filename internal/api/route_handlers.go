@@ -63,6 +63,9 @@ type routeBody struct {
 	// Absent means three, which is an ordinary boot on a trip with three seats
 	// on offer.
 	LuggageCapacity *int `json:"luggage_capacity"`
+	// LuggageItems is the boot size by size. When sent it replaces the two
+	// fields above; when absent the route has no split.
+	LuggageItems *domain.LuggageItems `json:"luggage_items"`
 
 	// ContributionShare is how much of the computed cost share this driver
 	// asks for, between zero (exclusive) and one. Absent means all of it, which
@@ -322,6 +325,14 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 	if body.LuggageCapacity != nil {
 		capacity = *body.LuggageCapacity
 	}
+	if items := body.LuggageItems; items != nil {
+		if min(items.Suitcases, items.Cabins, items.Bulky) < 0 ||
+			max(items.Suitcases, items.Cabins, items.Bulky) > maxLuggageCapacity {
+			return fail(http.StatusBadRequest, "invalid_luggage",
+				"say how many bags fit, between one and eight, or say the boot is full")
+		}
+		luggage, capacity = items.Largest(), items.Total()
+	}
 	if (luggage == domain.LuggageNone) != (capacity == 0) || capacity < 0 || capacity > maxLuggageCapacity {
 		return fail(http.StatusBadRequest, "invalid_luggage",
 			"say how many bags fit, between one and eight, or say the boot is full")
@@ -503,6 +514,7 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		Detour:            detour,
 		Luggage:           luggage,
 		LuggageCapacity:   capacity,
+		LuggageItems:      body.LuggageItems,
 		ContributionShare: share,
 		GroupID:           groupID,
 		Schedule:          schedule,

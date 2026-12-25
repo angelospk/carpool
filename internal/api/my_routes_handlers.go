@@ -7,6 +7,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+
+	"carpool/internal/domain"
 )
 
 // A driver's own routes: seeing them, and taking one down.
@@ -47,13 +49,15 @@ type myRoute struct {
 	// Everything else the driver chose, for the same reason: «Αλλαγή» retires
 	// this route, so the replacement has to keep all of it. A missing group
 	// would republish a group-only route to everybody.
-	GroupID           *string `json:"group_id"`
-	VehicleID         *string `json:"vehicle_id"`
-	Luggage           string  `json:"luggage"`
-	LuggageCapacity   int     `json:"luggage_capacity"`
-	ContributionShare float64 `json:"contribution_share"`
-	AllowStops        bool    `json:"allow_stops"`
-	DetourKm          float64 `json:"detour_km"`
+	GroupID         *string `json:"group_id"`
+	VehicleID       *string `json:"vehicle_id"`
+	Luggage         string  `json:"luggage"`
+	LuggageCapacity int     `json:"luggage_capacity"`
+	// LuggageItems is the boot size by size, absent when the route has none.
+	LuggageItems      *domain.LuggageItems `json:"luggage_items,omitempty"`
+	ContributionShare float64              `json:"contribution_share"`
+	AllowStops        bool                 `json:"allow_stops"`
+	DetourKm          float64              `json:"detour_km"`
 	// LinkOpens is how many times a person opened the route's link: whether
 	// sharing it reached anybody.
 	LinkOpens int `json:"link_opens"`
@@ -93,7 +97,8 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		       ST_X(rt.origin), ST_Y(rt.origin), ST_X(rt.destination), ST_Y(rt.destination),
 		       ST_X(rt.via), ST_Y(rt.via),
 		       rt.group_id::text, rt.vehicle_id::text, rt.luggage, rt.luggage_capacity,
-		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8
+		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8,
+		       rt.luggage_suitcases, rt.luggage_cabins, rt.luggage_bulky
 		  FROM route_templates rt
 		  JOIN route_schedules rs ON rs.template_id = rt.id
 		 WHERE rt.driver_id = $1 AND rt.active
@@ -112,18 +117,23 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		var m myRoute
 		var oneoff *string
 		var viaLon, viaLat *float64
+		var suitcases, cabins, bulky *int
 		if err := rows.Scan(&m.ID, &m.OriginLabel, &m.DestinationLabel, &m.RouteKm,
 			&m.Seats, &m.PricingMode, &m.Kind, &m.Weekdays, &oneoff,
 			&m.DepartEarliest, &m.DepartLatest, &m.UpcomingTrips, &m.KeptTrips, &m.LinkOpens, &m.NudgeWhenLeaving,
 			&m.OriginLon, &m.OriginLat, &m.DestinationLon, &m.DestinationLat,
 			&viaLon, &viaLat,
 			&m.GroupID, &m.VehicleID, &m.Luggage, &m.LuggageCapacity,
-			&m.ContributionShare, &m.AllowStops, &m.DetourKm); err != nil {
+			&m.ContributionShare, &m.AllowStops, &m.DetourKm,
+			&suitcases, &cabins, &bulky); err != nil {
 			slog.Error("reading a route", "driver", userID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal", "could not read your routes")
 			return
 		}
 		m.OneoffDate = oneoff
+		if suitcases != nil && cabins != nil && bulky != nil {
+			m.LuggageItems = &domain.LuggageItems{Suitcases: *suitcases, Cabins: *cabins, Bulky: *bulky}
+		}
 		if viaLon != nil && viaLat != nil {
 			m.Via = []float64{*viaLon, *viaLat}
 		}

@@ -29,9 +29,7 @@ WITH near AS (
 	SELECT ST_DWithin(o.route_geom::geography, $1::geography, d.notify_radius_km * 1000)
 	   AND ST_DWithin(o.route_geom::geography, $2::geography, d.notify_radius_km * 1000) AS in_radius,
 	       o.seats_free - ` + SeatsSpokenFor("o.id", "$13") + ` >= $5 AS seats_ok,
-	       o.luggage >= $9::luggage_size AND o.luggage_capacity - COALESCE((
-	           SELECT sum(b.luggage_count) FROM bookings b
-	            WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')), 0) >= $10 AS luggage_ok,
+	       luggage_fits(o.id, $9::luggage_size, $10) AS luggage_ok,
 	       (SELECT count(*) FROM bookings b
 	         WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')) AS parties,
 	       GREATEST(ST_Distance(o.route_geom::geography, $1::geography),

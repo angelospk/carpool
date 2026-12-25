@@ -276,26 +276,15 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pic
 		version         int
 		templateDriver  uuid.UUID
 	)
-	// luggageFree is derived rather than counted: space taken is the sum over the
-	// bookings that hold it, so all six paths that cancel a booking give it back
-	// by doing what they already do. The FOR UPDATE below is what makes reading
-	// the sum and writing the new booking one indivisible thing — two people
-	// racing for the last place in the boot serialise on this row exactly as they
-	// already do for the last seat.
-	var luggageFree int
 	var departs time.Time
 	var takingOffers bool
 	err = tx.QueryRow(ctx, `
 		SELECT o.seats_free, o.status, o.itinerary_version, t.driver_id, o.depart_earliest,
-		       COALESCE(o.drive_set_at IS NOT NULL AND o.offers_until > $2, false),
-		       o.luggage_capacity - COALESCE((
-		           SELECT sum(b.luggage_count) FROM bookings b
-		           WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')
-		       ), 0)
+		       COALESCE(o.drive_set_at IS NOT NULL AND o.offers_until > $2, false)
 		FROM trip_occurrences o
 		JOIN route_templates t ON t.id = o.template_id
 		WHERE o.id = $1
-		FOR UPDATE OF o`, occurrenceID, s.clock.Now()).Scan(&seatsFree, &occurrenceState, &version, &templateDriver, &departs, &takingOffers, &luggageFree)
+		FOR UPDATE OF o`, occurrenceID, s.clock.Now()).Scan(&seatsFree, &occurrenceState, &version, &templateDriver, &departs, &takingOffers)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: locking occurrence: %w", err)
 	}
@@ -446,7 +435,16 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pic
 	if seatsFree < seats {
 		return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrNoSeats)
 	}
-	if luggageFree < luggage {
+	// Space is derived from the bookings that hold it, so every path that
+	// cancels one gives it back by doing what it already does. The occurrence
+	// lock above makes this check and the booking below one indivisible thing.
+	var fits bool
+	if err := tx.QueryRow(ctx, `
+		SELECT luggage_fits($1, r.luggage, r.luggage_count) FROM ride_requests r WHERE r.id = $2`,
+		occurrenceID, requestID).Scan(&fits); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: checking the boot: %w", err)
+	}
+	if !fits {
 		return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrNoLuggageRoom)
 	}
 	if requote {
@@ -485,7 +483,7 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pic
 		return uuid.Nil, fmt.Errorf("asks: reserving seats: %w", err)
 	}
 	if err := s.requoteOthers(ctx, tx, occurrenceID, askID, plan,
-		version+1, seatsFree-seats, luggageFree-luggage, now); err != nil {
+		version+1, seatsFree-seats, now); err != nil {
 		return uuid.Nil, err
 	}
 	if s.afterRequote != nil {

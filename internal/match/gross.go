@@ -315,15 +315,7 @@ WITH cand AS (
 	  -- Excluded rather than ranked down. An ask a driver will certainly
 	  -- refuse costs them a notification and the passenger a wait, and the
 	  -- enum's own order is what "will certainly refuse" means.
-	  AND o.luggage >= $9::luggage_size
-	  -- And enough places for that many of them. Advisory only: what a search
-	  -- shows can be out of date by the time somebody acts on it, and the
-	  -- booking recomputes this under the occurrence lock. Here it stops the
-	  -- driver being asked about a boot that is already full.
-	  AND o.luggage_capacity - COALESCE((
-	        SELECT sum(b.luggage_count) FROM bookings b
-	        WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')
-	      ), 0) >= $10
+	  AND luggage_fits(o.id, $9::luggage_size, $10)
 	  -- A drive is held to DriveReady below instead, which compares the
 	  -- passenger's window with when the car reaches them. Comparing it with
 	  -- the departure would turn away everybody further down the road whose

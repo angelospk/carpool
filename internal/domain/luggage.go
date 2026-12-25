@@ -67,3 +67,29 @@ func (l Luggage) Fits(bringing Luggage) bool {
 
 // Valid reports whether l is one of the four.
 func (l Luggage) Valid() bool { return l.rank() >= 0 }
+
+// LuggageItems is a boot described size by size: how many places take each.
+// A smaller bag may go in a larger place. Nil on a route means the older
+// description, one size and a number.
+type LuggageItems struct {
+	Suitcases int `json:"suitcases"`
+	Cabins    int `json:"cabins"`
+	Bulky     int `json:"bulky"`
+}
+
+// Total is the number of places.
+func (i LuggageItems) Total() int { return i.Suitcases + i.Cabins + i.Bulky }
+
+// Largest is the biggest size with a place, which is what a client that does
+// not read the split is told.
+func (i LuggageItems) Largest() Luggage {
+	switch {
+	case i.Bulky > 0:
+		return LuggageBulky
+	case i.Suitcases > 0:
+		return LuggageSuitcase
+	case i.Cabins > 0:
+		return LuggageCabin
+	}
+	return LuggageNone
+}

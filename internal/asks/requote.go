@@ -339,11 +339,12 @@ func (s *Service) refuse(ctx context.Context, tx pgx.Tx, askID, requestID, occur
 
 // requoteOthers moves the occurrence's other pending offers onto the plan the
 // accept just made (version), or withdraws the ones it no longer has room for.
-// seatsLeft and luggageLeft are what the accept left free. Called with the
+// seatsLeft is what the accept left free; the boot is asked of luggage_fits,
+// which already counts the booking just made. Called with the
 // occurrence locked.
 func (s *Service) requoteOthers(
 	ctx context.Context, tx pgx.Tx, occurrenceID, acceptedAsk uuid.UUID, plan requotePlan,
-	version, seatsLeft, luggageLeft int, now time.Time,
+	version, seatsLeft int, now time.Time,
 ) error {
 	// A lapsed offer holds nothing: it is the sweeper's, and counting its
 	// seats here would withdraw a live offer behind it.
@@ -370,26 +371,37 @@ func (s *Service) requoteOthers(
 		return fmt.Errorf("asks: reading the other offers: %w", err)
 	}
 
+	// What the offers kept so far would put in the boot.
+	var heldSizes []string
+	var heldCounts []int32
+	hold := func(size string, count int) {
+		if count > 0 {
+			heldSizes, heldCounts = append(heldSizes, size), append(heldCounts, int32(count))
+		}
+	}
+
 	for _, p := range others {
 		if !plan.passengers[p.passengerID] {
 			// Made after the plan, so its passenger's lock is not held: its
 			// request is not ours to touch. It keeps its seats against the
 			// rest and is re-quoted at its own accept.
-			var seats, luggage int
+			var seats, count int
+			var size string
 			if err := tx.QueryRow(ctx,
-				`SELECT seats, luggage_count FROM ride_requests WHERE id = $1`, p.requestID).
-				Scan(&seats, &luggage); err != nil {
+				`SELECT seats, luggage::text, luggage_count FROM ride_requests WHERE id = $1`, p.requestID).
+				Scan(&seats, &size, &count); err != nil {
 				return fmt.Errorf("asks: reading an offer's request: %w", err)
 			}
 			seatsLeft -= seats
-			luggageLeft -= luggage
+			hold(size, count)
 			continue
 		}
 		// Canonical order: request, then ask.
-		var seats, luggage int
+		var seats, count int
+		var size string
 		if err := tx.QueryRow(ctx,
-			`SELECT seats, luggage_count FROM ride_requests WHERE id = $1 FOR UPDATE`, p.requestID).
-			Scan(&seats, &luggage); err != nil {
+			`SELECT seats, luggage::text, luggage_count FROM ride_requests WHERE id = $1 FOR UPDATE`, p.requestID).
+			Scan(&seats, &size, &count); err != nil {
 			return fmt.Errorf("asks: locking an offer's request: %w", err)
 		}
 		var state string
@@ -400,9 +412,15 @@ func (s *Service) requoteOthers(
 		if state != "pending" {
 			continue
 		}
+		var room bool
+		if err := tx.QueryRow(ctx,
+			`SELECT luggage_fits($1, $2::luggage_size, $3, $4::text[]::luggage_size[], $5::int[])`,
+			occurrenceID, size, count, heldSizes, heldCounts).Scan(&room); err != nil {
+			return fmt.Errorf("asks: checking the boot for an offer: %w", err)
+		}
 		q, routed := plan.others[p.askID]
 		switch {
-		case plan.overCap, routed && !q.fits, seats > seatsLeft, luggage > luggageLeft:
+		case plan.overCap, routed && !q.fits, seats > seatsLeft, !room:
 			if err := s.withdraw(ctx, tx, p.askID, p.requestID, occurrenceID, now); err != nil {
 				return err
 			}
@@ -411,12 +429,12 @@ func (s *Service) requoteOthers(
 				return err
 			}
 			seatsLeft -= seats
-			luggageLeft -= luggage
+			hold(size, count)
 		default:
 			// Not routed: stays on the old version until its own accept. It
 			// still holds its seats against the rest.
 			seatsLeft -= seats
-			luggageLeft -= luggage
+			hold(size, count)
 		}
 	}
 	return nil
