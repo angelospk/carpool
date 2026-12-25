@@ -826,6 +826,22 @@ class CarpoolBackend {
         'expires_at': iso(now.add(const Duration(minutes: 10))),
       });
     }
+    if (method == 'POST' && path.startsWith('/v1/auth/identity/')) {
+      if (!path.endsWith('/signup/complete')) {
+        // Nobody linked yet: a ticket, as for a new account.
+        return json({'signup_token': 'identity-${++_seq}', 'display_name': ''});
+      }
+      final user = seedUser(
+        phone: '',
+        name: body['name'] as String? ?? '',
+        homePlaceId: body['home_place_id'] as String? ?? 'pl-alex',
+      );
+      return json({
+        'access_token': user.accessToken,
+        'refresh_token': user.refreshToken,
+        'expires_at': iso(now.add(const Duration(minutes: 15))),
+      });
+    }
     if (method == 'POST' && path == '/v1/auth/signup/complete') {
       final ticket = body['signup_token'] as String? ?? '';
       final phone = _signupTickets[ticket];

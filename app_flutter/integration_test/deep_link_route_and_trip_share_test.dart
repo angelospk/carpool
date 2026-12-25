@@ -37,13 +37,14 @@ void main() {
       // A link before sign-in is remembered, not lost.
       e.links.open(Uri.parse('carpool://r/routeTok'));
       await idle(t, const Duration(milliseconds: 600));
-      expect(find.text('Ο αριθμός σου'), findsOneWidget);
+      expect(find.text('Έχω λογαριασμό'), findsOneWidget);
       expect(find.textContaining('Από Αλεξανδρούπολη'), findsNothing);
 
+      await tapOn(t, find.text('Έχω λογαριασμό'));
       await typeInto(t, find.byType(TextField), '6900000022');
       await dismissKeyboard(t);
-      await tapOn(t, buttonWithText('Συνέχεια'));
-      await waitFor(t, find.text('Ο κωδικός'));
+      await tapOn(t, buttonWithText('Στείλε κωδικό'));
+      await waitFor(t, find.text('Γράψε τον κωδικό'));
       await tapOn(t, buttonWithText('Συνέχεια'));
 
       await waitFor(t, find.textContaining('Από Αλεξανδρούπολη'));

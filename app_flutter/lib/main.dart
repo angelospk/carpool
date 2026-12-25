@@ -13,7 +13,7 @@ import 'platform/push.dart';
 import 'ui/circle/groups_screen.dart';
 import 'ui/app_scope.dart';
 import 'ui/ask_screen.dart';
-import 'ui/auth_screens.dart';
+import 'ui/auth/welcome_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/map/carpool_map.dart';
 import 'ui/map/map_spec.dart';
@@ -447,7 +447,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
                 onPublishTo: _openPublish,
                 onSignOut: _onSignedOut,
               )
-            : PhoneScreen(api: _api),
+            : WelcomeScreen(api: _api),
       ),
     );
   }
