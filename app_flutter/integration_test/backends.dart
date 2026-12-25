@@ -280,6 +280,9 @@ class FakeRoute {
 }
 
 class CarpoolBackend {
+  /// What each booking said about the plate.
+  final Map<String, bool> plateAnswers = {};
+
   CarpoolBackend({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
@@ -908,6 +911,29 @@ class CarpoolBackend {
         'bio': null,
         'rating': 4.8,
       });
+    }
+    // Slice 5, as docs/plan/trip-contract.md says.
+    if (method == 'GET' && path == '/v1/me/trust') {
+      _user(r);
+      return json({'checks': 0, 'needed': 3, 'verified': false, 'checked_by': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/places/points') {
+      return json({'points': <Object>[]});
+    }
+    if (method == 'POST' && path == '/v1/places/near') {
+      throw const _ApiFailure(404, 'not_found');
+    }
+    final boarding =
+        RegExp(r'^/v1/bookings/([^/]+)/(plate-confirm|stop-request)$').firstMatch(path);
+    if (boarding != null && method == 'POST') {
+      final user = _user(r);
+      final booking = boarding.group(1)!;
+      if (!bookings.any((x) => x.id == booking && x.passengerId == user.id)) {
+        throw const _ApiFailure(404, 'not_found');
+      }
+      if (boarding.group(2) == 'stop-request') return json({'stop': null});
+      plateAnswers[booking] = body['matches'] == true;
+      return noContent();
     }
     if (method == 'GET' && path == '/v1/me/vehicles') {
       final user = _user(r);
@@ -1866,6 +1892,8 @@ class CarpoolBackend {
       'seats_free': _seatsFree(trip),
       'seats_total': trip.seats,
       'booking_id': own?.id,
+      if (own != null) 'board': {'say': 'γαλάζιο', 'answer': 'καράβι'},
+      if (own != null) 'plate_confirmed': plateAnswers.containsKey(own.id),
       'ends_at_port': false,
       if (completed && own != null) 'final_price_eur': own.priceEur,
       if (completed && own != null) 'final_breakdown': {'passengers': active.length},

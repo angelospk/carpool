@@ -101,6 +101,8 @@ String failureText(Object error) {
         return 'Έχεις ήδη δημοσιεύσει αυτή τη διαδρομή.';
       case 'routing_failed':
         return 'Δεν βρήκα δρόμο. Δοκίμασε ξανά σε λίγο.';
+      case 'position_not_shared':
+        return 'Δεν μοιράζεται πού είναι.';
       case 'passengers_only':
         return 'Μόνο ο επιβάτης μοιράζεται τη διαδρομή.';
       default:

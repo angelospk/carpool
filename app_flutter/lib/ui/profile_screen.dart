@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Ink;
 
+import '../data/trip_api.dart';
 import '../data/api.dart';
 import '../data/contact.dart';
 import '../data/models.dart';
@@ -17,11 +18,12 @@ import 'road/widgets.dart';
 import 'rules/rules_screen.dart';
 import 'support/support_screen.dart';
 import 'delete_account_screen.dart';
-import 'driver_setup_screen.dart';
 import 'money/payment_screen.dart';
 import 'my_routes_screen.dart';
 import 'trip_ticket.dart';
 import 'theme.dart';
+import 'trip/car_screen.dart';
+import 'trip/trust_screen.dart';
 
 /// Somebody signed in: who they are, and the two things they can do from here.
 class ProfileScreen extends StatefulWidget {
@@ -53,6 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _travel;
   String? _rules;
   String? _safety;
+  String? _trust;
   String? _error;
 
   @override
@@ -97,6 +100,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return on == 0 ? null : (on == 1 ? '1 ενεργός' : '$on ενεργοί');
       }, (v) => _rules = v),
       one(() async {
+        final trust = await widget.api.myTrust();
+        return 'Σε έλεγξαν ${trust.checks} από ${trust.needed}';
+      }, (v) => _trust = v),
+      one(() async {
         final contact = await widget.api.safetyContact();
         return contact == null ? null : 'Επαφή ασφαλείας: ${contact.name}';
       }, (v) => _safety = v),
@@ -116,19 +123,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await Navigator.of(context)
         .push<void>(MaterialPageRoute<void>(builder: (_) => screen));
     if (mounted) await _loadPrivacy();
-  }
-
-  Future<void> _openDriverSetup() async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => DriverSetupScreen(api: widget.api),
-      ),
-    );
-    if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Το αυτοκίνητο αποθηκεύτηκε.')),
-      );
-    }
   }
 
   Future<void> _openMyRoutes() async {
@@ -237,7 +231,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _row('Settings', 'Ταξιδεύω έτσι', _travel, () => _open(PrefsScreen(api: widget.api))),
               _row('Music', 'Μουσική', null, () => _open(MusicScreen(api: widget.api))),
               _row('Repeat', 'Οι κανόνες μου', _rules, () => _open(RulesScreen(api: widget.api))),
-              _row('Car', 'Το αμάξι μου', null, _openDriverSetup),
+              _row('BadgeCheck', 'Εμπιστοσύνη', _trust, () => _open(TrustScreen(api: widget.api))),
+              _row('Car', 'Το αμάξι μου', null, () => _open(CarScreen(api: widget.api))),
               _row('Phone', 'Επικοινωνία και επαφή ασφαλείας', _safety,
                   () => _open(ChannelsScreen(api: widget.api))),
               _row('Users', 'Ομάδες', null, () => _open(GroupsScreen(api: widget.api))),

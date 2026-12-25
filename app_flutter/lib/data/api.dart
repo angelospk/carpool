@@ -264,7 +264,11 @@ class Api {
     if (session != null && session != _session) throw _over;
     final request = http.Request(method, Uri.parse('$_base$path'));
     if (access != null) request.headers['authorization'] = 'Bearer $access';
-    if (body != null) {
+    if (body is Uint8List) {
+      // A photo goes as it is; the server reads the first bytes too.
+      request.headers['content-type'] = body.length > 1 && body[0] == 0x89 ? 'image/png' : 'image/jpeg';
+      request.bodyBytes = body;
+    } else if (body != null) {
       request.headers['content-type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(body);
     }
@@ -985,6 +989,9 @@ class Api {
 
   /// The page a group's link and QR open.
   String groupLink(String code) => '$_base/j/$code';
+
+  /// A path the server gave, as an address that can be fetched.
+  String absolute(String url) => url.startsWith('/') ? '$_base$url' : url;
 
   Future<Privacy> privacy() async =>
       Privacy.fromJson(_map(await _call('GET', '/v1/me/privacy')));

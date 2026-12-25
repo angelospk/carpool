@@ -1,9 +1,11 @@
+import 'trip_models.dart';
 import '../core/athens_time.dart';
 import '../core/geo.dart';
 import '../core/polyline.dart';
 import 'circle.dart';
 
 export 'circle.dart';
+export 'trip_models.dart';
 
 double _d(Object? value) => (value as num).toDouble();
 
@@ -124,6 +126,13 @@ class Participant {
     this.finalPriceEur,
     this.revolutTag,
     this.irisPhone,
+    this.bookingId,
+    this.board,
+    this.toPointM,
+    this.comeToYou = false,
+    this.trustMarked = false,
+    this.channels = const [],
+    this.channelPhone,
   });
 
   factory Participant.fromJson(Map<String, dynamic> json) => Participant(
@@ -146,7 +155,25 @@ class Participant {
     finalPriceEur: _dn(json['final_price_eur']),
     revolutTag: _s(json['revolut_tag']),
     irisPhone: _s(json['iris_phone']),
+    bookingId: _s(json['booking_id']),
+    board: WordPair.fromJson(json['board']),
+    toPointM: (json['to_point_m'] as num?)?.round(),
+    comeToYou: json['come_to_you'] == true,
+    trustMarked: json['trust_marked'] == true,
+    channels: [for (final c in json['phone_channels'] as List? ?? const []) '$c'],
+    channelPhone: _s(json['phone']),
   );
+
+  /// A passenger as their driver sees them.
+  final String? bookingId;
+  final WordPair? board;
+  final int? toPointM;
+  final bool comeToYou;
+  final bool trustMarked;
+
+  /// The ways this number is open, and the number for them.
+  final List<String> channels;
+  final String? channelPhone;
 
   /// The bill per seat once they arrived, when the caller may see it.
   final double? finalPriceEur;
@@ -271,6 +298,11 @@ class TripDetail {
     this.driveEndedAt,
     this.finalPriceEur,
     this.paidSeats,
+    this.board,
+    this.plateConfirmed = false,
+    this.comeToYou,
+    this.trustMarked = false,
+    this.raw = const {},
   });
 
   factory TripDetail.fromJson(Map<String, dynamic> json) {
@@ -299,8 +331,22 @@ class TripDetail {
       paidSeats: json['final_breakdown'] is Map
           ? (_m(json['final_breakdown'])['passengers'] as num?)?.toInt()
           : null,
+      board: WordPair.fromJson(json['board']),
+      plateConfirmed: json['plate_confirmed'] == true,
+      comeToYou: ComeToYou.fromJson(json['come_to_you']),
+      trustMarked: json['trust_marked'] == true,
+      raw: json,
     );
   }
+
+  /// The passenger's own words, plate answer, fetch and check of this trip.
+  final WordPair? board;
+  final bool plateConfirmed;
+  final ComeToYou? comeToYou;
+  final bool trustMarked;
+
+  /// The server's answer as it came, for the copy kept on the phone.
+  final Map<String, dynamic> raw;
 
   /// The caller's own bill per seat, and how many seats shared the road.
   final double? finalPriceEur;
@@ -1469,9 +1515,11 @@ class Proposal {
 
 /// A landmark of a settlement where a car can stop.
 class MeetingSpot {
-  const MeetingSpot({required this.name, required this.lat, required this.lon});
+  const MeetingSpot({required this.name, required this.lat, required this.lon, this.id, this.photoUrl});
 
   factory MeetingSpot.fromJson(Map<String, dynamic> json) => MeetingSpot(
+        id: _s(json['id']),
+        photoUrl: _s(json['photo_url']),
         name: json['name'] as String? ?? '',
         lat: _d(json['lat']),
         lon: _d(json['lon']),
@@ -1480,6 +1528,8 @@ class MeetingSpot {
   final String name;
   final double lat;
   final double lon;
+  final String? id;
+  final String? photoUrl;
 }
 
 class AskedDriver {
