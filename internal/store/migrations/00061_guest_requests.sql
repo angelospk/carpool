@@ -3,7 +3,7 @@ CREATE TABLE guest_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     token_hash bytea NOT NULL UNIQUE,
     stop_id uuid NOT NULL REFERENCES guest_stops(id) ON DELETE CASCADE,
-    phone text NOT NULL CHECK (phone ~ '^\\+[1-9][0-9]{7,14}$'),
+    phone text NOT NULL CHECK (phone ~ E'^\\+[1-9][0-9]{7,14}$'),
     phone_hash bytea NOT NULL,
     device_hash bytea NOT NULL,
     ip inet NOT NULL,

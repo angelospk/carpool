@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"html/template"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -16,16 +17,37 @@ func (d Deps) handleGuestPage(w http.ResponseWriter, r *http.Request) { d.guestP
 func (d Deps) guestPage(w http.ResponseWriter, r *http.Request, request bool) {
 	publicHeaders(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
 	var title, body string
 	if request {
 		title = "Περιμένεις οδηγό"
-		body = `<p>Η σελίδα ανανεώνεται μόνη της.</p><div id="status">Ρωτάμε τον οδηγό</div><script>setTimeout(()=>location.reload(),10000)</script>`
+		x, e := d.Guest.ByToken(r.Context(), chiURLParam(r, "token"))
+		if e == nil {
+			body = `<p>Η σελίδα ανανεώνεται μόνη της.</p><div id="status">` + template.HTMLEscapeString(x.Status) + `</div><script>setTimeout(()=>location.reload(),10000)</script>`
+		} else {
+			body = `<p>Το αίτημα δεν βρέθηκε.</p>`
+		}
 	} else {
 		title = "Τι φεύγει από εδώ"
-		body = `<p>Διάλεξε προορισμό και ζήτησε θέση χωρίς λογαριασμό.</p><form method="post" action="/v1/guest/requests"><label>Στάση <input name="stop" required></label><label>Προορισμός <input name="destination" required></label><label>Μικρό όνομα <input name="name" required></label><label>Κινητό <input name="phone" type="tel" required></label><button>Στείλε μου κωδικό</button></form>`
+		stop := chiURLParam(r, "stop")
+		body = `<p>Διάλεξε προορισμό και ζήτησε θέση χωρίς λογαριασμό.</p><form method="post" action="/s/` + template.HTMLEscapeString(stop) + `"><input type="hidden" name="stop" value="` + template.HTMLEscapeString(stop) + `"><label>Προορισμός <input name="destination" required></label><label>Μικρό όνομα <input name="name" required></label><label>Κινητό <input name="phone" type="tel" required></label><label>Συσκευή <input name="device" required></label><button>Στείλε μου κωδικό</button></form>`
 	}
 	_ = guestPageTemplate.Execute(w, map[string]any{"Title": title, "Body": template.HTML(body)})
+}
+
+func (d Deps) handleGuestStopPost(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	stop := chiURLParam(r, "stop")
+	x, e := d.Guest.Create(r.Context(), stop, r.FormValue("phone"), r.FormValue("device"), requestIP(r), r.FormValue("destination"), r.FormValue("name"), nil, 1, nil, nil)
+	if e != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "the request was rejected")
+		return
+	}
+	w.Header().Set("Location", "/g/"+x.Token)
+	w.WriteHeader(http.StatusSeeOther)
 }
 
 var guestPageTemplate = template.Must(template.New("guest").Parse(`<!doctype html><html lang="el"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}}</title><style>body{font-family:system-ui;background:#f6f5f1;color:#1d2521;margin:0;padding:24px}main{max-width:28rem;margin:auto;background:#fff;border-radius:16px;padding:24px}h1{font-size:1.5rem}label{display:block;margin:14px 0}input{display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #bbb;border-radius:8px}button{width:100%;padding:13px;border:0;border-radius:24px;background:#2f5d50;color:white;font-size:1rem}</style><main><h1>{{.Title}}</h1>{{.Body}}</main></html>`))
@@ -52,11 +74,32 @@ func (d Deps) handleGuestStopJSON(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"slug": stop.Slug, "label": stop.Label, "options": opts})
 }
 
+func (d Deps) handleCreateGuestStop(w http.ResponseWriter, r *http.Request) {
+	if _, ok := callerID(r.Context()); !ok || d.Guest == nil {
+		writeError(w, 401, "unauthorized", "a bearer token is required")
+		return
+	}
+	var b struct {
+		Slug, Label         string
+		Latitude, Longitude *float64
+	}
+	if !decodeJSON(w, r, &b) {
+		return
+	}
+	x, err := d.Guest.CreateStop(r.Context(), strings.TrimSpace(b.Slug), strings.TrimSpace(b.Label), b.Latitude, b.Longitude)
+	if err != nil {
+		writeError(w, 400, "invalid_request", "the stop was rejected")
+		return
+	}
+	writeJSON(w, 201, x)
+}
+
 type guestRequestBody struct {
 	Stop, Phone, Device, Destination, Name string
 	WaitUntil                              *time.Time
 	Seats                                  int
 	Amount                                 *float64
+	OccurrenceID                           *uuid.UUID `json:"occurrence_id"`
 }
 
 func (d Deps) handleCreateGuest(w http.ResponseWriter, r *http.Request) {
@@ -69,9 +112,10 @@ func (d Deps) handleCreateGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.Device == "" {
-		b.Device = r.Header.Get("User-Agent")
+		writeError(w, 400, "device_required", "a device id is required")
+		return
 	}
-	x, e := d.Guest.Create(r.Context(), b.Stop, b.Phone, b.Device, requestIP(r), b.Destination, b.Name, b.WaitUntil, b.Seats, b.Amount)
+	x, e := d.Guest.Create(r.Context(), b.Stop, b.Phone, b.Device, requestIP(r), b.Destination, b.Name, b.WaitUntil, b.Seats, b.Amount, b.OccurrenceID)
 	switch {
 	case errors.Is(e, guest.ErrLimit):
 		writeError(w, 429, "guest_limit", "try again tomorrow")
@@ -195,21 +239,22 @@ func (d Deps) handleGuestAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e = d.Guest.Answer(r.Context(), rid, id, strings.TrimSpace(b.Code), b.Accept); e != nil {
+		if errors.Is(e, guest.ErrNoDeparture) || errors.Is(e, guest.ErrNoSeats) {
+			writeError(w, 409, "guest_no_departure", e.Error())
+			return
+		}
 		writeError(w, 409, "guest_code", "the code was not accepted")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 func requestIP(r *http.Request) string {
-	h := r.Header.Get("X-Forwarded-For")
-	if i := strings.IndexByte(h, ','); i >= 0 {
-		h = h[:i]
+	if h := r.Header.Get("X-Real-IP"); net.ParseIP(strings.TrimSpace(h)) != nil {
+		return strings.TrimSpace(h)
 	}
-	if h == "" {
-		h = r.RemoteAddr
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && net.ParseIP(h) != nil {
+		return h
 	}
-	if i := strings.LastIndexByte(h, ':'); i > 0 {
-		h = h[:i]
-	}
-	return h
+	return r.RemoteAddr
 }

@@ -1,19 +1,10 @@
 -- +goose Up
 CREATE UNIQUE INDEX guest_one_open_phone ON guest_requests(phone_hash) WHERE status IN ('open','contacted');
 CREATE UNIQUE INDEX guest_one_open_device ON guest_requests(device_hash) WHERE status IN ('open','contacted');
--- +goose StatementBegin
-CREATE FUNCTION guest_phone_cleanup(p_now timestamptz)
-RETURNS integer LANGUAGE plpgsql AS $$
-DECLARE n integer;
-BEGIN
-  DELETE FROM guest_requests g
-   WHERE g.created_at < (p_now AT TIME ZONE 'Europe/Athens')::date - interval '1 day'
-     AND NOT EXISTS (SELECT 1 FROM guest_reports r WHERE r.request_id = g.id);
-  GET DIAGNOSTICS n = ROW_COUNT;
-  RETURN n;
-END $$;
--- +goose StatementEnd
+ALTER TABLE guest_requests ADD COLUMN wrong_code_attempts smallint NOT NULL DEFAULT 0;
+ALTER TABLE guest_requests ADD COLUMN occurrence_id uuid REFERENCES trip_occurrences(id) ON DELETE SET NULL;
 -- +goose Down
-DROP FUNCTION guest_phone_cleanup(timestamptz);
+ALTER TABLE guest_requests DROP COLUMN wrong_code_attempts;
+ALTER TABLE guest_requests DROP COLUMN occurrence_id;
 DROP INDEX guest_one_open_device;
 DROP INDEX guest_one_open_phone;

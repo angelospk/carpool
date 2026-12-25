@@ -188,6 +188,7 @@ func NewRouter(deps Deps) http.Handler {
 		// for a person, not an API for the app.
 		r.With(public.middleware).Get("/r/{token}", deps.handleRoutePage)
 		r.With(public.middleware).Get("/s/{stop}", deps.handleGuestStop)
+		r.With(public.middleware).Post("/s/{stop}", deps.handleGuestStopPost)
 		r.With(public.middleware).Get("/g/{token}", deps.handleGuestPage)
 		// A group's join link and QR.
 		r.With(public.middleware).Get("/j/{code}", deps.handleGroupPage)
@@ -256,6 +257,7 @@ func NewRouter(deps Deps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(requireAuth(deps.Issuer, deps.Pool))
 			if deps.Guest != nil {
+				r.Post("/guest/stops", deps.handleCreateGuestStop)
 				r.Get("/guest/requests", deps.handleGuestPending)
 				r.Post("/guest/requests/{id}/reveal", deps.handleGuestReveal)
 				r.Post("/guest/requests/{id}/answer", deps.handleGuestAnswer)
