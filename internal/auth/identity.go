@@ -45,14 +45,14 @@ type IdentityTokenVerifier interface {
 
 // FakeIdentityVerifier is the mock of Google and Apple, for tests and local
 // development: the token "mock:<subject>" is that subject. It cannot be built
-// unless the deployment allows mocks (config.MocksAllowed).
+// unless the deployment allows mocks (config.MocksAllowed: ALLOW_MOCK_SERVICES).
 type FakeIdentityVerifier struct{}
 
 // NewFakeIdentityVerifier refuses when allow is false, so production cannot
 // start the mock by accident.
 func NewFakeIdentityVerifier(allow bool) (*FakeIdentityVerifier, error) {
 	if !allow {
-		return nil, errors.New("auth: the mock identity verifier needs ALLOW_MOCK_SERVICES=true or DEV_MODE")
+		return nil, errors.New("auth: the mock identity verifier needs ALLOW_MOCK_SERVICES=true")
 	}
 	return &FakeIdentityVerifier{}, nil
 }

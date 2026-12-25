@@ -84,11 +84,10 @@ type Config struct {
 	OTPSignupDisabled bool
 }
 
-// MocksAllowed reports whether fake external services may start. A DEV_MODE
-// server somebody else can reach (DEV_OTP_LOG_ONLY) needs the explicit flag.
-func (c Config) MocksAllowed() bool {
-	return c.AllowMockServices || (c.DevMode && !c.DevOTPLogOnly)
-}
+// MocksAllowed reports whether fake external services may start. Only the
+// explicit flag: the pilot server runs with DEV_MODE, and a fake sign-in or a
+// fake plate answer must not reach it by that road.
+func (c Config) MocksAllowed() bool { return c.AllowMockServices }
 
 // OTPSignupOpen reports whether a phone code may create an account.
 func (c Config) OTPSignupOpen() bool { return c.DevMode || !c.OTPSignupDisabled }

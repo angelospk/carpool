@@ -58,6 +58,7 @@ echo "CREATE DATABASE $db" | psql_cmd postgres
 export DATABASE_URL="$db_dsn"
 export JWT_SECRET="journeys-journeys-journeys-journeys"
 export DEV_MODE=true
+export ALLOW_MOCK_SERVICES=true
 export PUBLIC_BASE_URL="http://127.0.0.1:$api_port"
 "$work/osrmstub" -addr "127.0.0.1:$osrm_port" & osrm_pid=$!
 HTTP_ADDR="127.0.0.1:$api_port" OSRM_URL="http://127.0.0.1:$osrm_port" \

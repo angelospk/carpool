@@ -16,7 +16,7 @@
 - `TODO(real-service)`: βάλε `OPENCAR_URL`. Ο client υπάρχει
   (`internal/plates/opencar.go`, API: <https://opencar.data.gov.gr/docs>).
 - Χωρίς `OPENCAR_URL`, το mock ξεκινά μόνο όπου επιτρέπονται mocks
-  (`ALLOW_MOCK_SERVICES=true`, ή `DEV_MODE=true` χωρίς `DEV_OTP_LOG_ONLY`).
+  (`ALLOW_MOCK_SERVICES=true`).
   Αλλιώς το `GET /v1/vehicles/plate/{plate}` απαντά `503 lookup_unavailable`.
 - 1 αίτημα/δευτ. από τον server, 10/λεπτό ανά άνθρωπο. Οι απαντήσεις μένουν
   24 ώρες στο `plate_lookups`, χωρίς VIN και χιλιόμετρα.
@@ -26,8 +26,8 @@
 
 ## Mocks και παραγωγή
 
-- Το mock ταυτότητας ξεκινά μόνο με `ALLOW_MOCK_SERVICES=true`, ή με
-  `DEV_MODE=true` χωρίς `DEV_OTP_LOG_ONLY`. Αλλιώς οι διαδρομές Google/Apple
+- Το mock ταυτότητας ξεκινά μόνο με `ALLOW_MOCK_SERVICES=true` (το `DEV_MODE`
+  δεν αρκεί, γιατί ο πιλότος τρέχει με αυτό). Αλλιώς οι διαδρομές Google/Apple
   δεν υπάρχουν (`404`) και η εκκίνηση γράφει warning. Το υπόλοιπο API ξεκινά.
 - Δέχεται `mock:<οτιδήποτε>`: όποιος φτάνει τον server μπαίνει σε όποιον
   mock λογαριασμό θέλει. Όχι σε server με πραγματικούς χρήστες.

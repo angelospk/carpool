@@ -20,11 +20,11 @@ func TestWhenMocksAreAllowedAndWhetherOTPSignsUp(t *testing.T) {
 	}{
 		{nil, false, true},
 		{map[string]string{"ALLOW_MOCK_SERVICES": "true"}, true, true},
-		{map[string]string{"DEV_MODE": "true"}, true, true},
-		// A DEV_MODE server somebody else can reach needs the explicit flag.
+		// DEV_MODE alone never: the pilot server runs with it.
+		{map[string]string{"DEV_MODE": "true"}, false, true},
 		{map[string]string{"DEV_MODE": "true", "DEV_OTP_LOG_ONLY": "true"}, false, true},
 		{map[string]string{"OTP_SIGNUP": "false"}, false, false},
-		{map[string]string{"OTP_SIGNUP": "false", "DEV_MODE": "true"}, true, true},
+		{map[string]string{"OTP_SIGNUP": "false", "DEV_MODE": "true"}, false, true},
 	}
 	for _, c := range cases {
 		cfg := load(c.env)

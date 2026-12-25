@@ -39,9 +39,8 @@
    `EXPO_PUBLIC_MAP_*` και το `WEB_DIR` δεν διαβάζονται πια.
 4. Αν θέλεις push: στο expo.dev ανέβασε FCM key και για το
    `gr.carpool.app.flutter` (`docs/PUSH.md`, βήμα 3).
-5. Έλεγξε το `/opt/carpool/.env`: η σύνδεση Google/Apple είναι ακόμη mock και
-   με `DEV_MODE=true` χωρίς `DEV_OTP_LOG_ONLY` ο server τη δέχεται από
-   οποιονδήποτε (`docs/REAL_SERVICES.md`).
+5. Έλεγξε το `/opt/carpool/.env`: να **μην** έχει `ALLOW_MOCK_SERVICES=true`. Χωρίς αυτό η
+   σύνδεση Google/Apple και η αναζήτηση πινακίδας είναι κλειστές (το `DEV_MODE` δεν τις ανοίγει).
 
 ## Μετά το merge
 
