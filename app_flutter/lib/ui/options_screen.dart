@@ -6,6 +6,7 @@ import '../data/models.dart';
 import 'circle/notify_screen.dart';
 import 'circle/onion.dart';
 import 'messages.dart';
+import 'money/budget_screen.dart';
 import 'request_screen.dart';
 import 'road/drawings.dart';
 import 'road/tokens.dart';
@@ -79,6 +80,20 @@ class _OptionsScreenState extends State<OptionsScreen> {
         });
       }
     }
+  }
+
+  Future<void> _pickBudget() async {
+    final picked = await Navigator.of(context).push<({double? budget})>(MaterialPageRoute(
+      builder: (_) =>
+          BudgetScreen(api: widget.api, budget: _journey.budget, journey: _journey),
+    ));
+    if (picked == null || !mounted) return;
+    _journey = _journey.withBudget(picked.budget);
+    setState(() {
+      _cars = null;
+      _picked = 0;
+    });
+    await _load();
   }
 
   Future<void> _widen(Wider wider) {
@@ -187,6 +202,13 @@ class _OptionsScreenState extends State<OptionsScreen> {
                       : ListView(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                           children: [
+                            if (wider == null)
+                              RoadRow(
+                                key: const Key('options-budget'),
+                                icon: 'Coins',
+                                title: budgetLine(_journey.budget),
+                                onTap: _busy ? null : _pickBudget,
+                              ),
                             if (wider != null)
                               ..._widening(r, wider)
                             else if (cars.isEmpty)

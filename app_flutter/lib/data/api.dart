@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 
 import '../core/geo.dart';
 import 'models.dart';
+import 'money.dart';
+
+export 'money.dart';
 
 /// The session tokens, as the app keeps them.
 abstract class TokenStore {
@@ -674,12 +677,38 @@ class Api {
     String tripId, {
     required String rateeId,
     required int stars,
+    List<String> tags = const [],
   }) async {
     await _call(
       'POST',
       '/v1/trips/$tripId/rate',
-      body: {'stars': stars, 'ratee_id': rateeId},
+      body: {'stars': stars, 'ratee_id': rateeId, if (tags.isNotEmpty) 'tags': tags},
     );
+  }
+
+  // ---------------------------------------------------------------- money
+
+  /// What the caller's own car spends between two places, before sharing.
+  Future<TripCost> myTripCost(Place origin, Place destination) async {
+    final body = _map(await _call('POST', '/v1/estimates', body: {
+      'origin_lon': origin.lon,
+      'origin_lat': origin.lat,
+      'destination_lon': destination.lon,
+      'destination_lat': destination.lat,
+      'my_car': true,
+    }));
+    return TripCost(
+      fuelCents: (body['fuel_total_cents'] as num).toInt(),
+      tollCents: (body['toll_total_cents'] as num).toInt(),
+    );
+  }
+
+  Future<PaymentHandles> payment() async =>
+      PaymentHandles.fromJson(_map(await _call('GET', '/v1/me/payment')));
+
+  Future<void> setPayment({required String revolutTag, required String irisPhone}) async {
+    await _call('PUT', '/v1/me/payment',
+        body: {'revolut_tag': revolutTag, 'iris_phone': irisPhone});
   }
 
   Future<void> cancelBooking(String bookingId) async {

@@ -76,6 +76,12 @@ void main() {
     await tapOn(t, find.text('Τόσα χωράνε'));
     await waitFor(t, find.text('Δύο βαλίτσες, δύο μικρές'));
 
+    // The price: whoever rides decides at the end.
+    await scrollAndTap(t, find.byKey(const Key('offer-price')), scrollable: find.byType(Scrollable).last);
+    await scrollAndTap(t, find.text('Ό,τι θέλει ο καθένας'), scrollable: find.byType(Scrollable).last);
+    await tapOn(t, find.text('Έτοιμο'));
+    await waitFor(t, find.text('Αποφασίζουν στο τέλος'));
+
     // Somebody to tell: asked once, right after publishing.
     e.backend.favorites = 2;
     await tapOn(t, find.text('Δημοσίευσε'));
@@ -87,6 +93,7 @@ void main() {
 
     final published = e.backend.publishedRoutes.single;
     expect(published['kind'], 'oneoff');
+    expect(published['pricing_mode'], 'free_contribution');
     expect(published['origin_label'], 'Αλεξανδρούπολη');
     expect(published['destination_label'], 'Φέρες');
     expect(published['via'], [25.9, 40.95]);

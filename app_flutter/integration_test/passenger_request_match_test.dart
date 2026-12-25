@@ -1,6 +1,7 @@
 // A passenger picks both ends, asks for a seat, waits while one driver is
 // asked, and the trip opens the moment the server says yes.
 import 'package:carpool/core/athens_time.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -32,6 +33,12 @@ void main() {
     await tapOn(t, find.text('Πού πας;'));
     await waitFor(t, find.text('Δες επιλογές'));
     await pickBothPlaces(t);
+
+    // What I give: a ceiling for the cars the search shows.
+    await scrollAndTap(t, find.byKey(const Key('journey-budget')));
+    await tapOn(t, find.text('Έως ένα ποσό'));
+    await tapOn(t, find.text('Έτοιμο'));
+    await waitFor(t, find.text('Δίνω έως 5 €'));
 
     await scrollAndTap(t, buttonWithText('Δες επιλογές'));
     await waitFor(t, find.text('Ζήτησε θέση'));

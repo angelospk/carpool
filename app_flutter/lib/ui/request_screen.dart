@@ -457,7 +457,7 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
                       left: false,
                       label: 'Προορισμός',
                       place: status.destinationLabel,
-                      sub: price > 0 ? 'Έως ${_euro(price)}' : null,
+                      sub: price > 0 ? 'Έως ${_euro(price)}, λιγότερο αν μπουν κι άλλοι' : null,
                     ),
                   ],
                 ),

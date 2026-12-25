@@ -35,6 +35,14 @@ String failureText(Object error) {
         return 'Δεν βρήκα αυτόν τον οικισμό. Διάλεξε έναν από τη λίστα.';
       case 'underage':
         return 'Η εφαρμογή είναι για ενήλικες. Πρέπει να είσαι 18 ετών.';
+      case 'invalid_iris':
+        return 'Το IRIS θέλει ένα ελληνικό κινητό (69…).';
+      case 'invalid_revolut':
+        return 'Έλεγξε το Revolut tag σου.';
+      case 'invalid_price':
+        return 'Η τιμή πρέπει να είναι από 0,50 € έως 200 €.';
+      case 'invalid_budget':
+        return 'Έλεγξε το ποσό.';
       case 'invalid_birth_date':
         return 'Χρειάζεται ημερομηνία γέννησης.';
       case 'invalid_name':

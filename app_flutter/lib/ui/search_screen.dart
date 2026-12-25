@@ -8,6 +8,7 @@ import 'circle/onion.dart';
 import 'circle/onion_screen.dart';
 import 'items_screen.dart';
 import 'options_screen.dart';
+import 'money/budget_screen.dart';
 import 'place_search.dart';
 import 'road/place_field.dart';
 import 'road/tokens.dart';
@@ -69,6 +70,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   int _seats = 1;
   Things _things = const Things();
+  double? _budget;
   String? _error;
 
   /// The profile's circle, for the row; no row when it cannot be read.
@@ -191,6 +193,30 @@ class _SearchScreenState extends State<SearchScreen> {
     if (things != null && mounted) setState(() => _things = things);
   }
 
+  Future<void> _pickBudget() async {
+    final from = _from;
+    final to = _to;
+    final start = _athensOn(_day, _start);
+    final picked = await Navigator.of(context).push<({double? budget})>(MaterialPageRoute(
+      builder: (_) => BudgetScreen(
+        api: widget.api,
+        budget: _budget,
+        journey: from == null || to == null
+            ? null
+            : JourneyQuery(
+                origin: from,
+                destination: to,
+                windowStart: start,
+                windowEnd: _after(start, _end),
+                seats: _seats,
+                things: _things,
+                visibility: _visibility,
+              ),
+      ),
+    ));
+    if (picked != null && mounted) setState(() => _budget = picked.budget);
+  }
+
   void _submit() {
     final from = _from;
     final to = _to;
@@ -225,6 +251,7 @@ class _SearchScreenState extends State<SearchScreen> {
           things: _things,
           latestArrival: latest,
           visibility: _visibility,
+          budget: _budget,
         ),
       ),
     ));
@@ -352,6 +379,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       more: 'Μία περισσότερη',
                       onChanged: (seats) => setState(() => _seats = seats),
                     ),
+                  ),
+                  RoadRow(
+                    key: const Key('journey-budget'),
+                    icon: 'Coins',
+                    title: budgetLine(_budget),
+                    onTap: _pickBudget,
                   ),
                   if (_privacy != null)
                     RoadRow(

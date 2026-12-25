@@ -115,6 +115,9 @@ class Participant {
     this.seats,
     this.canRate = false,
     this.rated = false,
+    this.finalPriceEur,
+    this.revolutTag,
+    this.irisPhone,
   });
 
   factory Participant.fromJson(Map<String, dynamic> json) => Participant(
@@ -131,7 +134,17 @@ class Participant {
     seats: (json['seats'] as num?)?.toInt(),
     canRate: json['can_rate'] as bool? ?? false,
     rated: json['rated'] as bool? ?? false,
+    finalPriceEur: _dn(json['final_price_eur']),
+    revolutTag: _s(json['revolut_tag']),
+    irisPhone: _s(json['iris_phone']),
   );
+
+  /// The bill per seat once they arrived, when the caller may see it.
+  final double? finalPriceEur;
+
+  /// How a driver is paid, sent to their own passengers.
+  final String? revolutTag;
+  final String? irisPhone;
 
   final String id;
   final String name;
@@ -247,6 +260,8 @@ class TripDetail {
     this.pickupAt,
     this.driveSetAt,
     this.driveEndedAt,
+    this.finalPriceEur,
+    this.paidSeats,
   });
 
   factory TripDetail.fromJson(Map<String, dynamic> json) {
@@ -271,8 +286,16 @@ class TripDetail {
       pickupAt: _tn(json['pickup_at']),
       driveSetAt: _tn(json['drive_set_at']),
       driveEndedAt: _tn(json['drive_ended_at']),
+      finalPriceEur: _dn(json['final_price_eur']),
+      paidSeats: json['final_breakdown'] is Map
+          ? (_m(json['final_breakdown'])['passengers'] as num?)?.toInt()
+          : null,
     );
   }
+
+  /// The caller's own bill per seat, and how many seats shared the road.
+  final double? finalPriceEur;
+  final int? paidSeats;
 
   final TripSummary summary;
   final String routePolyline;
@@ -917,6 +940,7 @@ class MyRoute {
     'luggage',
     'luggage_capacity',
     'contribution_share',
+    'own_price_eur',
     'allow_stops',
     'detour_km',
     'detour_min',
@@ -1278,6 +1302,7 @@ class JourneyQuery {
     this.things = const Things(),
     this.latestArrival,
     this.visibility = const RideVisibility(),
+    this.budget,
   });
 
   final Place origin;
@@ -1291,6 +1316,21 @@ class JourneyQuery {
   /// Who this one search looks among, when not as the profile says.
   final RideVisibility visibility;
 
+  /// The most a seat may cost: null anything, 0 only free cars.
+  final double? budget;
+
+  JourneyQuery withBudget(double? budget) => JourneyQuery(
+        origin: origin,
+        destination: destination,
+        windowStart: windowStart,
+        windowEnd: windowEnd,
+        seats: seats,
+        things: things,
+        latestArrival: latestArrival,
+        visibility: visibility,
+        budget: budget,
+      );
+
   JourneyQuery copyWith({Things? things, RideVisibility? visibility}) => JourneyQuery(
         origin: origin,
         destination: destination,
@@ -1300,6 +1340,7 @@ class JourneyQuery {
         latestArrival: latestArrival,
         things: things ?? this.things,
         visibility: visibility ?? this.visibility,
+        budget: budget,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1316,6 +1357,7 @@ class JourneyQuery {
         if (things.bootCount > 0) 'luggage_count': things.bootCount.clamp(1, 4),
         if (things.pet) 'pet': true,
         if (!visibility.isEmpty) 'visibility': visibility.toJson(),
+        'budget_eur': ?budget,
         if (latestArrival != null) 'latest_arrival': latestArrival!.toUtc().toIso8601String(),
       };
 }

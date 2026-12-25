@@ -382,14 +382,16 @@ void main() {
     await tester.pumpWidget(app(tripScreen(f.api)));
     await tester.pumpAndSettle();
 
-    await scrollTo(tester, find.text('Βαθμολόγησε'));
+    await scrollTo(tester, find.byKey(const Key('after-ride')));
+    await tester.tap(find.byKey(const Key('after-ride')));
+    await tester.pumpAndSettle();
     await scrollTo(tester, find.byKey(const Key('star-d1-4')));
     await tester.tap(find.byKey(const Key('star-d1-4')));
     await tester.pumpAndSettle();
-    await scrollTo(tester, find.text('Στείλε βαθμολογία'));
-    await tester.tap(find.text('Στείλε βαθμολογία'));
+    await tester.tap(find.text('Ησυχία'));
+    await tester.tap(find.text('Στείλε'));
     await tester.pumpAndSettle();
-    expect(f.bodies['POST /v1/trips/occ1/rate'], {'stars': 4, 'ratee_id': 'd1'});
+    expect(f.bodies['POST /v1/trips/occ1/rate'], {'stars': 4, 'ratee_id': 'd1', 'tags': ['Ησυχία']});
     expect(f.calls.where((c) => c == 'GET /v1/trips/occ1').length, 2, reason: 'the trip is read again');
   });
 
@@ -405,6 +407,9 @@ void main() {
     });
     await tester.pumpWidget(app(tripScreen(f.api)));
     await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const Key('after-ride')));
+    await tester.tap(find.byKey(const Key('after-ride')));
+    await tester.pumpAndSettle();
     await scrollTo(tester, find.text('Βαθμολογήθηκε'));
     expect(find.byKey(const Key('star-d1-4')), findsNothing);
   });
@@ -414,7 +419,7 @@ void main() {
     final f = fakeApi({'GET /v1/trips/occ1': tripJson, 'GET /v1/trips/occ1/live': liveJson});
     await tester.pumpWidget(app(tripScreen(f.api)));
     await tester.pumpAndSettle();
-    expect(find.text('Βαθμολόγησε', skipOffstage: false), findsNothing);
+    expect(find.byKey(const Key('after-ride'), skipOffstage: false), findsNothing);
   });
 
   testWidgets('confirming before the start says when it will work', (tester) async {

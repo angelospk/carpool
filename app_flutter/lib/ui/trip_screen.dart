@@ -16,10 +16,10 @@ import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
 import 'messages.dart';
+import 'money/after_screen.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
 import 'user_profile_screen.dart';
-import 'circle/onion.dart' show SwitchRow;
 
 /// A trip as the person on it sees it: whether it is settled, when, where to
 /// meet, with whom, and what to do. The map opens only from «Δες το σημείο».
@@ -76,11 +76,8 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
   String? _error;
   bool _busy = false;
   bool _confirmed = false;
-  bool _ratingBusy = false;
-  final Map<String, int> _stars = {};
 
   /// Who is already kept; null until read, and then no switch is shown.
-  Set<String>? _favorites;
   Timer? _timer;
 
   @override
@@ -142,7 +139,6 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         _loading = false;
       });
       _startPolling();
-      unawaited(_loadFavorites(trip));
       if (trip.role == TripRole.driver && trip.driveSetAt != null && trip.driveEndedAt == null) {
         await widget.onStartDrive?.call(trip);
       }
@@ -164,36 +160,6 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       });
     }
   }
-
-  Future<void> _loadFavorites(TripDetail trip) async {
-    if (_ratingSection(trip).isEmpty) return;
-    try {
-      final ids = await widget.api.favoriteIds();
-      if (mounted) setState(() => _favorites = ids);
-    } catch (_) {
-      // Rating works without the switch.
-    }
-  }
-
-  Future<void> _setFavorite(String id, bool on) async {
-    final favorites = _favorites!;
-    setState(() => on ? favorites.add(id) : favorites.remove(id));
-    try {
-      await widget.api.setFavorite(id, on: on);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => on ? favorites.remove(id) : favorites.add(id));
-      _say(failureText(e));
-    }
-  }
-
-  Widget _favoriteRow(Participant person) => SwitchRow(
-        key: Key('favorite-${person.id}'),
-        icon: 'Heart',
-        title: 'Κράτα στους αγαπημένους',
-        value: _favorites!.contains(person.id),
-        onChanged: (on) => _setFavorite(person.id, on),
-      );
 
   void _startPolling() {
     _timer?.cancel();
@@ -283,22 +249,6 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         builder: (_) => UserProfileScreen(api: widget.api, userId: person.id, name: person.name),
       ),
     );
-  }
-
-  Future<void> _rate(TripDetail trip, String rateeId) async {
-    final stars = _stars[rateeId];
-    if (stars == null || _ratingBusy) return;
-    setState(() => _ratingBusy = true);
-    try {
-      await widget.api.rate(trip.id, rateeId: rateeId, stars: stars);
-      if (!mounted) return;
-      await _refreshTrip();
-    } catch (e) {
-      if (!mounted) return;
-      _say(failureText(e));
-    } finally {
-      if (mounted) setState(() => _ratingBusy = false);
-    }
   }
 
   /// Leaves the seat: the server frees it and tells the driver.
@@ -564,7 +514,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         _confirmButton(trip),
       ],
-      ..._ratingSection(trip),
+      ..._afterSection(trip),
     ];
   }
 
@@ -743,93 +693,26 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// The people the caller may still rate, after the trip.
-  Widget _ratingCard(TripDetail trip, List<Participant> toRate) {
-    return Container(
-      margin: const EdgeInsets.only(top: 20),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: Ink.paper,
-        border: Border.all(color: Ink.line),
-        borderRadius: BorderRadius.circular(Ink.radiusCard),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Βαθμολόγησε',
-              style: TextStyle(color: Ink.ink, fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (final person in toRate) _ratingRow(trip, person),
-        ],
-      ),
-    );
-  }
-
-  Widget _ratingRow(TripDetail trip, Participant person) {
-    if (person.rated) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    person.name,
-                    style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const Text('Βαθμολογήθηκε', style: TextStyle(color: Ink.muted, fontSize: 13)),
-              ],
-            ),
-            if (_favorites != null) _favoriteRow(person),
-          ],
-        ),
-      );
-    }
-    final chosen = _stars[person.id] ?? 0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            person.name,
-            style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          Wrap(
-            children: [
-              for (var n = 1; n <= 5; n++)
-                IconButton(
-                  key: Key('star-${person.id}-$n'),
-                  tooltip: n == 1 ? '1 αστέρι' : '$n αστέρια',
-                  icon: Icon(n <= chosen ? Icons.star_rounded : Icons.star_border_rounded),
-                  color: n <= chosen ? Ink.amber : Ink.muted,
-                  onPressed: _ratingBusy ? null : () => setState(() => _stars[person.id] = n),
-                ),
-            ],
-          ),
-          FilledButton(
-            onPressed: chosen == 0 || _ratingBusy ? null : () => _rate(trip, person.id),
-            child: const Text('Στείλε βαθμολογία'),
-          ),
-          if (_favorites != null) _favoriteRow(person),
-        ],
-      ),
-    );
-  }
-
-  /// The rating card, when there is somebody to rate.
-  List<Widget> _ratingSection(TripDetail trip) {
+  /// The way to the screen after the ride: the bill and how it was.
+  List<Widget> _afterSection(TripDetail trip) {
     final people = trip.role == TripRole.passenger ? [trip.driver] : trip.passengers;
-    final toRate = [for (final p in people) if (p.canRate || p.rated) p];
-    if (toRate.isEmpty) return const [];
-    return [_ratingCard(trip, toRate)];
+    final billed = trip.finalPriceEur != null || people.any((p) => p.finalPriceEur != null);
+    if (!billed && !people.any((p) => p.canRate || p.rated)) return const [];
+    return [
+      const SizedBox(height: 20),
+      FilledButton(
+        key: const Key('after-ride'),
+        onPressed: () => _openAfter(trip),
+        child: const Text('Πώς ήταν;'),
+      ),
+    ];
+  }
+
+  Future<void> _openAfter(TripDetail trip) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => AfterScreen(api: widget.api, trip: trip),
+    ));
+    if (mounted) await _refreshTrip();
   }
 
   // ------------------------------------------------------------------- driver

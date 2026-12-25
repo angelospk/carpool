@@ -10,6 +10,7 @@ import 'circle/onion_screen.dart';
 import 'circle/prefs_screen.dart';
 import 'delete_account_screen.dart';
 import 'driver_setup_screen.dart';
+import 'money/payment_screen.dart';
 import 'glyphs.dart';
 import 'my_routes_screen.dart';
 import 'trip_ticket.dart';
@@ -228,6 +229,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: const Icon(Icons.route_rounded, color: Ink.amberIcon),
                 title: 'Οι αγγελίες μου',
                 onTap: _openMyRoutes,
+              ),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const Icon(Icons.payments_outlined, color: Ink.muted),
+                title: 'Πώς με πληρώνουν',
+                onTap: () => _open(PaymentScreen(api: widget.api)),
               ),
               const SizedBox(height: 8),
               _menuCard(

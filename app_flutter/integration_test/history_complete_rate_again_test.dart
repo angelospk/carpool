@@ -58,14 +58,17 @@ void main() {
     await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
     await waitFor(t, find.text('Η θέση σου'));
     await waitFor(t, find.text('Φτάσατε'));
+    await scrollAndTap(t, find.byKey(const Key('after-ride')));
+    await waitFor(t, find.text('Το μερίδιό σου'));
     await bringIntoView(t, find.byKey(Key('star-${driver.id}-5')));
     await scrollAndTap(t, find.byKey(Key('star-${driver.id}-5')));
-    await scrollAndTap(t, buttonWithText('Στείλε βαθμολογία'));
+    await scrollAndTap(t, buttonWithText('Στείλε'));
     await waitFor(t, find.text('Βαθμολογήθηκε'));
     expect(e.backend.ratings['${trip.id}:${passenger.id}:${driver.id}'], 5);
     expect(e.net.asked.any((url) => url.endsWith('/rate')), isTrue);
 
     // Back in history, «Ξανά» starts a new request for the same driver.
+    await pressBack(t);
     await pressBack(t);
     await waitFor(t, find.text('Ξανά'));
     await tapOn(t, find.text('Ξανά'));

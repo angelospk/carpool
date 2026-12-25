@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Ink;
 
 import '../core/format.dart';
 import '../core/geo.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'money/price_screen.dart';
 import 'circle/notify_screen.dart';
 import 'circle/onion.dart';
 import 'circle/onion_screen.dart';
@@ -87,6 +90,35 @@ class _PublishScreenState extends State<PublishScreen> {
   /// The driver's cars: null until read, or when they could not be read.
   List<Vehicle>? _vehicles;
 
+  /// The price as picked here; the route's own when untouched.
+  PriceChoice? _price;
+  PriceChoice get _priceNow => _price ?? PriceChoice.fromTerms(widget.keep);
+
+  /// What this drive costs in the driver's car; null until both are known.
+  TripCost? _cost;
+
+  Future<void> _loadCost() async {
+    final origin = _origin;
+    final destination = _destination;
+    setState(() => _cost = null);
+    if (origin == null || destination == null) return;
+    try {
+      final cost = await widget.api.myTripCost(origin, destination);
+      if (mounted && origin == _origin && destination == _destination) {
+        setState(() => _cost = cost);
+      }
+    } catch (_) {
+      // No car yet, or no price on record: the screen says no figure.
+    }
+  }
+
+  Future<void> _pickPrice() async {
+    final picked = await Navigator.of(context).push<PriceChoice>(MaterialPageRoute(
+      builder: (_) => PriceScreen(choice: _priceNow, cost: _cost),
+    ));
+    if (picked != null && mounted) setState(() => _price = picked);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -164,6 +196,7 @@ class _PublishScreenState extends State<PublishScreen> {
       ),
     );
     if (mounted) await _loadVehicles();
+    if (mounted) await _loadCost();
   }
 
   /// Which preview is current. An answer for ends the driver has since
@@ -175,6 +208,7 @@ class _PublishScreenState extends State<PublishScreen> {
     final destination = _destination;
     if (origin == null || destination == null) return;
     final generation = ++_previewGeneration;
+    unawaited(_loadCost());
     setState(() {
       _previewing = true;
       _routes = const [];
@@ -279,9 +313,10 @@ class _PublishScreenState extends State<PublishScreen> {
       departEarliest: _hm(_from),
       departLatest: _hm(_to),
       luggage: _luggage,
-      keep: _circle == null
-          ? widget.keep
-          : {...widget.keep, 'visibility': _circle!.toJson()},
+      keep: {
+        ..._price?.applyTo(widget.keep) ?? widget.keep,
+        if (_circle != null) 'visibility': _circle!.toJson(),
+      },
     );
 
     setState(() {
@@ -596,6 +631,12 @@ class _PublishScreenState extends State<PublishScreen> {
                     ),
                   ),
                   RoadRow(icon: 'Briefcase', title: trunkSummary(_luggage), onTap: _openTrunk),
+                  RoadRow(
+                    key: const Key('offer-price'),
+                    icon: 'Coins',
+                    title: priceLine(_priceNow, _cost),
+                    onTap: _busy ? null : _pickPrice,
+                  ),
                   if (_vehicles != null) _carRow(),
                   if (_privacy != null)
                     RoadRow(

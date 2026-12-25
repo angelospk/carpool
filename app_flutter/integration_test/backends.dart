@@ -328,6 +328,8 @@ class CarpoolBackend {
   DateTime get now => _clock().toUtc();
 
   /// The circle: one user's settings, travel answers, groups and messages.
+  final payment = <String, Object?>{'revolut_tag': null, 'iris_phone': null};
+
   final privacy = <String, Object?>{
     'seen_layer': 3,
     'find_layer': 3,
@@ -951,6 +953,15 @@ class CarpoolBackend {
         'options': <Object>[],
         if (layer < 3) 'wider': {'layer': layer + 1, 'verified_only': false},
       });
+    }
+    if (method == 'POST' && path == '/v1/estimates') {
+      _user(r);
+      return json({'fuel_total_cents': 1200, 'toll_total_cents': 0});
+    }
+    if (path == '/v1/me/payment') {
+      _user(r);
+      if (method == 'PUT') payment.addAll(body);
+      return json(payment);
     }
     if (path == '/v1/me/privacy') {
       _user(r);
@@ -1788,6 +1799,8 @@ class CarpoolBackend {
       'seats_total': trip.seats,
       'booking_id': own?.id,
       'ends_at_port': false,
+      if (completed && own != null) 'final_price_eur': own.priceEur,
+      if (completed && own != null) 'final_breakdown': {'passengers': active.length},
       'confirmed_by_me': isDriver
           ? trip.driverConfirmed
           : (own?.passengerConfirmed ?? false),

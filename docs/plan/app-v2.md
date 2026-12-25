@@ -3,8 +3,8 @@
 Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
-**Επόμενο βήμα:** slice 4 (χρήματα: `price`, `budget`, τελικό μερίδιο, `after`), από migration 00056.
-Όλη η e2e σουίτα (12 σενάρια) πράσινη μετά το slice 3.
+**Επόμενο βήμα:** ευρήματα Greptile 1/3, μετά slices 5–8 σε lanes (απόφαση 9).
+Όλη η e2e σουίτα (12 σενάρια) πράσινη μετά το slice 4.
 Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
 Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει στο τέλος.
 
@@ -19,7 +19,22 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 7. **Βάση/γλώσσα:** άλλος agent κάνει benchmark στο `research/db-bench`· δεν το περιμένουμε, δεν αλλάζουμε κάτι. Business rules έξω από τους HTTP handlers. Δεν μένουν ανοιχτοί emulators.
 8. **Όχι άλλο Astra** (τέλος των credits, 25/12 βράδυ). Ούτε για review: όπου γράφει Astra, το κάνει το Gemini Helium.
 
-Σειρά μετά από αυτά: 2 → **9E** → 3 → 4 → 5 → 6 → 7 → 8 → 9 (A–D, F, G) → 10.
+9. **Νέα σειρά (Άγγελος, 25/12 20:58, κερδίζει το 8 και τον μετρητή του 2):** όλα τα υπόλοιπα slices παράλληλα, με Astra `medium` και Sonnet παιδιά σε δικά τους worktrees. Ένας integrator γράφει στο `feat/app-v2`, pushάρει και κρατά αυτό το plan. Ένα PR (#16)· τα lanes δεν γίνονται PR. **Greptile: 1 ακόμα**, στο τελικό PR. Σύντομο δεύτερο μάτι στα ριψοκίνδυνα diffs (4, 5, 6, είσοδος) από μοντέλο που δεν τα έγραψε (Gemini Helium ή Astra). Migrations ανά lane: επισκέπτης 00060–64, είσοδος 00065–69, slice 7 00070–79, slice 5 00080–89.
+
+| Lane | Ποιος | Δουλειά |
+|---|---|---|
+| A | Astra | slice 6 (`qr`, `guest*`, `guest-req`) |
+| B | Astra | είσοδος Google/Apple, mocks, `docs/REAL_SERVICES.md`, `fcb0b5a` |
+| C | Sonnet | slice 7 με server |
+| D | Sonnet | slice 7 χωρίς νέους πίνακες |
+| E | Astra | slice 5 server |
+| integrator | Sonnet | slice 5 Flutter |
+| F | Astra | slice 9 A, B, D |
+| G | Sonnet | slice 8 φωνή |
+
+Μετά: 9 C, F, G και τελευταίο το 10.
+
+Σειρά μετά από αυτά (πριν το 9): 2 → **9E** → 3 → 4 → 5 → 6 → 7 → 8 → 9 (A–D, F, G) → 10.
 
 ## Σειρά
 
@@ -30,7 +45,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 1 | Tokens ανοιχτό/σκούρο, γραμματοσειρές, κοινά widgets, contrast test, `home`, `request`, `drive` | done (review Astra: όλα διορθώθηκαν) |
 | 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | done |
 | 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | done (review Helium server: 1 διορθώθηκε, 3 απορρίφθηκαν) |
-| 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | todo |
+| 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | done (`internal/settle`, Go money_test, money_test.dart, e2e history_complete_rate_again) |
 | 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
 | 6 | Επισκέπτης από QR: `qr`, `guest*` | todo |
 | 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | todo |
@@ -106,8 +121,8 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | pet | νέο pet_screen | `GET/PUT /v1/me/pet` | pets | T,G | done: items_pet_test, Go search_options_test |
 | options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | done: auth_search_test, e2e request_no_driver_retry, Go search_options_test |
 | waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | done: passenger_flow_test, request_status_test, e2e request_no_driver_retry (χωρίς πρόταση ΚΤΕΛ, issue #15) |
-| seat | νέο seat_screen | υπάρχει | — | T,E | done: passenger_flow_test, e2e passenger_request_match (το «πες το σε κάποιον» με το contact, slice 7· «το ποσό πέφτει» με τα χρήματα, slice 4) |
-| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | done: offer_trunk_offers_test, screens_test, journey_fields_test, e2e driver_vehicle_publish (τιμή: slice 4· ακτίνα: slice 7) |
+| seat | νέο seat_screen | υπάρχει | — | T,E | done: passenger_flow_test, e2e passenger_request_match (το «πες το σε κάποιον» με το contact, slice 7· «το ποσό πέφτει»: done) |
+| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | done: offer_trunk_offers_test, screens_test, journey_fields_test, e2e driver_vehicle_publish (ακτίνα: slice 7) |
 | trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | done: offer_trunk_offers_test, e2e driver_vehicle_publish, Go luggage_split_test, asks TestASplitBootCountsEachSize (χωρίς «?» ως το guide, slice 7· «σήμερα κουβαλάω» ανά ημέρα: με το car, slice 5) |
 | request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | done: screens_test, driver_flow_test |
 | deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | done: deal_test, Go proposal_test |
@@ -115,8 +130,8 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | done: offer_trunk_offers_test, parity_test, deep_links_and_edit_test, Go TestMyRoutesSaysTheNextDeparture |
 | car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | todo |
 | car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | todo |
-| price | νέο price_screen | routes: `pricing_mode` + `own_price_eur` ≤ προτεινόμενη | route_templates | T,G | todo |
-| budget | νέο budget_screen | requests: `max_price_eur`, `free_only` | ride_requests | T,G | todo |
+| price | νέο price_screen | routes: `pricing_mode` + `own_price_eur` ≤ προτεινόμενη | route_templates | T,G | done: money_test.dart, e2e driver_vehicle_publish, Go money_test |
+| budget | νέο budget_screen | requests: `max_price_eur`, `free_only` | ride_requests | T,G | done: money_test.dart, e2e passenger_request_match, Go money_test |
 | onion | circle/onion_screen | `GET/PUT /v1/me/privacy`, `visibility` σε options/requests/routes | 00054, 00055 | T,E,G | done: circle_test (Flutter), e2e circle_test, Go privacy_test |
 | widen | options_screen | `/v1/options` → `wider {layer, verified_only}` | — | T,E,G | done: circle_test, e2e circle_test, Go privacy_test (ΚΤΕΛ λείπει, issue #15· φωνή slice 8) |
 | notify | circle/notify_screen | `GET/POST /v1/{routes,requests}/{id}/announce` | announcements (1 ανά άτομο/ταξίδι) | T,E,G | done: circle_test, e2e driver_vehicle_publish, Go privacy_test (φωνή slice 8) |
@@ -131,7 +146,7 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | fetch | νέο fetch_screen | share passenger position, `come-to-you` | booking columns | T,G | todo |
 | wallet | νέο wallet_screen | `POST /v1/bookings/{id}/trust-mark` | trust_marks | T,G | todo |
 | trust | νέο trust_screen | `GET /v1/me/trust` | trust_marks | T,G | todo |
-| after | νέο after_screen | τελικό μερίδιο, πληρωμή (μόνο εμφάνιση), αγαπημένοι, ratings με καθυστέρηση | final_price_eur, payment handles | T,E,G | todo |
+| after | νέο after_screen | τελικό μερίδιο, πληρωμή (μόνο εμφάνιση), αγαπημένοι, ratings με καθυστέρηση | final_price_eur, payment handles | T,E,G | done: money_test.dart, parity_test, e2e history_complete_rate_again, Go money_test («Ξανά την επόμενη φορά»: ο server διαλέγει την επόμενη διαδρομή· η οθόνη «Πώς με πληρώνουν» δεν ήταν στο πρωτότυπο) |
 | trips | journeys_screen | υπάρχει | — | T,E | todo |
 | radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | todo |
 | shared | shared_route_screen | υπάρχει | — | T,E | todo |
