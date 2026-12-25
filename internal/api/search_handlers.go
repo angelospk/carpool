@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"carpool/internal/asks"
 	"carpool/internal/domain"
 	"carpool/internal/geo"
+	"carpool/internal/privacy"
 	"carpool/internal/store"
 )
 
@@ -34,6 +36,8 @@ type journeyBody struct {
 	LuggageCount  *int       `json:"luggage_count"`
 	Pet           bool       `json:"pet"`
 	LatestArrival *time.Time `json:"latest_arrival"`
+	// Visibility is who this one search reaches, when not the profile's.
+	Visibility *domain.Visibility `json:"visibility"`
 }
 
 type journey struct {
@@ -111,6 +115,11 @@ func (d Deps) checkJourney(w http.ResponseWriter, r *http.Request, body journeyB
 			return journey{}, false
 		}
 	}
+	if userID, ok := callerID(r.Context()); ok {
+		if !d.checkVisibility(w, r, userID, body.Visibility) {
+			return journey{}, false
+		}
+	}
 	return journey{seats: seats, luggage: luggage, count: count}, true
 }
 
@@ -135,14 +144,16 @@ func (d Deps) handleOptions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	found, err := d.Asks.Preview(r.Context(), asks.Search{
+	search := asks.Search{
 		PassengerID: userID,
 		Origin:      geo.Point{Lon: body.OriginLon, Lat: body.OriginLat},
 		Destination: geo.Point{Lon: body.DestinationLon, Lat: body.DestinationLat},
 		WindowStart: body.WindowStart, WindowEnd: body.WindowEnd,
 		Seats: j.seats, Luggage: j.luggage, LuggageCount: j.count,
 		Pet: body.Pet, LatestArrival: body.LatestArrival,
-	})
+		Visibility: body.Visibility.OrNil(),
+	}
+	found, err := d.Asks.Preview(r.Context(), search)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "could not look for cars")
 		return
@@ -164,7 +175,14 @@ func (d Deps) handleOptions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"options": out})
+	answer := map[string]any{"options": out}
+	if len(out) == 0 {
+		if err := d.widerAnswer(r.Context(), userID, search, answer); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not look for cars")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 const (
@@ -258,4 +276,76 @@ func (d Deps) askedJSON(r *http.Request, requestID uuid.UUID) ([]map[string]any,
 		out = append(out, map[string]any{"status": a.Status, "depart_at": d.inZone(a.DepartAt)})
 	}
 	return out, nil
+}
+
+// widerAnswer says whether opening one more layer of the circle would find a
+// car. A yes or a no and nothing else: in a village a count is a name.
+func (d Deps) widerAnswer(ctx context.Context, userID uuid.UUID, search asks.Search, answer map[string]any) error {
+	mine, err := privacy.Get(ctx, d.Pool, userID)
+	if err != nil {
+		return err
+	}
+	var v domain.Visibility
+	if search.Visibility != nil {
+		v = *search.Visibility
+	}
+	layer := mine.FindLayer
+	if v.Layer != nil {
+		layer = *v.Layer
+	}
+	// Past everybody in the app are the guests, who do not drive here yet.
+	if layer >= 3 {
+		return nil
+	}
+	next := layer + 1
+	v.Layer = &next
+	search.Visibility = &v
+	found, err := d.Asks.Preview(ctx, search)
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		verified := mine.VerifiedOnly
+		if v.VerifiedOnly != nil {
+			verified = *v.VerifiedOnly
+		}
+		answer["wider"] = map[string]any{"layer": next, "verified_only": verified}
+	}
+	return nil
+}
+
+// checkVisibility refuses what one search or route may not say about itself,
+// writing the error.
+func (d Deps) checkVisibility(w http.ResponseWriter, r *http.Request, userID uuid.UUID, v *domain.Visibility) bool {
+	if v == nil {
+		return true
+	}
+	if !v.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid_layer", "a layer is 1 to 4")
+		return false
+	}
+	if v.AlliesOnly != nil && *v.AlliesOnly {
+		mine, err := privacy.Get(r.Context(), d.Pool, userID)
+		if d.privacyError(w, err) {
+			return false
+		}
+		if !mine.Ally {
+			return !d.privacyError(w, privacy.ErrAlliesNeedsAlly)
+		}
+	}
+	if v.WomenOnly != nil && *v.WomenOnly {
+		var eligible bool
+		if err := d.Pool.QueryRow(r.Context(), `
+			SELECT coalesce(gender = 'female' OR (gender = 'non_binary' AND women_only_nb), false)
+			  FROM users WHERE id = $1`, userID).Scan(&eligible); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not read your profile")
+			return false
+		}
+		if !eligible {
+			writeError(w, http.StatusBadRequest, "women_only_needs_female",
+				"women drivers only is a setting for women; set your gender first")
+			return false
+		}
+	}
+	return true
 }

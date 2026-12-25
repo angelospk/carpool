@@ -107,7 +107,7 @@ WHERE rr.status IN (` + waitingStatuses + `)
   AND NOT EXISTS (
         SELECT 1 FROM bookings bk
         WHERE bk.occurrence_id = trip.id AND bk.passenger_id = rr.passenger_id)
-	  AND ride_allowed(trip.driver_id, rr.passenger_id, trip.id)
+	  AND ride_allowed(trip.driver_id, rr.passenger_id, trip.id, rr.visibility)
   AND pet_allowed(trip.driver_id, rr.pet)
   AND (rr.latest_arrival IS NULL OR trip.depart_earliest
        + ST_LineLocatePoint(trip.route_geom, ST_ClosestPoint(trip.route_geom, rr.destination)) * trip.route_min

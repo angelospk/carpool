@@ -375,6 +375,17 @@ func NewRouter(deps Deps) http.Handler {
 			r.Get("/live/map", deps.handleLiveMap)
 			r.Get("/trips/past", deps.handlePastTrips)
 			r.Get("/invites/mine", deps.handleMyInvite)
+			r.Get("/me/privacy", deps.handlePrivacy)
+			r.Put("/me/privacy", deps.handleSetPrivacy)
+			r.Get("/me/favorites", deps.handleFavorites)
+			r.Put("/me/favorites/{id}", deps.handleSetFavorite)
+			r.Delete("/me/favorites/{id}", deps.handleSetFavorite)
+			r.Get("/me/travel-prefs", deps.handleTravel)
+			r.Put("/me/travel-prefs", deps.handleSetTravel)
+			r.Get("/routes/{id}/announce", deps.handleAnnounce(true))
+			r.Post("/routes/{id}/announce", deps.handleAnnounce(true))
+			r.Get("/requests/{id}/announce", deps.handleAnnounce(false))
+			r.Post("/requests/{id}/announce", deps.handleAnnounce(false))
 			if deps.Groups != nil {
 				r.Get("/groups/mine", deps.handleMyGroups)
 				r.Post("/groups", deps.handleCreateGroup)
@@ -383,6 +394,7 @@ func NewRouter(deps Deps) http.Handler {
 				r.Post("/groups/{id}/code", deps.handleRotateGroupCode)
 				r.Get("/groups/{id}/trips.csv", deps.handleGroupExport)
 				r.Get("/groups/{id}/stats", deps.handleGroupStats)
+				r.Put("/groups/{id}/mute", deps.handleMuteGroup)
 			}
 			r.Route("/trips/{id}", func(r chi.Router) {
 				r.Get("/", deps.handleGetTrip)

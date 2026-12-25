@@ -91,6 +91,10 @@ type routeBody struct {
 	// having let you in.
 	GroupID string `json:"group_id"`
 
+	// Visibility is who this route reaches, when not the profile's. Absent on
+	// an edit keeps what the route had.
+	Visibility *domain.Visibility `json:"visibility"`
+
 	// Via is one [lon, lat] the road has to pass through: the point the
 	// preview gave for the alternative the driver picked. Absent is the road
 	// the router prefers. The server still routes it; the client never sends
@@ -363,6 +367,10 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		share = 1
 	}
 
+	if !d.checkVisibility(w, r, userID, body.Visibility) {
+		return store.CreateRouteTemplateParams{}, false
+	}
+
 	var groupID *uuid.UUID
 	if body.GroupID != "" {
 		id, err := uuid.Parse(body.GroupID)
@@ -517,6 +525,7 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		LuggageItems:      body.LuggageItems,
 		ContributionShare: share,
 		GroupID:           groupID,
+		Visibility:        body.Visibility,
 		Schedule:          schedule,
 		Via:               via,
 	}

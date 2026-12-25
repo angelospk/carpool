@@ -75,6 +75,11 @@ type Group struct {
 	// Code is filled in for admins only. Everybody holding the code can let
 	// anybody in, so the fewer screens it is on the better.
 	Code string
+	// Muted leaves the member out of what the others announce.
+	Muted bool
+	// RoutesThisWeek is how many routes of members the caller could ride on
+	// in the next seven days.
+	RoutesThisWeek int
 }
 
 // Service runs groups.
@@ -323,15 +328,39 @@ func (s *Service) RotateCode(ctx context.Context, userID, groupID uuid.UUID) (st
 	return "", errors.New("groups: could not find a free code")
 }
 
+// Mute sets whether the caller hears what the group's members announce.
+func (s *Service) Mute(ctx context.Context, userID, groupID uuid.UUID, muted bool) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE group_members SET muted = $3
+		 WHERE group_id = $1 AND user_id = $2 AND left_at IS NULL`, groupID, userID, muted)
+	if err != nil {
+		return fmt.Errorf("groups: muting: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotMember
+	}
+	return nil
+}
+
 // Mine lists the groups the caller is in, oldest membership first.
 func (s *Service) Mine(ctx context.Context, userID uuid.UUID) ([]Group, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT g.id, g.name, m.role,
 		       (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.left_at IS NULL),
-		       CASE WHEN m.role = 'admin' THEN g.join_code ELSE '' END
+		       CASE WHEN m.role = 'admin' THEN g.join_code ELSE '' END,
+		       m.muted,
+		       (SELECT count(DISTINCT t.id)
+		          FROM group_members x
+		          JOIN route_templates t ON t.driver_id = x.user_id AND t.active
+		          JOIN trip_occurrences o ON o.template_id = t.id AND o.status = 'scheduled'
+		         WHERE x.group_id = g.id AND x.left_at IS NULL AND x.user_id <> $1
+		           AND o.depart_earliest > $2 AND o.depart_earliest < $2::timestamptz + interval '7 days'
+		           AND (t.group_id IS NULL OR t.group_id = g.id)
+		           -- A route the caller is filtered from is not counted either.
+		           AND ride_allowed(t.driver_id, $1, o.id, NULL))
 		FROM group_members m JOIN groups g ON g.id = m.group_id
 		WHERE m.user_id = $1 AND m.left_at IS NULL
-		ORDER BY m.joined_at, g.id`, userID)
+		ORDER BY m.joined_at, g.id`, userID, s.clock.Now())
 	if err != nil {
 		return nil, fmt.Errorf("groups: listing: %w", err)
 	}
@@ -339,7 +368,7 @@ func (s *Service) Mine(ctx context.Context, userID uuid.UUID) ([]Group, error) {
 	out := []Group{}
 	for rows.Next() {
 		var g Group
-		if err := rows.Scan(&g.ID, &g.Name, &g.Role, &g.Members, &g.Code); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Role, &g.Members, &g.Code, &g.Muted, &g.RoutesThisWeek); err != nil {
 			return nil, fmt.Errorf("groups: reading: %w", err)
 		}
 		out = append(out, g)

@@ -37,7 +37,7 @@ dest AS (
 	       round(avg(t.route_km))::int AS km,
 	       ST_SetSRID(ST_MakePoint(avg(ST_X(t.destination)), avg(ST_Y(t.destination))), 4326)::geography AS g
 	  FROM route_templates t, here
-	 WHERE t.group_id IS NULL
+	 WHERE t.group_id IS NULL AND listed_openly(t.driver_id, t.visibility, true)
 	   AND ST_DWithin(t.origin::geography, here.g, $3)
 	   AND NOT ST_DWithin(t.destination::geography, here.g, $3)
 	   AND (t.active OR EXISTS (
@@ -50,7 +50,8 @@ done AS (
 	SELECT d.label, o.id AS occurrence_id, t.driver_id, b.passenger_id
 	  FROM dest d
 	  CROSS JOIN here
-	  JOIN route_templates t ON t.group_id IS NULL AND (
+	  JOIN route_templates t ON t.group_id IS NULL
+	   AND listed_openly(t.driver_id, t.visibility, true) AND (
 	         (ST_DWithin(t.origin::geography, here.g, $3) AND ST_DWithin(t.destination::geography, d.g, $3))
 	      OR (ST_DWithin(t.origin::geography, d.g, $3) AND ST_DWithin(t.destination::geography, here.g, $3)))
 	  JOIN trip_occurrences o ON o.template_id = t.id

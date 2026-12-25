@@ -89,6 +89,8 @@ type pushPayload struct {
 	// Drive marks an offer on a drive, which is answered from the
 	// notification itself.
 	Drive bool `json:"drive"`
+	// Text is the body of an announcement.
+	Text string `json:"text"`
 }
 
 // retiredEvents are the notices of the three features removed in December 2026:
@@ -291,6 +293,9 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	// complete, so that an event nobody has written words for is reported as
 	// exactly that rather than as a missing field.
 	title, body, ok := say(p.Event, p.Count)
+	if ok && p.Event == notices.Announced {
+		body = p.Text
+	}
 	if ok && p.Event == notices.AskCreated {
 		if p.Drive {
 			// Read at a glance, in a car: who is where costs what, and what
@@ -307,6 +312,7 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	if err := (notices.Payload{
 		Event: p.Event, RecipientID: p.RecipientID,
 		RequestID: p.RequestID, BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
+		Text: p.Text,
 	}).Validate(); err != nil {
 		return uuid.Nil, "", "", err
 	}
@@ -434,6 +440,9 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 	case notices.MeetingProposed:
 		return "Ο οδηγός πρότεινε άλλο σημείο",
 			"Πες ναι ή όχι για να κλείσει η θέση.", true
+	case notices.Announced:
+		// The body is the sender's message, which only the payload has.
+		return "Από τους δικούς σου", "", true
 	case notices.PassengerHere:
 		return "Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.", true

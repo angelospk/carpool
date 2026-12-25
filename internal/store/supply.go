@@ -61,7 +61,7 @@ func Supply(
 		  AND t.driver_id <> $1
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 		                  WHERE b.blocker_id = t.driver_id AND b.blocked_id = $1)
-		  AND ride_allowed(t.driver_id, $1, o.id)
+		  AND ride_allowed(t.driver_id, $1, o.id, NULL)
 		  AND (t.group_id IS NULL OR EXISTS (
 		        SELECT 1 FROM group_members gm
 		        WHERE gm.group_id = t.group_id AND gm.user_id = $1 AND gm.left_at IS NULL))

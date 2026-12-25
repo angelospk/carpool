@@ -140,6 +140,7 @@ func (s *Service) grossQuery(req request) match.GrossQuery {
 		Luggage:       req.Luggage,
 		Pet:           req.Pet,
 		LatestArrival: req.LatestArrival,
+		Visibility:    req.Visibility,
 		LuggageCount:  req.LuggageCount,
 		RequestKm:     req.RequestKm,
 		PassengerID:   req.PassengerID,

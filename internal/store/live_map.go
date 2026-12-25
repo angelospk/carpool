@@ -46,7 +46,7 @@ func LiveMap(ctx context.Context, pool *pgxpool.Pool, now time.Time) ([]LiveMapT
 		  JOIN route_templates t ON t.id = o.template_id
 		 WHERE o.status IN ('scheduled', 'started')
 		   AND o.drive_ended_at IS NULL
-		   AND t.group_id IS NULL
+		   AND t.group_id IS NULL AND listed_openly(t.driver_id, t.visibility, true)
 		   AND ST_Length(o.route_geom::geography) > 2500
 		   AND o.depart_earliest <= $1
 		   AND o.depart_latest + make_interval(mins => o.route_min) >= $1

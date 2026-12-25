@@ -241,6 +241,8 @@ type request struct {
 	LatestArrival *time.Time
 	// Preferred is the car the passenger picked from the list: tried first.
 	Preferred *uuid.UUID
+	// Visibility is what the search said about who it reaches.
+	Visibility *domain.Visibility
 }
 
 func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error) {
@@ -251,7 +253,7 @@ func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error
 		       rr.window_start, rr.window_end, rr.seats, rr.status, rr.target_occurrence_id,
 		       ST_Distance(rr.origin::geography, rr.destination::geography) / 1000,
 		       rr.luggage, rr.luggage_count, u.status, rr.weekend_plan_id IS NOT NULL,
-		       rr.pet, rr.latest_arrival, rr.preferred_occurrence_id
+		       rr.pet, rr.latest_arrival, rr.preferred_occurrence_id, rr.visibility
 		FROM ride_requests rr
 		JOIN users u ON u.id = rr.passenger_id
 		WHERE rr.id = $1`, id).Scan(
@@ -259,7 +261,7 @@ func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error
 		&r.Origin.Lon, &r.Origin.Lat, &r.Destination.Lon, &r.Destination.Lat,
 		&r.WindowStart, &r.WindowEnd, &r.Seats, &r.Status, &r.Target, &r.RequestKm,
 		&r.Luggage, &r.LuggageCount, &r.PassengerStatus, &r.Weekend,
-		&r.Pet, &r.LatestArrival, &r.Preferred)
+		&r.Pet, &r.LatestArrival, &r.Preferred, &r.Visibility)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return request{}, ErrNoCandidates
 	}
@@ -617,8 +619,8 @@ func (s *Service) createAsk(
 	// and a booked passenger may have changed the set since the candidate was
 	// read.
 	var allowed bool
-	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3)`,
-		c.DriverID, req.PassengerID, c.OccurrenceID).Scan(&allowed); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3, $4)`,
+		c.DriverID, req.PassengerID, c.OccurrenceID, req.Visibility).Scan(&allowed); err != nil {
 		return uuid.Nil, fmt.Errorf("asks: checking the women-only rule: %w", err)
 	}
 	if !allowed {

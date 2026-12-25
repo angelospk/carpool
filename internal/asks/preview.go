@@ -26,6 +26,7 @@ type Search struct {
 	LuggageCount  int
 	Pet           bool
 	LatestArrival *time.Time
+	Visibility    *domain.Visibility
 }
 
 // Option is one car that could take a Search. It names nobody: who drives is
@@ -55,7 +56,7 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 		PassengerID: in.PassengerID, Origin: in.Origin, Destination: in.Destination,
 		WindowStart: in.WindowStart, WindowEnd: in.WindowEnd, Seats: in.Seats,
 		Luggage: in.Luggage, LuggageCount: in.LuggageCount, RequestKm: km,
-		Pet: in.Pet, LatestArrival: in.LatestArrival,
+		Pet: in.Pet, LatestArrival: in.LatestArrival, Visibility: in.Visibility,
 	}
 	out := []Option{}
 	seen := map[uuid.UUID]bool{}

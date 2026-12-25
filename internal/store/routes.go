@@ -81,6 +81,9 @@ type CreateRouteTemplateParams struct {
 	// GroupID, when set, offers the route to that group's members only. The
 	// caller has already checked that the driver is one of them.
 	GroupID *uuid.UUID
+	// Visibility is who the route reaches when not the driver's profile. Nil
+	// keeps what an edited route had; an empty one goes back to the profile.
+	Visibility *domain.Visibility
 	// ContributionShare is how much of the computed cost share this driver asks
 	// for. The app caps; the driver chooses. Zero means they did not say, which
 	// is read as all of it.
@@ -118,14 +121,14 @@ func CreateRouteTemplate(ctx context.Context, pool *pgxpool.Pool, p CreateRouteT
 			driver_id, vehicle_id, origin, destination, origin_label, destination_label,
 			route_geom, route_km, route_min, seats, pricing_mode, osrm_data_version, ends_at_port,
 			allow_stops, detour_km, detour_min, luggage, luggage_capacity, contribution_share, group_id, via,
-			luggage_suitcases, luggage_cabins, luggage_bulky)
+			luggage_suitcases, luggage_cabins, luggage_bulky, visibility)
 		VALUES ($1, $18,
 			ST_SetSRID(ST_MakePoint($2, $3), 4326),
 			ST_SetSRID(ST_MakePoint($4, $5), 4326),
 			$6, $7,
 			ST_GeomFromText($8, 4326), $9, $10, $11, $12, $13, $14, $15, $16, $17, $19::luggage_size, $20, $21, $22,
 			CASE WHEN $23::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($23, $24), 4326) END,
-			$25, $26, $27)
+			$25, $26, $27, $28)
 		RETURNING id`,
 		p.DriverID,
 		p.Origin.Lon, p.Origin.Lat,
@@ -133,7 +136,7 @@ func CreateRouteTemplate(ctx context.Context, pool *pgxpool.Pool, p CreateRouteT
 		p.OriginLabel, p.DestinationLabel,
 		p.RouteWKT, p.RouteKm, p.RouteMin, p.Seats, string(p.PricingMode), p.OSRMDataVersion, p.EndsAtPort,
 		p.Detour.AllowStops, p.Detour.Km, p.Detour.Min, p.VehicleID, luggageOr(p.Luggage), capacityOr(p.LuggageCapacity, p.Luggage), shareOr(p.ContributionShare),
-		p.GroupID, viaLon, viaLat, suitcases, cabins, bulky,
+		p.GroupID, viaLon, viaLat, suitcases, cabins, bulky, p.Visibility.OrNil(),
 	).Scan(&templateID)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("store: inserting route template: %w", err)
@@ -309,6 +312,7 @@ func UpdateRouteTemplateAt(ctx context.Context, pool *pgxpool.Pool, templateID u
 		           ELSE ST_SetSRID(ST_MakePoint($19, $20), 4326)
 		       END,
 		       luggage_suitcases = $21, luggage_cabins = $22, luggage_bulky = $23,
+		       visibility = CASE WHEN $24 THEN $25::jsonb ELSE visibility END,
 		       revision = revision + 1, updated_at = now()
 		 WHERE id = $1`,
 		templateID, p.VehicleID, p.OriginLabel, p.DestinationLabel,
@@ -316,7 +320,7 @@ func UpdateRouteTemplateAt(ctx context.Context, pool *pgxpool.Pool, templateID u
 		luggageOr(p.Luggage), capacityOr(p.LuggageCapacity, p.Luggage), shareOr(p.ContributionShare),
 		p.GroupID,
 		p.RouteWKT, p.RouteKm, p.RouteMin, p.EndsAtPort, p.OSRMDataVersion, viaLon, viaLat,
-		suitcases, cabins, bulky); err != nil {
+		suitcases, cabins, bulky, p.Visibility != nil, p.Visibility.OrNil()); err != nil {
 		return fmt.Errorf("store: updating route template: %w", err)
 	}
 	// The days the driver called off stay off. Each is an exception in the

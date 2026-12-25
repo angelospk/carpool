@@ -118,7 +118,7 @@ func OpenRequests(
 			SELECT r.id, r.origin_label, r.destination_label, r.origin, r.destination,
 			       r.window_start, r.window_end, r.seats, r.status,
 			       r.passenger_id, r.created_at,
-			       r.missed_reason, r.missed_need, r.missed_limit, r.alternative_of
+			       r.missed_reason, r.missed_need, r.missed_limit, r.alternative_of, r.visibility
 			FROM ride_requests r
 			WHERE r.passenger_id = $1
 			  AND r.status IN ('open','asking')
@@ -212,6 +212,7 @@ func OpenRequests(
 			  -- A route offered to a group the passenger is not in does not
 			  -- drive this road for them, and counting it would hide the
 			  -- sentence that says nobody does.
+			  AND ride_allowed(ct.driver_id, r.passenger_id, NULL, r.visibility, ct.id)
 			  AND (ct.group_id IS NULL OR EXISTS (
 			        SELECT 1 FROM group_members gm
 			        WHERE gm.group_id = ct.group_id AND gm.user_id = r.passenger_id AND gm.left_at IS NULL))
@@ -225,7 +226,7 @@ func OpenRequests(
 		GROUP BY r.id, r.origin_label, r.destination_label,
 		         r.window_start, r.window_end, r.seats, r.status,
 		         r.created_at, corridor.drivers, corridor.untried, corridor.most_seats, corridor.departing, corridor.nearest,
-		         r.missed_reason, r.missed_need, r.missed_limit, r.alternative_of
+		         r.missed_reason, r.missed_need, r.missed_limit, r.alternative_of, r.visibility
 		ORDER BY r.created_at DESC, r.id DESC`, userID, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: loading open requests: %w", err)

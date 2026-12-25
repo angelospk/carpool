@@ -57,10 +57,12 @@ type myRoute struct {
 	// Everything else the driver chose, for the same reason: «Αλλαγή» retires
 	// this route, so the replacement has to keep all of it. A missing group
 	// would republish a group-only route to everybody.
-	GroupID         *string `json:"group_id"`
-	VehicleID       *string `json:"vehicle_id"`
-	Luggage         string  `json:"luggage"`
-	LuggageCapacity int     `json:"luggage_capacity"`
+	GroupID *string `json:"group_id"`
+	// Visibility is absent when the route follows the profile.
+	Visibility      *domain.Visibility `json:"visibility,omitempty"`
+	VehicleID       *string            `json:"vehicle_id"`
+	Luggage         string             `json:"luggage"`
+	LuggageCapacity int                `json:"luggage_capacity"`
 	// LuggageItems is the boot size by size, absent when the route has none.
 	LuggageItems      *domain.LuggageItems `json:"luggage_items,omitempty"`
 	ContributionShare float64              `json:"contribution_share"`
@@ -111,7 +113,7 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		       rt.group_id::text, rt.vehicle_id::text, rt.luggage, rt.luggage_capacity,
 		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8,
 		       rt.luggage_suitcases, rt.luggage_cabins, rt.luggage_bulky,
-		       rt.detour_min, nx.next
+		       rt.detour_min, nx.next, rt.visibility
 		  FROM route_templates rt
 		  JOIN route_schedules rs ON rs.template_id = rt.id
 		  LEFT JOIN LATERAL (
@@ -154,7 +156,7 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 			&m.GroupID, &m.VehicleID, &m.Luggage, &m.LuggageCapacity,
 			&m.ContributionShare, &m.AllowStops, &m.DetourKm,
 			&suitcases, &cabins, &bulky,
-			&m.DetourMin, &m.Next); err != nil {
+			&m.DetourMin, &m.Next, &m.Visibility); err != nil {
 			slog.Error("reading a route", "driver", userID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal", "could not read your routes")
 			return

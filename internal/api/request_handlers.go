@@ -158,6 +158,8 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		   AND rr.luggage = $9::luggage_size AND rr.luggage_count = $10
 		   AND rr.pet = $12 AND rr.wheelchair = $13
 		   AND rr.latest_arrival IS NOT DISTINCT FROM $14::timestamptz
+		   -- One narrowed differently is a different search.
+		   AND rr.visibility IS NOT DISTINCT FROM $15::jsonb
 		   AND rr.window_start < $4 AND rr.window_end > $3
 		   -- One whose time has passed is over, whatever its status still says
 		   -- before the sweeper comes round.
@@ -169,7 +171,7 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		userID, seats, body.WindowStart, body.WindowEnd,
 		body.OriginLon, body.OriginLat, body.DestinationLon, body.DestinationLat,
 		string(luggage), count, d.now(),
-		body.Pet, body.Wheelchair, body.LatestArrival,
+		body.Pet, body.Wheelchair, body.LatestArrival, body.Visibility.OrNil(),
 	).Scan(&existing.id, &existing.status, &existing.askID, &existing.root, &existing.linked)
 	switch {
 	case err == nil && root != nil && existing.root != *root:
@@ -240,18 +242,19 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO ride_requests (passenger_id, origin, destination, origin_label, destination_label,
 		                           window_start, window_end, seats, kind, status, luggage, luggage_count,
-		                           alternative_of, pet, wheelchair, latest_arrival, preferred_occurrence_id)
+		                           alternative_of, pet, wheelchair, latest_arrival, preferred_occurrence_id, visibility)
 		VALUES ($1,
 		        ST_SetSRID(ST_MakePoint($2, $3), 4326),
 		        ST_SetSRID(ST_MakePoint($4, $5), 4326),
 		        $6, $7, $8, $9, $10, 'open', 'open', $11::luggage_size, $12, $13,
 		        $14, $15, $16,
-		        (SELECT id FROM trip_occurrences WHERE id = $17))
+		        (SELECT id FROM trip_occurrences WHERE id = $17), $18)
 		RETURNING id`,
 		userID, body.OriginLon, body.OriginLat, body.DestinationLon, body.DestinationLat,
 		originLabel, destinationLabel, body.WindowStart, body.WindowEnd, seats,
 		string(luggage), count, root,
-		body.Pet, body.Wheelchair, body.LatestArrival, body.PreferOccurrenceID).Scan(&requestID)
+		body.Pet, body.Wheelchair, body.LatestArrival, body.PreferOccurrenceID,
+		body.Visibility.OrNil()).Scan(&requestID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "the request was rejected")
 		return

@@ -305,8 +305,8 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pic
 	// set of passengers. A filtered-out passenger receives the same generic
 	// closed-ask response as any other offer that cannot be accepted.
 	var allowed bool
-	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3)`,
-		templateDriver, passengerID, occurrenceID).Scan(&allowed); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3, visibility) FROM ride_requests WHERE id = $4`,
+		templateDriver, passengerID, occurrenceID, requestID).Scan(&allowed); err != nil {
 		return uuid.Nil, fmt.Errorf("asks: checking the women-only rule: %w", err)
 	}
 	if !allowed {

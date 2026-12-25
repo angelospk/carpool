@@ -91,7 +91,7 @@ func SharedRouteByToken(ctx context.Context, pool *pgxpool.Pool, token string, n
 		SELECT t.origin_label, t.destination_label, s.kind,
 		       coalesce(s.weekdays, '{}'), to_char(s.oneoff_date, 'YYYY-MM-DD'),
 		       to_char(s.depart_earliest, 'HH24:MI'), to_char(s.depart_latest, 'HH24:MI'),
-		       t.seats, t.driver_id, t.group_id IS NOT NULL, t.active, u.status,
+		       t.seats, t.driver_id, t.group_id IS NOT NULL OR NOT listed_openly(t.driver_id, t.visibility, true), t.active, u.status,
 		       (s.kind = 'oneoff' AND s.oneoff_date < ($2 AT TIME ZONE 'Europe/Athens')::date)
 		    OR (s.effective_until IS NOT NULL AND s.effective_until < ($2 AT TIME ZONE 'Europe/Athens')::date)
 		FROM route_templates t

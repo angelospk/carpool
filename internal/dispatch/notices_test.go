@@ -67,6 +67,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"2 άτομα στον δρόμο σου θέλουν να πάνε τώρα",
 			"Έχεις ελεύθερες θέσεις. Πες πότε φεύγεις και τους ρωτάμε.",
 		},
+		notices.Announced: {
+			"Από τους δικούς σου",
+			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;",
+		},
 	}
 
 	for _, event := range notices.All() {
@@ -113,6 +117,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			// acted on, and the resource so it can open the right screen.
 			if got.Data["idempotency_key"] != msg.IdempotencyKey {
 				t.Errorf("carried key %v, want %q", got.Data["idempotency_key"], msg.IdempotencyKey)
+			}
+			// An announcement names no row: the app opens on the message.
+			if event == notices.Announced {
+				return
 			}
 			var field string
 			switch event {
@@ -165,6 +173,9 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 		return notices.Here(recipient, resource)
 	case notices.MeetingProposed:
 		return notices.Proposal(recipient, uuid.New(), resource)
+	case notices.Announced:
+		return notices.Announce(recipient, resource,
+			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;")
 	}
 	return outbox.Message{}, errors.New("no builder for " + string(event))
 }

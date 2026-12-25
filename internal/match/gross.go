@@ -70,6 +70,9 @@ type GrossQuery struct {
 	Pet bool
 	// LatestArrival, when set, leaves out a car that gets to the drop-off later.
 	LatestArrival *time.Time
+	// Visibility is what this search says differently from the passenger's
+	// profile about who it reaches.
+	Visibility *domain.Visibility
 }
 
 // Candidate is an occurrence that survived the gross filter.
@@ -349,7 +352,7 @@ WITH cand AS (
 	  AND ($7::uuid IS NULL OR NOT ` + PassengerHolds("o", "$7::uuid", "$13", "NULL") + `)
 	  -- The whole car, including already booked passengers, must satisfy every
 	  -- women-only preference. The same function is used at admission.
-	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id))
+	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id, $16::jsonb))
 	  AND pet_allowed(t.driver_id, $14::boolean)
 	  -- A route offered to one group is offered to its live members and nobody
 	  -- else. Without a passenger there is nobody to be a member, so it is not
@@ -457,6 +460,7 @@ func grossArgs(q GrossQuery) []any {
 		q.Now,                    // $13
 		q.Pet,                    // $14
 		q.LatestArrival,          // $15
+		q.Visibility,             // $16
 	}
 }
 

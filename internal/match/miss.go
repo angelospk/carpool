@@ -67,7 +67,7 @@ WITH near AS (
 	        SELECT 1 FROM blocks b
 	        WHERE (b.blocker_id = t.driver_id AND b.blocked_id = $7::uuid)
 	           OR (b.blocker_id = $7::uuid    AND b.blocked_id = t.driver_id)))
-	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id))
+	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id, $16::jsonb))
 	  AND pet_allowed(t.driver_id, $14::boolean)
 	  AND ($15::timestamptz IS NULL OR o.depart_earliest
 	       + ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, $2)) * o.route_min * interval '1 minute' <= $15::timestamptz)

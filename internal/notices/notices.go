@@ -63,6 +63,9 @@ const (
 	// MeetingProposed reaches a passenger whose driver proposed another place
 	// to meet.
 	MeetingProposed Event = "meeting_proposed"
+	// Announced reaches somebody a person chose to tell about their route or
+	// their search, before anybody is matched.
+	Announced Event = "announced"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -77,6 +80,7 @@ func All() []Event {
 		DriveNudge,
 		PassengerHere,
 		MeetingProposed,
+		Announced,
 	}
 }
 
@@ -109,6 +113,9 @@ type Payload struct {
 	// on a drive, which is answered from the notification itself.
 	DetourMin float64 `json:"detour_min,omitempty"`
 	Drive     bool    `json:"drive,omitempty"`
+	// Text is what an announcement says, written when it was sent so that it
+	// is exactly what the sender was shown.
+	Text string `json:"text,omitempty"`
 }
 
 // Validate refuses a payload that could not be delivered to anybody, or that
@@ -131,6 +138,10 @@ func (p Payload) Validate() error {
 		}
 		if p.Count < 1 {
 			return fmt.Errorf("notices: %s is about nobody", p.Event)
+		}
+	case Announced:
+		if p.Text == "" {
+			return fmt.Errorf("notices: %s says nothing", p.Event)
 		}
 	case MeetingProposed:
 		if p.RequestID == nil || *p.RequestID == uuid.Nil {
@@ -205,6 +216,13 @@ func Ask(driver, ask, occurrence, request uuid.UUID, detourMin float64, drive bo
 	return message(Payload{Event: AskCreated, RecipientID: driver, AskID: &ask,
 		OccurrenceID: &occurrence, RequestID: &request, DetourMin: detourMin, Drive: drive},
 		"ask:"+ask.String())
+}
+
+// Announce builds the message a person sends to their own about a route or a
+// search. One per ride per recipient.
+func Announce(recipient, ride uuid.UUID, text string) (outbox.Message, error) {
+	return message(Payload{Event: Announced, RecipientID: recipient, Text: text},
+		"announced:"+ride.String()+":"+recipient.String())
 }
 
 // Proposal builds the notice for a passenger whose driver proposed another

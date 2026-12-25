@@ -159,6 +159,11 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		`DELETE FROM user_preferences WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
 		// The card of the animal that travelled with them.
 		`DELETE FROM pets WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM user_privacy WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM travel_prefs WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM favorites WHERE (user_id = $1 OR favorite_id = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM trust_marks WHERE (user_id = $1 OR by_user = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM announcements WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
 		// Credentials and reachability go outright: they identify a living
 		// person and serve no purpose once the account is closed.
 		`DELETE FROM push_tokens WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
@@ -630,6 +635,25 @@ func (s *Service) addTheProfileTheyWrote(
 		return fmt.Errorf("account: loading the preferences: %w", err)
 	}
 	profile["preferences"] = preferences
+
+	for key, query := range map[string]string{
+		"privacy":      `SELECT to_jsonb(p) - 'user_id' FROM user_privacy p WHERE user_id = $1`,
+		"travel_prefs": `SELECT jsonb_agg(to_jsonb(p) - 'user_id' ORDER BY topic) FROM travel_prefs p WHERE user_id = $1`,
+		"favorites": `SELECT jsonb_agg(u.name ORDER BY u.name) FROM favorites f
+			  JOIN users u ON u.id = f.favorite_id WHERE f.user_id = $1`,
+	} {
+		var raw []byte
+		err := s.pool.QueryRow(ctx, query, userID).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("account: exporting %s: %w", key, err)
+		}
+		if raw != nil {
+			profile[key] = json.RawMessage(raw)
+		}
+	}
 
 	var pet []byte
 	err = s.pool.QueryRow(ctx,
