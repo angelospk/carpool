@@ -512,6 +512,7 @@ class OpenRequest {
     required this.status,
     required this.driversAsked,
     required this.askingNow,
+    this.askExpiresAt,
   });
 
   factory OpenRequest.fromJson(Map<String, dynamic> json) => OpenRequest(
@@ -524,6 +525,7 @@ class OpenRequest {
     status: json['status'] as String? ?? 'open',
     driversAsked: (json['drivers_asked'] as num?)?.toInt() ?? 0,
     askingNow: json['asking_now'] as bool? ?? false,
+    askExpiresAt: _tn(json['ask_expires_at']),
   );
 
   final String id;
@@ -535,6 +537,7 @@ class OpenRequest {
   final String status;
   final int driversAsked;
   final bool askingNow;
+  final DateTime? askExpiresAt;
 }
 
 /// What the server says about one request: its exact state, and, once a driver
@@ -1327,6 +1330,19 @@ class JourneyQuery {
         seats: seats,
         things: things,
         latestArrival: latestArrival,
+        visibility: visibility,
+        budget: budget,
+      );
+
+  /// The same journey at other instants, for another day.
+  JourneyQuery moved(DateTime start, DateTime end, DateTime? arrival) => JourneyQuery(
+        origin: origin,
+        destination: destination,
+        windowStart: start,
+        windowEnd: end,
+        seats: seats,
+        things: things,
+        latestArrival: arrival,
         visibility: visibility,
         budget: budget,
       );

@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart' hide Ink;
+import 'package:flutter/material.dart';
 
 import '../core/athens_time.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import 'messages.dart';
-import 'theme.dart';
+import 'my_routes_screen.dart';
+import 'road/tokens.dart';
+import 'road/widgets.dart';
 
 /// «Διαδρομές μου»: every trip still ahead, every request still open, and the
 /// rides already taken, where «Ολοκληρώσαμε» and «Ξανά» live.
@@ -127,186 +129,170 @@ class _JourneysScreenState extends State<JourneysScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Διαδρομές μου'), automaticallyImplyLeading: false),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              color: Ink.night,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
-                children: _rows(),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                children: [
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                        children: _rows(),
+                      ),
+                    ),
+                  ),
+                  RoadFooter(children: [
+                    RoadRow(
+                      icon: 'Car',
+                      title: 'Οι αγγελίες μου',
+                      divider: false,
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => MyRoutesScreen(api: widget.api),
+                      )),
+                    ),
+                  ]),
+                ],
               ),
-            ),
+      ),
     );
   }
 
   List<Widget> _rows() {
+    final r = Road.of(context);
     final upcoming = _upcoming;
     final requests = _requests;
     final past = _past;
     final notice = _notice;
     final nothing = (upcoming?.isEmpty ?? false) && (requests?.isEmpty ?? false) && (past?.isEmpty ?? false);
     return [
-      if (notice != null) ...[
+      const RoadHead('Διαδρομές', back: false),
+      const SizedBox(height: 12),
+      if (notice != null)
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(color: Ink.amberSoft, borderRadius: BorderRadius.circular(Ink.radiusControl)),
-          child: Text(notice, style: const TextStyle(color: Ink.ink, fontSize: 13.5)),
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: r.fill, borderRadius: BorderRadius.circular(14)),
+          child: Text(notice, style: const TextStyle(fontSize: 16)),
         ),
-        const SizedBox(height: 12),
-      ],
       if (nothing)
-        const Padding(
-          padding: EdgeInsets.only(top: 24),
+        Padding(
+          padding: const EdgeInsets.only(top: 24),
           child: Text(
             'Δεν έχεις διαδρομές ακόμα.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Ink.muted, fontSize: 15),
+            style: TextStyle(color: r.text2, fontSize: 17),
           ),
         ),
-      ..._section('ΕΠΟΜΕΝΕΣ', upcoming, _upcomingRow),
-      ..._section('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ', requests, _requestRow),
-      ..._section('ΙΣΤΟΡΙΚΟ', past, _pastRow),
+      // What is coming has no title: the signs say it.
+      ..._section(null, upcoming, _upcomingRow),
+      ..._section('Περιμένουν απάντηση', requests, _requestRow),
+      ..._section('Έγιναν', past, _pastRow),
     ];
   }
 
-  List<Widget> _section<T>(String title, List<T>? items, Widget Function(T) row) {
+  List<Widget> _section<T>(String? title, List<T>? items, Widget Function(T) row) {
     if (items != null && items.isEmpty) return const [];
+    final r = Road.of(context);
     return [
-      const SizedBox(height: 10),
-      Text(
-        title,
-        style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-      ),
-      const SizedBox(height: 8),
+      if (title != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: Semantics(
+            header: true,
+            child: Text(title,
+                style: TextStyle(color: r.text2, fontSize: 15, fontWeight: FontWeight.w700)),
+          ),
+        ),
       if (items == null)
         Row(
           children: [
-            const Expanded(child: Text('Δεν φόρτωσε.', style: TextStyle(color: Ink.muted))),
+            Expanded(child: Text('Δεν φόρτωσε.', style: TextStyle(color: r.text2))),
             TextButton(onPressed: _load, child: const Text('Δοκίμασε ξανά')),
           ],
         )
       else
-        for (final item in items)
-          Padding(padding: const EdgeInsets.only(bottom: 8), child: row(item)),
+        for (final item in items) row(item),
     ];
   }
 
-  Widget _card({required Widget child, VoidCallback? onTap}) => Material(
-        color: Ink.paper,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Ink.line),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 12, 12, 12), child: child),
-        ),
-      );
-
-  Widget _lines(String title, String subtitle) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
-          Text(subtitle, style: const TextStyle(color: Ink.muted, fontSize: 12)),
-        ],
-      );
-
   Widget _upcomingRow(TripSummary trip) {
+    final r = Road.of(context);
     final role = trip.role == TripRole.driver ? 'Οδηγός' : 'Επιβάτης';
-    return _card(
-      onTap: widget.onOpenTrip == null ? null : () => widget.onOpenTrip!(trip.id),
-      child: Row(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(athensHm(trip.departEarliest), style: monoStyle(size: 18, color: Ink.night)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _lines(
-              '${trip.originLabel} → ${trip.destinationLabel}',
-              '${dayLine(trip.departEarliest)} · $role',
+          RoadSign(
+            place: trip.destinationLabel,
+            right: athensHm(trip.departEarliest),
+            flat: true,
+            onTap: widget.onOpenTrip == null ? null : () => widget.onOpenTrip!(trip.id),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+            child: Text(
+              '${dayLine(trip.departEarliest)} · από ${trip.originLabel} · $role',
+              style: TextStyle(color: r.text2, fontSize: 16),
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: Ink.muted),
         ],
       ),
     );
   }
 
   Widget _requestRow(OpenRequest request) {
-    return _card(
+    final start = request.windowStart;
+    final day = relativeDay(start) ?? athensDay(start);
+    final until = request.askExpiresAt;
+    final asked = switch (request.driversAsked) {
+      1 => 'Ένας οδηγός',
+      2 => 'Δύο οδηγοί',
+      3 => 'Τρεις οδηγοί',
+      4 => 'Τέσσερις οδηγοί',
+      final n => '$n οδηγοί',
+    };
+    return RoadRow(
+      icon: 'Clock',
+      title: '${request.destinationLabel}, $day ${athensHm(start)}',
+      sub: request.askingNow && request.driversAsked > 0
+          ? [asked, if (until != null) 'έως ${athensHm(until)}'].join(', ')
+          : 'Ψάχνουμε θέση',
       onTap: widget.onOpenRequest == null ? null : () => widget.onOpenRequest!(request.id),
-      child: Row(
-        children: [
-          Expanded(
-            child: _lines(
-              '${request.originLabel} → ${request.destinationLabel}',
-              '${athensDay(request.windowStart)} · '
-                  '${athensHm(request.windowStart)}–${athensHm(request.windowEnd)} · '
-                  '${request.askingNow ? 'Περιμένεις απάντηση' : 'Ψάχνουμε θέση'}',
-            ),
-          ),
-          const Icon(Icons.chevron_right_rounded, color: Ink.muted),
-        ],
-      ),
     );
   }
 
   Widget _pastRow(PastRide past) {
     final trip = past.trip;
-    final status = switch (trip.status) {
-      'completed' => ' · Ολοκληρώθηκε',
-      'cancelled' => ' · Ακυρώθηκε',
-      _ => past.confirmedByMe ? ' · Επιβεβαίωσες' : '',
-    };
+    final day = athensOf(trip.departEarliest);
     final Widget? action = switch (trip.status) {
-      'completed' => FilledButton(
-          onPressed: _busy ? null : () => _again(past),
-          style: FilledButton.styleFrom(
-            backgroundColor: Ink.amberSoft,
-            foregroundColor: Ink.night,
-            minimumSize: const Size(0, 36),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
-          ),
-          child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 16), label: 'Ξανά'),
-        ),
+      'completed' => _chip('Ξανά', _busy ? null : () => _again(past)),
       'cancelled' => null,
       _ => past.confirmedByMe
-          ? const OutlinedButton(
-              onPressed: null,
-              style: ButtonStyle(
-                minimumSize: WidgetStatePropertyAll(Size(0, 36)),
-                padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
-                textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700)),
-              ),
-              child: Text('Επιβεβαίωσες'),
-            )
-          : OutlinedButton(
-              onPressed: _busy ? null : () => _complete(past),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-              child: const Text('Ολοκληρώσαμε'),
-            ),
+          ? _chip('Επιβεβαίωσες', null)
+          : _chip('Ολοκληρώσαμε', _busy ? null : () => _complete(past)),
     };
-    return _card(
+    return RoadRow(
+      icon: switch (trip.status) { 'completed' => 'Check', 'cancelled' => 'X', _ => 'Clock' },
+      title: '${trip.destinationLabel}, ${day.day} ${_monthsOf[day.month - 1]}',
+      sub: trip.status == 'cancelled'
+          ? 'Ακυρώθηκε'
+          : trip.role == TripRole.driver
+              ? 'Οδήγησες'
+              : 'Οδηγός: ${past.driverName}',
+      trailing: action,
+      chevron: false,
       onTap: widget.onOpenTrip == null ? null : () => widget.onOpenTrip!(trip.id),
-      child: Row(
-        children: [
-          Expanded(
-            child: _lines(
-              '${trip.originLabel} → ${trip.destinationLabel}',
-              '${athensDay(trip.departEarliest)} · ${past.driverName}$status',
-            ),
-          ),
-          if (action != null) ...[const SizedBox(width: 8), Flexible(child: action)],
-        ],
-      ),
     );
   }
+
+  Widget _chip(String label, VoidCallback? onTap) =>
+      RoadChip(label, on: false, onTap: onTap);
 }
+
+const List<String> _monthsOf = [
+  'Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου',
+  'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου', //
+];

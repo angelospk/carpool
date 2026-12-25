@@ -41,8 +41,8 @@ void main() {
     await waitFor(t, find.text('Δίνω έως 5 €'));
 
     await scrollAndTap(t, buttonWithText('Δες επιλογές'));
-    await waitFor(t, find.text('Ζήτησε θέση'));
-    await scrollAndTap(t, buttonWithText('Ζήτησε θέση'));
+    await waitFor(t, find.text('Πες μου όταν βγει'));
+    await scrollAndTap(t, buttonWithText('Πες μου όταν βγει'));
     await waitFor(t, find.textContaining('Ρωτήσαμε'));
     expect(e.backend.requests, hasLength(1));
     final request = e.backend.requests.single;

@@ -239,6 +239,23 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The car picked from the options has no room left: say so, instead of
+	// quietly asking somebody else. After the look for an existing request, so
+	// a retry of one that got through is still answered with it.
+	if body.PreferOccurrenceID != nil {
+		var full bool
+		if err := tx.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM trip_occurrences WHERE id = $1 AND seats_free < $2)`,
+			*body.PreferOccurrenceID, seats).Scan(&full); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not save the request")
+			return
+		}
+		if full {
+			writeError(w, http.StatusConflict, "no_seats", "the trip has no free seats left")
+			return
+		}
+	}
+
 	var requestID uuid.UUID
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO ride_requests (passenger_id, origin, destination, origin_label, destination_label,

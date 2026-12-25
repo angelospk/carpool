@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../data/api.dart';
 import '../../data/models.dart';
+import '../guide/guide_screen.dart';
 import '../messages.dart';
 import '../road/tokens.dart';
 import '../road/widgets.dart';
@@ -160,7 +161,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           children: [
-            const RoadHead('Ομάδες'),
+            RoadHead('Ομάδες', trailing: HelpButton(GuideChapter.colleagues, api: widget.api)),
             const SizedBox(height: 12),
             if (groups == null)
               Center(

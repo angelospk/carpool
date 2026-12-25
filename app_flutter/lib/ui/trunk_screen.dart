@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/models.dart';
+import 'guide/guide_screen.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
 
@@ -183,7 +184,7 @@ class _TrunkScreenState extends State<TrunkScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
                 children: [
-                  const RoadHead('Τι χωράει σήμερα;'),
+                  const RoadHead('Τι χωράει σήμερα;', trailing: HelpButton(GuideChapter.trunk)),
                   Container(
                     height: 240,
                     margin: const EdgeInsets.only(top: 4, bottom: 8),

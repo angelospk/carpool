@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/api.dart';
 import '../../data/models.dart';
+import '../guide/guide_screen.dart';
 import '../messages.dart';
 import '../road/tokens.dart';
 import '../road/widgets.dart';
@@ -185,9 +186,10 @@ class _OnionScreenState extends State<OnionScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: RoadHead('Με ποιους ταξιδεύω;'),
+              child: RoadHead('Με ποιους ταξιδεύω;',
+                  trailing: HelpButton(GuideChapter.circle, api: widget.api)),
             ),
             Expanded(
               child: _saved == null

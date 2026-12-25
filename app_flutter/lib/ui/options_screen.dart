@@ -7,6 +7,9 @@ import 'circle/notify_screen.dart';
 import 'circle/onion.dart';
 import 'messages.dart';
 import 'money/budget_screen.dart';
+import 'request/gone_screen.dart';
+import 'request/lost_screen.dart';
+import 'request/none_screen.dart';
 import 'request_screen.dart';
 import 'road/drawings.dart';
 import 'road/tokens.dart';
@@ -116,41 +119,80 @@ class _OptionsScreenState extends State<OptionsScreen> {
       _busy = true;
       _error = null;
     });
+    // A car that cannot take the luggage is asked without it.
+    final journey = car != null && !car.fits
+        ? _journey.copyWith(
+            things: Things(
+              pet: _journey.things.pet,
+              wheelchair: _journey.things.wheelchair,
+            ),
+          )
+        : _journey;
     try {
-      // A car that cannot take the luggage is asked without it.
-      final journey = car != null && !car.fits
-          ? _journey.copyWith(
-              things: Things(
-                pet: _journey.things.pet,
-                wheelchair: _journey.things.wheelchair,
-              ),
-            )
-          : _journey;
       final result = await widget.api
           .createRequest(journey, preferOccurrenceId: car?.occurrenceId);
-      if (!mounted) return;
-      if (tellOwn) {
-        await offerNotify(context, widget.api, 'requests/${result.requestId}');
-        if (!mounted) return;
-      }
-      final onRequested = widget.onRequested;
-      if (onRequested != null) {
-        onRequested(result.requestId);
-      } else {
-        Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) =>
-              RequestScreen(api: widget.api, requestId: result.requestId),
-        ));
-      }
+      await _sent(result.requestId, tellOwn: tellOwn);
     } catch (error) {
-      if (mounted) setState(() => _error = failureText(error));
+      if (!mounted) return;
+      var failure = error;
+      if (answerWasLost(error)) {
+        final back = await Navigator.of(context).push<Object>(MaterialPageRoute(
+          builder: (_) => LostScreen(
+            api: widget.api,
+            journey: journey,
+            preferOccurrenceId: car?.occurrenceId,
+            departAt: car?.departAt,
+          ),
+        ));
+        if (back is String) await _sent(back, tellOwn: tellOwn);
+        if (back is! ApiException) return;
+        failure = back;
+      }
+      if (!mounted) return;
+      if (car != null && failure is ApiException && failure.code == 'no_seats') {
+        final made = await Navigator.of(context).push<String>(MaterialPageRoute(
+          builder: (_) => GoneScreen(api: widget.api, journey: journey, gone: car),
+        ));
+        if (made != null) {
+          await _sent(made);
+        } else if (mounted) {
+          await _reload();
+        }
+        return;
+      }
+      setState(() => _error = failureText(failure));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  /// The request is through: tell who should hear, then show it.
+  Future<void> _sent(String requestId, {bool tellOwn = false}) async {
+    if (!mounted) return;
+    if (tellOwn) {
+      await offerNotify(context, widget.api, 'requests/$requestId');
+      if (!mounted) return;
+    }
+    final onRequested = widget.onRequested;
+    if (onRequested != null) {
+      onRequested(requestId);
+    } else {
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => RequestScreen(api: widget.api, requestId: requestId),
+      ));
+    }
+  }
+
+  Future<void> _reload() {
+    setState(() {
+      _cars = null;
+      _picked = 0;
+    });
+    return _load();
+  }
+
   String get _when {
-    final start = widget.journey.windowStart;
+    final start = _journey.windowStart;
     final day = relativeDay(start) ?? athensDay(start);
     final hour = int.parse(athensHm(start).split(':').first);
     final part = hour < 12
@@ -169,6 +211,26 @@ class _OptionsScreenState extends State<OptionsScreen> {
         ? null
         : cars[_picked.clamp(0, cars.length - 1)];
     final wider = car == null && cars != null && !_failed ? _wider : null;
+    if (cars != null && cars.isEmpty && wider == null && !_failed) {
+      return Scaffold(
+        body: SafeArea(
+          child: NoneScreen(
+            key: ValueKey(_journey.windowStart),
+            api: widget.api,
+            journey: _journey,
+            busy: _busy,
+            error: _error,
+            budgetRow: _journey.budget == null ? null : _budgetRow(),
+            onTellMe: () => _ask(null),
+            onAskGroups: () => _ask(null, tellOwn: true),
+            onDay: (journey) {
+              _journey = journey;
+              _reload();
+            },
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -202,24 +264,9 @@ class _OptionsScreenState extends State<OptionsScreen> {
                       : ListView(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                           children: [
-                            if (wider == null)
-                              RoadRow(
-                                key: const Key('options-budget'),
-                                icon: 'Coins',
-                                title: budgetLine(_journey.budget),
-                                onTap: _busy ? null : _pickBudget,
-                              ),
+                            if (wider == null) _budgetRow(),
                             if (wider != null)
                               ..._widening(r, wider)
-                            else if (cars.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 24),
-                                child: Text(
-                                  'Κανείς δεν φεύγει ακόμα. Ζήτα θέση και θα σε ειδοποιήσουμε όταν βρεθεί.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: r.text2, fontSize: 17),
-                                ),
-                              )
                             else ...[
                               _Axis(start: _axisStart(cars), end: _axisEnd(cars)),
                               for (var i = 0; i < cars.length; i++)
@@ -272,6 +319,13 @@ class _OptionsScreenState extends State<OptionsScreen> {
     );
   }
 
+  Widget _budgetRow() => RoadRow(
+        key: const Key('options-budget'),
+        icon: 'Coins',
+        title: budgetLine(_journey.budget),
+        onTap: _busy ? null : _pickBudget,
+      );
+
   /// Nobody inside the circle, and the next one out has a car.
   List<Widget> _widening(Road r, Wider wider) => [
         const SizedBox(height: 8),
@@ -300,7 +354,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
 
   /// The half hour the axis starts at: before the window and every car.
   DateTime _axisStart(List<CarOption> cars) {
-    var first = widget.journey.windowStart;
+    var first = _journey.windowStart;
     for (final c in cars) {
       if (c.departAt.isBefore(first)) first = c.departAt;
     }
@@ -308,7 +362,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
   }
 
   DateTime _axisEnd(List<CarOption> cars) {
-    var last = widget.journey.windowEnd;
+    var last = _journey.windowEnd;
     for (final c in cars) {
       if (c.arriveAt.isAfter(last)) last = c.arriveAt;
     }

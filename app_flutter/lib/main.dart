@@ -22,6 +22,8 @@ import 'ui/request_screen.dart';
 import 'ui/search_screen.dart';
 import 'ui/shared_route_screen.dart';
 import 'ui/theme.dart';
+import 'ui/tour/tour_screen.dart';
+import 'ui/tour/tour_store.dart';
 import 'ui/trip_screen.dart';
 
 /// The one navigator that pushes and pops go through, including the ones a
@@ -93,6 +95,8 @@ class CarpoolApp extends StatefulWidget {
     this.mapBuilder = carpoolMap,
     this.listenLinks = DeepLinks.listen,
     this.shareText,
+    this.tourStore,
+    this.tourPermissions,
   });
 
   /// The server this build talks to; see `requireApiUrl`.
@@ -107,6 +111,8 @@ class CarpoolApp extends StatefulWidget {
   final MapBuilder mapBuilder;
   final LinkListener listenLinks;
   final ShareText? shareText;
+  final TourStore? tourStore;
+  final TourPermissions? tourPermissions;
 
   @override
   State<CarpoolApp> createState() => _CarpoolAppState();
@@ -114,6 +120,8 @@ class CarpoolApp extends StatefulWidget {
 
 class _CarpoolAppState extends State<CarpoolApp> {
   late final Api _api;
+
+  late final TourStore _tour = widget.tourStore ?? SecureTourStore();
 
   /// Null until the stored tokens have been read; then whether a session is on.
   bool? _signedIn;
@@ -219,9 +227,29 @@ class _CarpoolAppState extends State<CarpoolApp> {
       DriveTracker.resume(_api);
       _taps.sessionReady();
       _openPendingSharedRoute();
+      _showTour();
     } else {
       _taps.sessionEnded();
     }
+  }
+
+  /// The first run on this phone, over the home screen. A notification or a
+  /// link that opened something comes first; the tour waits for another launch.
+  Future<void> _showTour() async {
+    if (await _tour.seen()) return;
+    final navigator = carpoolNavigatorKey.currentState;
+    if (!mounted || _signedIn != true || navigator == null || navigator.canPop()) return;
+    await _tour.markSeen();
+    late final MaterialPageRoute<void> route;
+    route = MaterialPageRoute<void>(
+      builder: (_) => TourScreen(
+        permissions: widget.tourPermissions ?? PhonePermissions(_api),
+        onDone: () {
+          if (route.isCurrent) navigator.pop();
+        },
+      ),
+    );
+    navigator.push(route);
   }
 
   /// The server refused the session. The tokens are already gone, so the only
@@ -247,6 +275,8 @@ class _CarpoolAppState extends State<CarpoolApp> {
     Push.register(_api);
     _taps.sessionReady();
     _openPendingSharedRoute();
+    // After the frame that puts the home screen under it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showTour());
   }
 
   Future<void> _onSignedOut() async {

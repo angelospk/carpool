@@ -48,7 +48,7 @@ Future<void> _enterPhone(WidgetTester tester, String digits) async {
 /// From the search, through the options, to the request.
 Future<void> _askForASeat(WidgetTester tester) async {
   await _tapButton(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
-  await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+  await _tapButton(tester, find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
 }
 
 /// The test font is far wider than the real one, so the phone is made wide
@@ -304,7 +304,7 @@ void main() {
       expect(f.calls, contains('POST /v1/requests'));
       expect(find.text('Το σημείο είναι εκτός Ελλάδας.'), findsOneWidget);
       expect(requested, 0);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτησε θέση')).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Πες μου όταν βγει')).onPressed, isNotNull);
     });
 
     testWidgets('invalid_request says to check the details', (tester) async {

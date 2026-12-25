@@ -48,9 +48,10 @@ void main() {
     await tester.pumpWidget(scaledApp(JourneysScreen(api: f.api, onOpenTrip: (_) {}, onOpenRequest: (_) {})));
     await tester.pumpAndSettle();
 
-    expect(find.text('ΕΠΟΜΕΝΕΣ'), findsOneWidget);
-    expect(find.text('Κομοτηνή → Ξάνθη'), findsOneWidget);
-    expect(find.text('ΙΣΤΟΡΙΚΟ'), findsOneWidget);
+    expect(find.text('Διαδρομές'), findsOneWidget);
+    expect(find.text('Ξάνθη'), findsOneWidget, reason: 'the sign says the place');
+    expect(find.text('Έγιναν'), findsOneWidget);
+    expect(find.text('Οι αγγελίες μου'), findsOneWidget);
     expect(find.text('Ξανά'), findsNothing, reason: 'not until the ride is completed');
 
     // This passenger says it happened; the driver already had.
@@ -58,7 +59,8 @@ void main() {
     await tester.tap(find.text('Ολοκληρώσαμε'));
     await tester.pumpAndSettle();
     expect(f.calls, contains('POST /v1/trips/occ9/confirm'));
-    expect(find.textContaining('Ολοκληρώθηκε'), findsOneWidget);
+    expect(find.text('Φέρες, 28 Ιουλίου'), findsOneWidget);
+    expect(find.text('Οδηγός: Νίκος'), findsOneWidget);
 
     // «Ξανά» makes a new request; the old ride stays as it was.
     routes['GET /v1/requests/mine'] = {'requests': [newRequest]};
@@ -66,9 +68,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.calls.where((c) => c == 'POST /v1/bookings/b9/again'), hasLength(1));
     expect(find.text('Ζητήθηκε από τον οδηγό'), findsOneWidget);
-    expect(find.text('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ'), findsOneWidget);
-    expect(find.textContaining('Περιμένεις απάντηση'), findsOneWidget);
-    expect(find.textContaining('Ολοκληρώθηκε'), findsOneWidget);
+    expect(find.text('Περιμένουν απάντηση'), findsOneWidget);
+    expect(find.text('Φέρες, Τρί 4/8 07:30'), findsOneWidget);
+    expect(find.text('Ένας οδηγός'), findsOneWidget);
+  });
+
+  testWidgets('the waiting row says how many drivers and until when', (tester) async {
+    await phoneOf(tester, 390);
+    final f = fakeApi({
+      'GET /v1/trips/upcoming': {'trips': <Object>[]},
+      'GET /v1/requests/mine': {
+        'requests': [
+          {...newRequest, 'drivers_asked': 2, 'ask_expires_at': '2026-07-30T14:39:00Z'},
+        ],
+      },
+      'GET /v1/trips/past': {'trips': <Object>[]},
+    });
+    await tester.pumpWidget(scaledApp(JourneysScreen(api: f.api)));
+    await tester.pumpAndSettle();
+    expect(find.text('Δύο οδηγοί, έως 17:39'), findsOneWidget);
   });
 
   testWidgets('a list that did not load says so instead of looking empty', (tester) async {

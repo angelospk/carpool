@@ -194,7 +194,7 @@ void main() {
 
       await _tap(tester, find.byKey(const Key('journey-day-tomorrow')));
       await _tap(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
-      await _tap(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body, {
@@ -227,7 +227,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
       await _tap(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
-      await _tap(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body['window_start'], '2030-03-30T21:45:00.000Z');

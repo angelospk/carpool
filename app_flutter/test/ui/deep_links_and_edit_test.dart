@@ -52,9 +52,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Αλεξανδρούπολη'), findsOneWidget);
       expect(find.text('Φέρες'), findsOneWidget);
-      expect(find.textContaining('Καθημερινές'), findsOneWidget);
+      expect(find.text('07:30'), findsOneWidget);
+      expect(find.text('Από Αλεξανδρούπολη, κάθε καθημερινή'), findsOneWidget);
+      expect(find.text('3 θέσεις'), findsOneWidget);
+      for (final day in ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ']) {
+        expect(find.text(day), findsOneWidget);
+      }
       expect(find.text('Ζήτησε θέση'), findsOneWidget);
     },
   );

@@ -3,7 +3,7 @@ import 'package:carpool/ui/ask_screen.dart';
 import 'package:carpool/ui/home_screen.dart';
 import 'package:carpool/ui/journeys_screen.dart';
 import 'package:carpool/ui/request_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:carpool/ui/road/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -131,7 +131,7 @@ void main() {
     // Coordinates preserved -> CTA is immediately enabled and submits the same places.
     await tester.tap(find.text('Δες επιλογές'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ζήτησε θέση'));
+    await tester.tap(find.text('Πες μου όταν βγει'));
     await tester.pumpAndSettle();
     final sent = expiredServer.bodies['POST /v1/requests'] as Map<String, dynamic>?;
     expect(sent, isNotNull);
@@ -226,9 +226,7 @@ void main() {
 
     expect(find.text('Επιβεβαίωσες'), findsOneWidget);
     expect(find.text('Ολοκληρώσαμε'), findsOneWidget);
-    final disabledBtn = tester.widget<OutlinedButton>(
-      find.ancestor(of: find.text('Επιβεβαίωσες'), matching: find.byType(OutlinedButton)),
-    );
-    expect(disabledBtn.onPressed, isNull);
+    final chip = tester.widget<RoadChip>(find.widgetWithText(RoadChip, 'Επιβεβαίωσες'));
+    expect(chip.onTap, isNull);
   });
 }

@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -157,6 +158,33 @@ func TestThePickedCarIsAskedFirst(t *testing.T) {
 		(SELECT id FROM ride_requests WHERE preferred_occurrence_id IS NOT NULL)`, &got)
 	if got != pick {
 		t.Errorf("asked %s, want the picked %s (other %s)", got, pick, other)
+	}
+}
+
+// The car picked from the list filled before the request arrived: say so,
+// and keep nothing. A retry of a request that exists is still answered with it.
+func TestAPickedCarThatFilledSaysNoSeats(t *testing.T) {
+	h := newRoutedMatcherHarness(t)
+	_, _, booked := h.bookedTrip(t)
+	passenger, _ := h.signUp("+306900000050", "Επιβάτης")
+	h.mustExec(`UPDATE trip_occurrences SET seats_free = 0 WHERE id = $1`, booked)
+
+	body := optionsBody(map[string]any{"prefer_occurrence_id": booked})
+	rec := h.do(http.MethodPost, "/v1/requests", body, passenger)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "no_seats") {
+		t.Fatalf("request: %d %s, want 409 no_seats", rec.Code, rec.Body.String())
+	}
+	var kept int
+	h.mustQuery(`SELECT count(*) FROM ride_requests WHERE preferred_occurrence_id IS NOT NULL`, &kept)
+	if kept != 0 {
+		t.Errorf("a refused request was kept")
+	}
+
+	if rec := h.do(http.MethodPost, "/v1/requests", optionsBody(nil), passenger); rec.Code/100 != 2 {
+		t.Fatalf("request: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := h.do(http.MethodPost, "/v1/requests", body, passenger); rec.Code != http.StatusOK {
+		t.Fatalf("again: %d %s, want the request that exists", rec.Code, rec.Body.String())
 	}
 }
 

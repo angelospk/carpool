@@ -54,7 +54,7 @@ void main() {
     await scrollAndTap(t, buttonWithText('Δες επιλογές'));
     await waitFor(t, find.text('Στους δικούς σου δεν βρήκα'));
     await tapOn(t, find.text('Άνοιξέ το για τώρα'));
-    await waitFor(t, find.text('Ζήτησε θέση'));
+    await waitFor(t, find.text('Πες μου όταν βγει'));
     // For this search only.
     expect(e.backend.privacy['find_layer'], 2);
 
