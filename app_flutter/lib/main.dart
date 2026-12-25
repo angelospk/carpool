@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
@@ -5,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'config.dart';
 import 'core/athens_time.dart';
 import 'data/api.dart';
+import 'data/trip_cache.dart';
 import 'data/models.dart';
 import 'platform/drive_tracker.dart';
 import 'platform/deep_links.dart';
@@ -147,6 +150,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
       client: widget.client,
       onSessionEnded: _onSessionEnded,
     );
+    unawaited(TripCache.shared.purge());
     _taps = TapRouter(readRequest: _api.requestStatus, open: _openRoute);
     // Registered before the session is read: the callback is what a tap needs,
     // and the tap may have launched the app.
@@ -267,6 +271,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
   void _onSessionEnded() {
     _pendingSharedRouteToken = null;
     _pendingGroupCode = null;
+    unawaited(TripCache.shared.clear());
     // No session, so no position goes anywhere; the service must not run on.
     DriveTracker.stop(_api, null);
     _taps.sessionEnded();
@@ -299,6 +304,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
     // A drive in progress stops sharing the car's position with the person who
     // started it, and says so while the session can still say anything.
     await DriveTracker.stop(_api, null);
+    unawaited(TripCache.shared.clear());
     // Takes this phone's push token back with the leaving session, then ends it.
     await _api.signOut();
     // What was drawn for the account that left must not outlive it.

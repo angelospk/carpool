@@ -14,6 +14,7 @@ import 'messages.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
 import 'search_screen.dart';
+import 'trip/net_view.dart';
 import 'trip_screen.dart';
 
 /// The receipt for a seat somebody asked for, kept alive while drivers are
@@ -148,6 +149,18 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
       if (_status == null) setState(() => _failed = true);
     } finally {
       _reading = false;
+    }
+  }
+
+  /// «Βρήκα άλλον τρόπο»: ends the request without asking again.
+  Future<void> _drop() async {
+    try {
+      await widget.api.cancelRequest(widget.requestId);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(error))));
+      _refresh();
     }
   }
 
@@ -331,6 +344,7 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
       'cancelled' => _over(status, 'Το αίτημα ακυρώθηκε.',
           'Για ${status.destinationLabel}, ${_when(status)}.',
           [RoadButton('Ψάξε ξανά', onPressed: _searchAgain)]),
+      _ when lostASeat(status) => NetView(api: widget.api, status: status, onOtherWay: _drop),
       _ => _waiting(status),
     };
   }

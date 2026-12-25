@@ -8,6 +8,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import 'messages.dart';
 import 'guest/guest_req_screen.dart';
+import 'trip/fetch_prompt.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
 
@@ -161,6 +162,8 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
                   place: widget.destination,
                   right: widget.departs == null ? null : athensHm(widget.departs!),
                 ),
+                // Every third read is often enough for how far somebody is.
+                FetchPrompt(api: widget.api, tripId: widget.tripId, version: _reads ~/ 3),
                 if (_failed)
                   TextButton(
                     onPressed: _read,

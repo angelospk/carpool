@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Ink;
 
 import '../core/athens_time.dart';
 import '../core/format.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import '../data/trip_cache.dart';
 import '../platform/position.dart';
 import 'chat_screen.dart';
 import 'contact/safety_prompt.dart';
@@ -319,6 +322,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     try {
       if (passenger) {
         await widget.api.cancelBooking(bookingId!);
+        unawaited(TripCache.shared.remove(trip.id));
       } else {
         await widget.api.cancelTrip(trip.id);
       }
