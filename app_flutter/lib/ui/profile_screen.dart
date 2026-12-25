@@ -10,6 +10,7 @@ import 'circle/groups_screen.dart';
 import 'circle/onion.dart';
 import 'circle/onion_screen.dart';
 import 'circle/prefs_screen.dart';
+import 'guide/guide_screen.dart';
 import 'channels/channels_screen.dart';
 import 'music/music_screen.dart';
 import 'road/widgets.dart';
@@ -232,6 +233,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _row('Eye', 'Το κρεμμύδι μου',
                   _privacy == null ? null : 'Σε βρίσκουν ${layerPeople(_privacy!.seenLayer)}',
                   () => _open(OnionScreen(api: widget.api))),
+              _row('Navigation', 'Τι μπορώ να κάνω', null, () => _open(GuideScreen(api: widget.api))),
               _row('Settings', 'Ταξιδεύω έτσι', _travel, () => _open(PrefsScreen(api: widget.api))),
               _row('Music', 'Μουσική', null, () => _open(MusicScreen(api: widget.api))),
               _row('Repeat', 'Οι κανόνες μου', _rules, () => _open(RulesScreen(api: widget.api))),
