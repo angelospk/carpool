@@ -1,7 +1,8 @@
 # Carpool Flutter
 
-The Flutter rewrite of the Carpool app. It installs next to the Expo app
-(`gr.carpool.app.flutter` vs `gr.carpool.app`) and talks to the same Go API.
+The Carpool app (`gr.carpool.app.flutter`). It talks to the Go API in this
+repository. The Expo app it replaced is at the git tag `expo-final`
+([../docs/CUTOVER.md](../docs/CUTOVER.md)).
 
 ```bash
 flutter pub get
