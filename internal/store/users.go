@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -199,10 +200,75 @@ type UserUpdate struct {
 	// AsksPaused stops the matcher asking this driver without retiring a
 	// route. Somebody with no car has nothing to pause: ErrNotADriver.
 	AsksPaused *bool
+	// Now is the moment a gender change is judged against booked trips.
+	Now time.Time
 }
+
+// ErrGenderConflictsWithBooking refuses a gender change that would leave the
+// person booked in a car with somebody who does not take it.
+var ErrGenderConflictsWithBooking = errors.New("store: gender conflicts with a booking")
 
 // ErrNotADriver refuses a driver-only setting for somebody with no car.
 var ErrNotADriver = errors.New("store: not a driver")
+
+// checkGenderChange refuses a change that a booked women-only car would not
+// take: somebody with a booked seat in it cannot stop being somebody it takes.
+//
+// It runs under the locks Accept takes, in Accept's order, so a booking being
+// written is either seen here or judged against the new gender: the person's
+// own row (Accept holds it FOR SHARE), then the trips they are in (Accept holds
+// the trip while it adds another rider). NO KEY UPDATE, so that inserts which
+// only reference the user are not held up.
+func checkGenderChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, gender string, now time.Time) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
+		return fmt.Errorf("store: locking the user: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		SELECT 1
+		  FROM trip_occurrences o
+		  JOIN route_templates t ON t.id = o.template_id
+		 WHERE o.status = 'scheduled' AND o.depart_latest > $2
+		   AND (t.driver_id = $1 OR EXISTS (SELECT 1 FROM bookings b
+		         WHERE b.occurrence_id = o.id AND b.passenger_id = $1 AND b.status = 'confirmed'))
+		 ORDER BY o.id
+		   FOR UPDATE OF o`, id, now); err != nil {
+		return fmt.Errorf("store: locking the user's trips: %w", err)
+	}
+	// A statement of its own, so that it reads what was committed while the
+	// locks were waited for.
+	var conflict bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			  FROM trip_occurrences o
+			  JOIN route_templates t ON t.id = o.template_id
+			  CROSS JOIN LATERAL (
+			      SELECT t.driver_id AS id, t.visibility AS vis
+			      UNION ALL
+			      SELECT b.passenger_id, rr.visibility FROM bookings b
+			        JOIN ride_requests rr ON rr.id = b.request_id
+			       WHERE b.occurrence_id = o.id AND b.status = 'confirmed'
+			  ) me
+			  CROSS JOIN LATERAL (
+			      SELECT t.driver_id AS id, t.visibility AS vis
+			      UNION ALL
+			      SELECT b.passenger_id, rr.visibility FROM bookings b
+			        JOIN ride_requests rr ON rr.id = b.request_id
+			       WHERE b.occurrence_id = o.id AND b.status = 'confirmed'
+			  ) other
+			  JOIN users u ON u.id = other.id
+			 WHERE o.status = 'scheduled' AND o.depart_latest > $3
+			   AND me.id = $1 AND other.id <> $1
+			   AND COALESCE((other.vis->>'women_only')::boolean, u.women_only)
+			   AND NOT ($2 = 'female' OR ($2 = 'non_binary' AND u.women_only_nb)))`,
+		id, gender, now).Scan(&conflict); err != nil {
+		return fmt.Errorf("store: reading booked trips: %w", err)
+	}
+	if conflict {
+		return ErrGenderConflictsWithBooking
+	}
+	return nil
+}
 
 // UpdateUser applies a partial profile update and returns the new state.
 //
@@ -215,6 +281,12 @@ func UpdateUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, up UserUp
 		return User{}, fmt.Errorf("store: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if up.Gender != nil {
+		if err := checkGenderChange(ctx, tx, id, *up.Gender, up.Now); err != nil {
+			return User{}, err
+		}
+	}
 
 	var u User
 	err = tx.QueryRow(ctx, `

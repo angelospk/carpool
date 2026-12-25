@@ -200,6 +200,17 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		fallthrough
 	case err == nil:
+		// The same journey posted again with another car picked: that car is
+		// the one to try next. A question already on a driver's phone stands.
+		if body.PreferOccurrenceID != nil {
+			if _, err := tx.Exec(r.Context(), `
+				UPDATE ride_requests SET preferred_occurrence_id = $2
+				 WHERE id = $1 AND EXISTS (SELECT 1 FROM trip_occurrences WHERE id = $2)`,
+				existing.id, *body.PreferOccurrenceID); err != nil {
+				writeError(w, http.StatusInternalServerError, "internal", "could not save the request")
+				return
+			}
+		}
 		if err := tx.Commit(r.Context()); err != nil {
 			writeError(w, http.StatusInternalServerError, "internal", "could not check your open requests")
 			return
