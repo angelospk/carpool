@@ -189,7 +189,7 @@ void main() {
         contains('pins:pickup'),
       );
       expect(find.text('07:38'), findsOneWidget);
-      expect(find.textContaining('4,8 (12)'), findsOneWidget);
+      expect(find.textContaining('4,8 από 12 κριτικές'), findsOneWidget);
       await tester.tap(find.text('Δέχομαι'));
       await tester.pumpAndSettle();
       expect(accepted, 'occ1');

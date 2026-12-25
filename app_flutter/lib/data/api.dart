@@ -798,6 +798,15 @@ class Api {
   Future<PendingAsk> ask(String id) async =>
       PendingAsk.fromJson(_map(await _call('GET', '/v1/asks/$id')));
 
+  /// Who is waiting for an answer from this driver.
+  Future<List<PendingAsk>> pendingAsks() async {
+    final body = _map(await _call('GET', '/v1/asks/pending'));
+    return [
+      for (final a in body['asks'] as List? ?? const [])
+        PendingAsk.fromJson((a as Map).cast<String, dynamic>()),
+    ];
+  }
+
   Future<String> acceptAsk(String id) async {
     final body = _map(await _call('POST', '/v1/asks/$id/accept'));
     return body['booking_id'] as String? ?? '';

@@ -45,6 +45,6 @@ class RoadSky extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: SvgPicture.string(_roadScene, fit: BoxFit.cover, alignment: Alignment.topCenter),
+        child: SvgPicture.string(_roadScene, fit: BoxFit.cover, alignment: const Alignment(0, .35)),
       );
 }

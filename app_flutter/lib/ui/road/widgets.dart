@@ -398,10 +398,11 @@ class RoadTabBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             for (var i = 0; i < half; i++) tab(i),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: MicButton(onPressed: onMic),
-            ),
+            if (onMic != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: MicButton(onPressed: onMic),
+              ),
             for (var i = half; i < tabs.length; i++) tab(i),
           ],
         ),

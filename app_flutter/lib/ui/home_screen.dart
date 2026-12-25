@@ -6,6 +6,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import '../platform/position.dart';
 import 'chat_screen.dart';
+import 'drive_screen.dart';
 import 'journeys_screen.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
@@ -583,6 +584,18 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
               onPressed: () => _openChat(trip)),
           const SizedBox(height: 6),
         ],
+        if (!passenger) ...[
+          RoadButton('Οδηγώ',
+              icon: 'Car',
+              kind: RoadButtonKind.quiet,
+              onPressed: () => _push(DriveScreen(
+                    api: widget.api,
+                    tripId: trip.id,
+                    destination: toName.isEmpty ? 'Προορισμός' : toName,
+                    departs: trip.departEarliest,
+                  ))),
+          const SizedBox(height: 6),
+        ],
         TextButton(
           onPressed: _busy ? null : () => _cancel(trip),
           style: TextButton.styleFrom(
@@ -867,7 +880,7 @@ class _TripCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              RoadSign(square: true, place: toName),
+              RoadSign(square: true, place: toArea ?? toName),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                 child: Column(
@@ -890,7 +903,7 @@ class _TripCard extends StatelessWidget {
                         style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.w600)),
                     if (fromArea != null) muted(fromArea!),
-                    if (toArea != null) muted(toArea!),
+                    if (toArea != null) muted('Προς $toName'),
                     if (who != null) ...[
                       Divider(height: 24, color: r.line),
                       Row(

@@ -3,15 +3,15 @@
 Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
-**Επόμενο βήμα:** slice 1 (θέμα, αρχική, αίτημα, οδηγώ) και, παράλληλα, το κενό «Μόνο γυναίκες».
+**Επόμενο βήμα:** slice 2. Το 0b («Μόνο γυναίκες») το γράφει το Astra σε δικό του worktree. Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
 
 ## Σειρά
 
 | Slice | Περιεχόμενο | Κατάσταση |
 |---|---|---|
-| 0 | Αυτό το σχέδιο | wip |
+| 0 | Αυτό το σχέδιο | done |
 | 0b | «Μόνο γυναίκες» σε όλο το αμάξι, `non_binary` (server) | todo |
-| 1 | Tokens ανοιχτό/σκούρο, γραμματοσειρές, κοινά widgets, contrast test, `home`, `request`, `drive` | todo |
+| 1 | Tokens ανοιχτό/σκούρο, γραμματοσειρές, κοινά widgets, contrast test, `home`, `request`, `drive` | done (review σε εξέλιξη) |
 | 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | todo |
 | 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | todo |
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | todo |
@@ -33,6 +33,8 @@
 4. **Τιμή:** `bookings.price_eur` μένει, και γίνεται το «έως Χ €» (ταβάνι). Νέο
    `final_price_eur`, γράφεται όταν φτάσουν. Το Expo συνεχίζει να διαβάζει `price_eur`.
 5. **Συμβατότητα Expo:** μόνο νέα προαιρετικά πεδία και νέα endpoints.
+8. **Αίτημα οδηγού:** «Παίρνεις μαζί σου;» + όνομα, όχι «τη Μαρία» (το άρθρο θέλει φύλο, που δεν φαίνεται).
+   Πιστοποίηση και «19 από τα 20» μπαίνουν όταν υπάρξουν τα δεδομένα.
 6. **Support:** ποσά κόστους μόνο από config του server. Χωρίς config, η οθόνη δεν γράφει αριθμούς.
 7. **ΚΤΕΛ:** δεν υπάρχουν δεδομένα (issue #15). Δεν εμφανίζεται πουθενά.
 
@@ -72,8 +74,8 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | code | auth_screens | υπάρχει | — | T,E | todo |
 | about | auth_screens | signup: gender, birth date, invite | gender non_binary, birth_date | T,E,G | todo |
 | tour | νέο tour_screen | — (άδειες στο κινητό) | — | T,E | todo |
-| home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | todo |
-| home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | todo |
+| home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | done: home_test (signs, count), Go popular_places_test |
+| home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | done: home_test, contract_gaps_test |
 | news | νέο news_screen | νέο `GET /v1/me/news` | από υπάρχοντα asks/notices | T,G | todo |
 | search | search_screen | requests: `latest_arrival`, reach, budget, pet | ride_requests στήλες | T,E,G | todo |
 | items | journey_fields | luggage + pet + αμαξίδιο | ride_requests.pet, wheelchair | T,G | todo |
@@ -83,9 +85,9 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | seat | νέο seat_screen | υπάρχει | — | T,E | todo |
 | offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | todo |
 | trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | todo |
-| request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | todo |
+| request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | done: screens_test, driver_flow_test |
 | deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | todo |
-| drive | νέο drive_screen | υπάρχει drives, asks/pending | — | T,E | todo |
+| drive | νέο drive_screen | υπάρχει drives, asks/pending | — | T,E | done: drive_screen_test (φωνή στο slice 8) |
 | offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | todo |
 | car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | todo |
 | car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | todo |

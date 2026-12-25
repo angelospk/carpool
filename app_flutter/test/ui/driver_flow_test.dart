@@ -105,7 +105,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Μαρία'), findsOneWidget);
     expect(find.text('+6′'), findsOneWidget);
-    expect(find.text('3,50 €'), findsOneWidget);
+    expect(find.text('έως 3,50 €'), findsOneWidget);
     expect(find.text('για απάντηση'), findsOneWidget);
     await tester.tap(find.text('Δέχομαι'));
     await tester.pumpAndSettle();

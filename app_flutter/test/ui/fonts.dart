@@ -14,6 +14,8 @@ Future<void> loadAppFonts() async {
     await loader.load();
   }
 
+  await load('SofiaSans', 'assets/fonts/SofiaSans.ttf');
+  await load('SofiaSansCondensed', 'assets/fonts/SofiaSansCondensed.ttf');
   await load('Commissioner', 'assets/fonts/Commissioner.ttf');
   await load('JetBrainsMono', 'assets/fonts/JetBrainsMono.ttf');
   // The icon font ships with the SDK; flutter_tester runs from inside it.
