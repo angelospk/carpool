@@ -28,7 +28,7 @@ func TestASuggestionIsAlwaysSomethingTwoPeopleCanSettleAtAKerb(t *testing.T) {
 				in := inputs()
 				in.ContributionShare = share
 				in.TripKm = km
-				in.OfferedSeats = seats
+				in.PartySeats = seats
 
 				cents := domain.SuggestedPriceCents(in)
 
@@ -110,14 +110,14 @@ func TestANonsenseShareIsReadAsAllOfIt(t *testing.T) {
 // and showing a version 2 figure as though somebody had measured a road would
 // be the app claiming something nobody measured.
 func TestAReceiptFromBeforeTheRoadWasMeasuredSaysSo(t *testing.T) {
-	old := domain.Basis{Version: 2, TripKm: 18.8, OfferedSeats: 3, Mode: "formula"}
+	old := domain.Basis{Version: 2, TripKm: 18.8, PartySeats: 3, Mode: "formula"}
 	if got := domain.BreakdownOf(old).TripKmSource; got != domain.TripKmStraightLine {
 		t.Errorf("a version 2 receipt explains its distance as %q", got)
 	}
 
 	fresh := domain.Basis{
 		Version: domain.BasisVersion, TripKm: 28.6,
-		TripKmSource: domain.TripKmDriverRoute, OfferedSeats: 3, Mode: "formula",
+		TripKmSource: domain.TripKmDriverRoute, PartySeats: 3, Mode: "formula",
 	}
 	if got := domain.BreakdownOf(fresh).TripKmSource; got != domain.TripKmDriverRoute {
 		t.Errorf("a current receipt explains its distance as %q", got)

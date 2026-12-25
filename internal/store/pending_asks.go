@@ -89,7 +89,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		JOIN route_templates t  ON t.id = o.template_id
 		LEFT JOIN LATERAL (
 			SELECT round(avg(stars)::numeric, 2)::float8 AS avg_rating, count(*) AS rating_count
-			FROM ratings
+			FROM visible_ratings
 			WHERE ratee_id = u.id
 		) ratings_summary ON true
 		-- An ask that accepting would refuse is not one to show: a passenger

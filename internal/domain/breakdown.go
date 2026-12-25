@@ -10,7 +10,10 @@ import "math"
 // Version 2 says what the distance is a distance of, because from basis
 // version 3 it is the road along the driver's route and before that it was the
 // straight line between the passenger's stops.
-const BreakdownVersion = 2
+//
+// Version 3: the price is a ceiling, divided among this booking's seats and the
+// driver.
+const BreakdownVersion = 3
 
 // Breakdown is a contribution explained: the inputs, each step of the
 // arithmetic, and what came out.
@@ -52,6 +55,8 @@ type Breakdown struct {
 	// the passenger's own stops — never the road, and never to be shown as if
 	// it were.
 	TripKmSource TripKmSource `json:"trip_km_source"`
+	// OwnPriceCents is the driver's own, lower figure, when they set one.
+	OwnPriceCents int `json:"own_price_cents,omitempty"`
 
 	// The arithmetic, in the order it happens.
 	//
@@ -101,9 +106,14 @@ func BreakdownOf(b Basis) Breakdown {
 		ContributionShare:    b.ContributionShare,
 		FuelCostCents:        int(math.Round(b.CostEUR * 100)),
 		Divisor:              b.OfferedSeats + 1,
+		OwnPriceCents:        b.OwnPriceCents,
 		TollShareCents:       b.TollShareCents,
 		TotalCents:           b.SeatPriceCents,
 		Mode:                 b.Mode,
+	}
+
+	if b.Version >= 4 {
+		out.Divisor = b.PartySeats + 1
 	}
 
 	// A receipt written before the distance had a name was made of the straight
@@ -126,7 +136,7 @@ func BreakdownOf(b Basis) Breakdown {
 	// What the fuel share came to before and after rounding. Both, because the
 	// gap between them is the app rounding in the passenger's favour, and that
 	// is worth being able to see.
-	out.RoundedCents = b.SeatPriceCents - b.TollShareCents
+	out.RoundedCents = max(b.SeatPriceCents-b.TollShareCents, 0)
 	if out.Divisor > 0 {
 		// From the unrounded cost, the way SuggestedPrice divides it. Dividing
 		// the rounded FuelCostCents instead loses up to a cent, which is enough

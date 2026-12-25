@@ -79,11 +79,11 @@ func (s *Service) Again(
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO ride_requests
 		(passenger_id, origin, destination, origin_label, destination_label,
-		 window_start, window_end, seats, kind, target_occurrence_id, status)
+		 window_start, window_end, seats, kind, target_occurrence_id, status, budget_eur)
 		SELECT b.passenger_id, b.pickup_point, b.dropoff_point,
 		       COALESCE(rr.origin_label, t.origin_label),
 		       COALESCE(rr.destination_label, t.destination_label),
-		       $2, $3, b.seats, 'targeted', $4, 'open'
+		       $2, $3, b.seats, 'targeted', $4, 'open', rr.budget_eur
 		FROM bookings b
 		JOIN trip_occurrences o ON o.id = b.occurrence_id
 		JOIN route_templates  t ON t.id = o.template_id

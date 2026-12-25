@@ -27,6 +27,7 @@ type Search struct {
 	Pet           bool
 	LatestArrival *time.Time
 	Visibility    *domain.Visibility
+	Budget        *float64 // most per seat: nil anything, 0 free only
 }
 
 // Option is one car that could take a Search. It names nobody: who drives is
@@ -57,6 +58,7 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 		WindowStart: in.WindowStart, WindowEnd: in.WindowEnd, Seats: in.Seats,
 		Luggage: in.Luggage, LuggageCount: in.LuggageCount, RequestKm: km,
 		Pet: in.Pet, LatestArrival: in.LatestArrival, Visibility: in.Visibility,
+		Budget: in.Budget,
 	}
 	out := []Option{}
 	seen := map[uuid.UUID]bool{}
@@ -82,7 +84,7 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 			if s.router != nil {
 				insertion, cents, _, err := s.evaluate(ctx, c, r)
 				if errors.Is(err, match.ErrPartyCapReached) || errors.Is(err, geo.ErrNoRoute) ||
-					errors.Is(err, match.ErrNoViableInsertion) {
+					errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) {
 					continue
 				}
 				if err != nil {
@@ -97,7 +99,7 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 				JOIN route_templates t ON t.id = o.template_id
 				CROSS JOIN LATERAL (
 					SELECT round(avg(stars)::numeric, 2)::float8 AS avg, count(*) AS n
-					  FROM ratings WHERE ratee_id = t.driver_id
+					  FROM visible_ratings WHERE ratee_id = t.driver_id
 				) ratings
 				WHERE o.id = $1`, c.OccurrenceID).Scan(&departs, &o.RatingAverage, &o.RatingCount); err != nil {
 				return nil, fmt.Errorf("asks: reading a car: %w", err)

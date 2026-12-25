@@ -18,7 +18,7 @@ func baseline() PricingInputs {
 		FuelPriceEUR:             1.80,
 		WearFactor:               1.0,
 		FreeBelowKm:              5.0,
-		OfferedSeats:             1,
+		PartySeats:               1,
 		Mode:                     PricingFormula,
 	}
 }
@@ -29,10 +29,10 @@ func TestSuggestedPriceAppliesTheFuelFormula(t *testing.T) {
 	}
 }
 
-func TestSuggestedPriceSplitsAcrossEveryOfferedSeatAndTheDriver(t *testing.T) {
+func TestSuggestedPriceSplitsAcrossThePartyAndTheDriver(t *testing.T) {
 	in := baseline()
 	in.TripKm = 100 // cost = 7/100 × 1.80 × 100 = 12.60 €
-	in.OfferedSeats = 2
+	in.PartySeats = 2
 
 	// 12.60 / (2 seats + 1 driver) = 4.20 € -> floored to 4.00 €
 	if got := SuggestedPriceCents(in); got != 400 {
@@ -43,10 +43,10 @@ func TestSuggestedPriceSplitsAcrossEveryOfferedSeatAndTheDriver(t *testing.T) {
 // The seat price is announced when the trip is published and does not move as
 // the car fills. A passenger who books last must not subsidise the empty seats,
 // and one who books first must not be punished for it.
-func TestSuggestedPriceDoesNotDependOnHowManySeatsAreAlreadyTaken(t *testing.T) {
+func TestTheCeilingDependsOnlyOnThisBookingsSeats(t *testing.T) {
 	in := baseline()
 	in.TripKm = 100
-	in.OfferedSeats = 3
+	in.PartySeats = 3
 
 	want := SuggestedPriceCents(in)
 	if want == 0 {
@@ -70,7 +70,7 @@ func TestPassengersTogetherNeverPayMoreThanTheTripCosts(t *testing.T) {
 	for _, seats := range []int{1, 2, 3, 4, 5, 6, 7, 8} {
 		in := baseline()
 		in.TripKm = 100 // cost = 7/100 × 1.80 × 100 = 12.60 €
-		in.OfferedSeats = seats
+		in.PartySeats = seats
 
 		total := 0
 		for taken := 0; taken < seats; taken++ {
@@ -192,7 +192,7 @@ func TestTollShareIsAddedOnTopOfTheFuelSuggestion(t *testing.T) {
 		FuelConsumptionLPer100Km: 7,
 		FuelPriceEUR:             1.8,
 		WearFactor:               1.0,
-		OfferedSeats:             1,
+		PartySeats:               1,
 		Mode:                     PricingFormula,
 	}
 
@@ -243,11 +243,11 @@ func TestATollShareSurvivesTheFreeBelowThreshold(t *testing.T) {
 
 // A trip with no seats on it has nobody to divide the fuel across. Dividing by
 // the driver alone would quote half the tank to a passenger who cannot board.
-func TestATripOfferingNoSeatsSuggestsNoFuelShare(t *testing.T) {
+func TestABookingOfNoSeatsSuggestsNoFuelShare(t *testing.T) {
 	for _, seats := range []int{0, -1} {
 		in := baseline()
 		in.TripKm = 100
-		in.OfferedSeats = seats
+		in.PartySeats = seats
 
 		if got := SuggestedPriceCents(in); got != 0 {
 			t.Errorf("%d seats offered: SuggestedPriceCents = %d cents, want 0", seats, got)
@@ -257,10 +257,10 @@ func TestATripOfferingNoSeatsSuggestsNoFuelShare(t *testing.T) {
 
 // The toll still stands on a seatless trip, for the same reason it survives the
 // free-below threshold: it is money that changed hands, not an estimate.
-func TestATollSurvivesATripOfferingNoSeats(t *testing.T) {
+func TestATollSurvivesABookingOfNoSeats(t *testing.T) {
 	in := baseline()
 	in.TripKm = 100
-	in.OfferedSeats = 0
+	in.PartySeats = 0
 	in.TollShareCents = 275
 
 	if got := SuggestedPriceCents(in); got != 275 {
@@ -273,7 +273,7 @@ func TestATollSurvivesATripOfferingNoSeats(t *testing.T) {
 func TestThePricingBasisRecordsEveryInputToTheFormula(t *testing.T) {
 	in := baseline()
 	in.TripKm = 100
-	in.OfferedSeats = 3
+	in.PartySeats = 3
 	in.FuelConsumptionLPer100Km = 4.1
 	in.ConsumptionSource = "dataset"
 	in.TollShareCents = 275
@@ -293,8 +293,8 @@ func TestThePricingBasisRecordsEveryInputToTheFormula(t *testing.T) {
 			t.Errorf("the basis left %s empty, so the price cannot be reproduced from it", what)
 		}
 	}
-	if basis.OfferedSeats != 3 {
-		t.Errorf("basis offered_seats = %d, want 3", basis.OfferedSeats)
+	if basis.PartySeats != 3 {
+		t.Errorf("basis party_seats = %d, want 3", basis.PartySeats)
 	}
 	if basis.ConsumptionSource != "dataset" {
 		t.Errorf("basis consumption_source = %q, want dataset", basis.ConsumptionSource)
@@ -313,7 +313,7 @@ func TestAPriceCanBeRecomputedFromItsBasisAlone(t *testing.T) {
 	for _, seats := range []int{1, 2, 4} {
 		in := baseline()
 		in.TripKm = 137.5
-		in.OfferedSeats = seats
+		in.PartySeats = seats
 		in.FuelConsumptionLPer100Km = 6.3
 		in.FuelPriceEUR = 1.734
 		in.TollShareCents = 120
@@ -327,7 +327,7 @@ func TestAPriceCanBeRecomputedFromItsBasisAlone(t *testing.T) {
 			FuelConsumptionLPer100Km: basis.ConsumptionLPer100Km,
 			FuelPriceEUR:             basis.FuelPriceEUR,
 			WearFactor:               basis.WearFactor,
-			OfferedSeats:             basis.OfferedSeats,
+			PartySeats:               basis.PartySeats,
 			TollShareCents:           basis.TollShareCents,
 			Mode:                     PricingFormula,
 		}
@@ -347,7 +347,7 @@ func TestAPriceCanBeRecomputedFromItsBasisAlone(t *testing.T) {
 func TestTheDriverAsksForAShareOfWhatTheAppWorksOut(t *testing.T) {
 	full := PricingInputs{
 		TripKm: 100, FuelConsumptionLPer100Km: 6.0, FuelPriceEUR: 1.80,
-		WearFactor: 1.0, OfferedSeats: 3, Mode: PricingFormula,
+		WearFactor: 1.0, PartySeats: 3, Mode: PricingFormula,
 		ContributionShare: 1.0,
 	}
 	half := full
@@ -374,7 +374,7 @@ func TestTheDriverAsksForAShareOfWhatTheAppWorksOut(t *testing.T) {
 func TestAShareCanOnlyLowerWhatIsAsked(t *testing.T) {
 	base := PricingInputs{
 		TripKm: 240, FuelConsumptionLPer100Km: 7.0, FuelPriceEUR: 1.85,
-		WearFactor: 1.0, OfferedSeats: 2, Mode: PricingFormula,
+		WearFactor: 1.0, PartySeats: 2, Mode: PricingFormula,
 	}
 	ceiling, _ := SuggestedPrice(base)
 
@@ -398,7 +398,7 @@ func TestAShareCanOnlyLowerWhatIsAsked(t *testing.T) {
 func TestAMissingShareAsksForAllOfIt(t *testing.T) {
 	stated := PricingInputs{
 		TripKm: 100, FuelConsumptionLPer100Km: 6.0, FuelPriceEUR: 1.80,
-		WearFactor: 1.0, OfferedSeats: 3, Mode: PricingFormula,
+		WearFactor: 1.0, PartySeats: 3, Mode: PricingFormula,
 		ContributionShare: 1.0,
 	}
 	forgotten := stated
@@ -420,7 +420,7 @@ func TestAMissingShareAsksForAllOfIt(t *testing.T) {
 func TestTheReceiptRecordsTheShareTheDriverChose(t *testing.T) {
 	_, basis := SuggestedPrice(PricingInputs{
 		TripKm: 100, FuelConsumptionLPer100Km: 6.0, FuelPriceEUR: 1.80,
-		WearFactor: 1.0, OfferedSeats: 3, Mode: PricingFormula,
+		WearFactor: 1.0, PartySeats: 3, Mode: PricingFormula,
 		ContributionShare: 0.5,
 	})
 

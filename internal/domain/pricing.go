@@ -44,10 +44,14 @@ type PricingInputs struct {
 	WearFactor               float64
 	FreeBelowKm              float64
 
-	// OfferedSeats is how many seats the driver published on this trip, not how
-	// many are taken. The cost is divided across the full car precisely because
-	// a seat that goes unsold must not raise anybody else's share.
-	OfferedSeats int
+	// PartySeats is how many seats this passenger's booking takes. The price
+	// is the ceiling: what each of those seats pays if nobody else gets in.
+	// The bill worked out on arrival (internal/settle) only ever goes down.
+	PartySeats int
+
+	// OwnPriceCents is a driver's own figure per seat. It caps the suggestion
+	// and can never raise it. Zero: no figure of their own.
+	OwnPriceCents int
 
 	Mode PricingMode
 
@@ -92,40 +96,29 @@ type PricingInputs struct {
 	TollShareCents int
 }
 
-// SuggestedPriceCents computes the suggested per-passenger contribution, in
-// cents, per MATCHING.md:
+// SuggestedPriceCents computes the most one seat of this booking can cost, in
+// cents:
 //
 //	cost    = fuel_consumption/100 × fuel_price × trip_km × wear_factor
-//	per_pax = floor(cost / (offered_seats + 1), 0.50 €) + toll_share
+//	per_pax = floor(cost / (party_seats + 1), 0.50 €) + toll_share
 //
-// The divisor is the whole car: every seat the driver offered, plus the driver.
-// It deliberately does not count who has actually booked.
+// The divisor is the people known to be in the car: this booking's seats and
+// the driver. It is a ceiling, not the bill. The bill is worked out once, on
+// arrival, each stretch of road shared among whoever was aboard for it
+// (internal/settle), and it can only be lower.
 //
-// It used to. The divisor was the passengers already aboard plus the new one
-// plus the driver, which meant the first passenger paid cost/2, the second
-// cost/3 and the third cost/4. Each figure looks like a share. Added up, on a
-// trip costing 12.60 €, they came to 16.00 €. The driver was earning 27% over
-// the cost of the trip, one honest-looking price at a time.
-//
-// That is not only a fairness bug. Άρθρο 18 ν. 1903/1990, as amended by άρθρο 36
-// ν. 4663/2020, penalises the driver of a private car carrying passengers με
-// κόμιστρο with a 3.000 € administrative fine, and reaches the owner too when
-// they are a different person. What separates a fare from a shared cost is not
-// defined anywhere, so the driver's best available answer is that they did not
-// come out ahead. Dividing by the published seats makes coming out ahead
-// arithmetically impossible: n seats at cost/(n+1) is n/(n+1) of the cost,
-// always short of it, and flooring the rounding keeps it short.
-//
-// That is a risk control, not a safe harbour, and it does not decide how any
-// authority would characterise a given trip. docs/research/sources.md has the
-// provision, its amendment history, and what remains unsettled.
-//
-// The cost of this is that a driver who fills one seat of four recovers a fifth
-// of their fuel rather than half. That is the right direction to be wrong in,
-// and a driver who wants a larger share can offer fewer seats.
+// That order matters. It used to quote cost/2 to the first passenger, cost/3 to
+// the second and cost/4 to the third and charge exactly that: on a 12.60 € trip
+// the three figures came to 16.00 €, 27% over cost. A bill worked out once, at
+// the end, over everybody who travelled, always leaves the driver one share:
+// Άρθρο 18 ν. 1903/1990, as amended by άρθρο 36 ν. 4663/2020, penalises the
+// driver of a private car carrying passengers με κόμιστρο, and what separates a
+// fare from a shared cost is not defined anywhere, so the driver's best answer
+// is that they did not come out ahead. docs/pricing.md has the details; it is a
+// risk control, not a safe harbour.
 //
 // A trip at or below the driver's free-below threshold, or any non-formula
-// pricing mode, suggests nothing.
+// pricing mode, suggests nothing but the tolls (formula) or nothing at all.
 //
 // This is a suggestion shown to both sides, never an enforced fare.
 func SuggestedPriceCents(in PricingInputs) int {
@@ -153,7 +146,9 @@ func SuggestedPriceCents(in PricingInputs) int {
 // between the points they sit on. Either way a version 2 receipt replayed
 // through this formula disagrees with the price beside it, which is exactly
 // what the version is for.
-const BasisVersion = 3
+// Version 4 changes the divisor: from every published seat plus the driver to
+// this booking's seats plus the driver, because the figure became a ceiling.
+const BasisVersion = 4
 
 // Basis is the receipt: every input the formula used, plus what it produced.
 //
@@ -183,12 +178,15 @@ type Basis struct {
 	// TripKmSource is how that distance was measured. Absent on a receipt
 	// written before version 3, and absent means the straight line: see
 	// TripKmStraightLine.
-	TripKmSource   TripKmSource `json:"trip_km_source,omitempty"`
-	WearFactor     float64      `json:"wear_factor"`
-	OfferedSeats   int          `json:"offered_seats"`
-	FreeBelowKm    float64      `json:"free_below_km"`
-	TollShareCents int          `json:"toll_share_cents"`
-	Mode           string       `json:"mode"`
+	TripKmSource TripKmSource `json:"trip_km_source,omitempty"`
+	WearFactor   float64      `json:"wear_factor"`
+	// OfferedSeats is the divisor of receipts before version 4.
+	OfferedSeats   int     `json:"offered_seats,omitempty"`
+	PartySeats     int     `json:"party_seats,omitempty"`
+	OwnPriceCents  int     `json:"own_price_cents,omitempty"`
+	FreeBelowKm    float64 `json:"free_below_km"`
+	TollShareCents int     `json:"toll_share_cents"`
+	Mode           string  `json:"mode"`
 
 	// CostEUR is the whole trip before it was divided or rounded. It is the
 	// number the no-profit argument is about, and reading it back should not
@@ -214,7 +212,8 @@ func SuggestedPrice(in PricingInputs) (int, Basis) {
 		TripKm:               in.TripKm,
 		TripKmSource:         in.TripKmSource,
 		WearFactor:           in.WearFactor,
-		OfferedSeats:         in.OfferedSeats,
+		PartySeats:           in.PartySeats,
+		OwnPriceCents:        in.OwnPriceCents,
 		FreeBelowKm:          in.FreeBelowKm,
 		ContributionShare:    shareOf(in),
 		TollShareCents:       in.TollShareCents,
@@ -226,6 +225,11 @@ func SuggestedPrice(in PricingInputs) (int, Basis) {
 }
 
 func suggest(in PricingInputs, basis *Basis) int {
+	// The cost is recorded whatever the mode: a driver who says "give what you
+	// want" still has a trip that cost something, and the passenger is shown it.
+	if in.TripKm > 0 {
+		basis.CostEUR = in.FuelConsumptionLPer100Km / 100 * in.FuelPriceEUR * in.TripKm * in.WearFactor
+	}
 	if in.Mode != PricingFormula {
 		return 0
 	}
@@ -235,20 +239,11 @@ func suggest(in PricingInputs, basis *Basis) int {
 	// driver may reasonably waive it on a short hop; a barrier is cash they
 	// handed over on that hop, and rounding it to the nearest 50 cents would
 	// make an exact number approximate for no reason.
-	if in.TripKm <= in.FreeBelowKm || in.TripKm <= 0 {
-		return in.TollShareCents
+	if in.TripKm <= in.FreeBelowKm || in.TripKm <= 0 || in.PartySeats <= 0 {
+		return capped(in.TollShareCents, in.OwnPriceCents)
 	}
 
-	// A trip with no seats on it cannot be priced per seat. Suggest nothing
-	// rather than dividing by the driver alone and quoting them half the fuel.
-	if in.OfferedSeats <= 0 {
-		return in.TollShareCents
-	}
-
-	cost := in.FuelConsumptionLPer100Km / 100 * in.FuelPriceEUR * in.TripKm * in.WearFactor
-	basis.CostEUR = cost
-	shares := float64(in.OfferedSeats + 1) // every published seat, + the driver
-	perPax := cost / shares
+	perPax := basis.CostEUR / float64(in.PartySeats+1) * shareOf(in)
 
 	// Two separate steps, and the order matters.
 	//
@@ -256,20 +251,22 @@ func suggest(in PricingInputs, basis *Basis) int {
 	// binary floating point and a share that is exactly 1.00 € arrives as
 	// 0.9999999. Flooring that directly would drop a euro trip to 0.50 €.
 	//
-	// Then floor to the step. Floor, not nearest: rounding 0.63 € up to 1.00 €
-	// is the same arithmetic that produced the overcharge above, in miniature,
-	// and it can only ever move money towards the driver.
-	// What the driver actually asks for, at or below the share the whole car
-	// works out to. It can only ever lower the figure, which is what keeps the
-	// no-profit arithmetic true a fortiori.
-	perPax *= shareOf(in)
-
+	// Then floor to the step. Floor, not nearest: rounding can only ever move
+	// money towards the passenger.
 	cents := math.Round(perPax * 100)
 	rounded := math.Floor(cents/priceStepCents) * priceStepCents
 	if rounded < 0 {
 		rounded = 0
 	}
-	return int(rounded) + in.TollShareCents
+	return capped(int(rounded)+in.TollShareCents, in.OwnPriceCents)
+}
+
+// capped is cents, or the driver's own figure when that is lower.
+func capped(cents, own int) int {
+	if own > 0 && own < cents {
+		return own
+	}
+	return cents
 }
 
 // shareOf reads the driver's chosen fraction, defaulting a missing one to all

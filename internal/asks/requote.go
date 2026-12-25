@@ -85,6 +85,7 @@ type pendingOffer struct {
 	version          int
 	pickup, dropoff  geo.Point
 	tripKm           *float64
+	seats            int
 }
 
 // planRequotes routes the accepted ask (if stale) and every other pending ask
@@ -105,7 +106,7 @@ func (s *Service) planRequotes(
 	rows, err := s.pool.Query(ctx, `
 		SELECT a.id, a.request_id, rr.passenger_id, a.itinerary_version,
 		       ST_X(a.pickup_point), ST_Y(a.pickup_point), ST_X(a.dropoff_point), ST_Y(a.dropoff_point),
-		       (a.pricing_basis->>'trip_km')::float8
+		       (a.pricing_basis->>'trip_km')::float8, rr.seats
 		  FROM asks a JOIN ride_requests rr ON rr.id = a.request_id
 		 WHERE a.occurrence_id = $1 AND a.status = 'pending' AND (a.id = $2 OR a.expires_at > $3)
 		 ORDER BY a.created_at, a.id`, occurrenceID, askID, s.clock.Now())
@@ -117,7 +118,7 @@ func (s *Service) planRequotes(
 	for rows.Next() {
 		var o pendingOffer
 		if err := rows.Scan(&o.askID, &o.requestID, &o.passengerID, &o.version,
-			&o.pickup.Lon, &o.pickup.Lat, &o.dropoff.Lon, &o.dropoff.Lat, &o.tripKm); err != nil {
+			&o.pickup.Lon, &o.pickup.Lat, &o.dropoff.Lon, &o.dropoff.Lat, &o.tripKm, &o.seats); err != nil {
 			rows.Close()
 			return plan, fmt.Errorf("asks: scanning a pending offer: %w", err)
 		}
@@ -150,7 +151,7 @@ func (s *Service) planRequotes(
 	booked := bookedParties(itin.Stops)
 
 	if self.version != version {
-		q, err := s.quote(ctx, occurrenceID, itin, nil, *self, budget)
+		q, err := s.quote(ctx, occurrenceID, itin, *self, budget)
 		if err != nil {
 			return plan, err
 		}
@@ -165,12 +166,11 @@ func (s *Service) planRequotes(
 	if err != nil {
 		return plan, err
 	}
-	aboard := &rider{id: self.askID.String(), pickup: self.pickup, dropoff: self.dropoff}
 	for _, o := range offers {
 		if o.askID == askID {
 			continue
 		}
-		q, err := s.quote(ctx, occurrenceID, after, aboard, o, budget)
+		q, err := s.quote(ctx, occurrenceID, after, o, budget)
 		if err != nil {
 			// Left quoted against the old plan: its own accept re-quotes it.
 			slog.Warn("re-quoting a pending offer", "ask", o.askID, "error", err)
@@ -181,10 +181,9 @@ func (s *Service) planRequotes(
 	return plan, nil
 }
 
-// quote routes one offer into itin, within the driver's budget, and prices it
-// with whoever is in also aboard as well as the bookings.
+// quote routes one offer into itin, within the driver's budget, and prices it.
 func (s *Service) quote(
-	ctx context.Context, occurrenceID uuid.UUID, itin match.Itinerary, also *rider,
+	ctx context.Context, occurrenceID uuid.UUID, itin match.Itinerary,
 	o pendingOffer, budget match.Budget,
 ) (quote, error) {
 	if s.router == nil {
@@ -206,12 +205,9 @@ func (s *Service) quote(
 	if err != nil {
 		return quote{}, err
 	}
-	var extra []rider
-	if also != nil {
-		extra = append(extra, *also)
-	}
+	pricing.PartySeats = o.seats
 	share, err := s.tollShare(ctx, occurrenceID,
-		request{ID: o.requestID, Origin: o.pickup, Destination: o.dropoff}, extra...)
+		request{ID: o.requestID, Origin: o.pickup, Destination: o.dropoff, Seats: o.seats})
 	if err != nil {
 		return quote{}, err
 	}
@@ -305,7 +301,8 @@ func applyQuote(ctx context.Context, tx pgx.Tx, askID uuid.UUID, q quote, versio
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE asks SET itinerary_version = $2, detour_min = $3, detour_km = $4,
-		       suggested_price_eur = COALESCE($5, suggested_price_eur),
+		       -- The passenger was told "up to": it never goes up.
+		       suggested_price_eur = LEAST(suggested_price_eur, COALESCE($5, suggested_price_eur)),
 		       pricing_basis = COALESCE($6::jsonb, pricing_basis)
 		 WHERE id = $1`, askID, version, q.detourMin, q.detourKm, q.price, q.basis); err != nil {
 		return fmt.Errorf("asks: re-quoting an offer: %w", err)

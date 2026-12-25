@@ -288,6 +288,8 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 			gender     = NULL,
 			women_only = false,
 			women_only_nb = false,
+			revolut_tag = NULL,
+			iris_phone = NULL,
 			status     = 'deleted',
 			updated_at = now()
 		WHERE id = $1`, userID); err != nil {
@@ -430,9 +432,9 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 			   OR m.occurrence_id IN (SELECT occurrence_id FROM bookings WHERE passenger_id = $1)
 			ORDER BY created_at`},
 		{"ratings_given", `
-			SELECT stars, tag, created_at FROM ratings WHERE rater_id = $1 ORDER BY created_at`},
+			SELECT stars, tag, tags, created_at FROM ratings WHERE rater_id = $1 ORDER BY created_at`},
 		{"ratings_received", `
-			SELECT stars, tag, created_at FROM ratings WHERE ratee_id = $1 ORDER BY created_at`},
+			SELECT stars, tag, tags, created_at FROM visible_ratings WHERE ratee_id = $1 ORDER BY created_at`},
 		{"invite_codes", `
 			SELECT code, max_uses, used_count, created_at
 			FROM invite_codes WHERE created_by = $1 ORDER BY created_at`},

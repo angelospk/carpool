@@ -86,7 +86,7 @@ func (s *Service) Alternatives(
 		if s.router != nil {
 			_, _, _, err := s.evaluate(ctx, c, req)
 			if errors.Is(err, match.ErrPartyCapReached) || errors.Is(err, geo.ErrNoRoute) ||
-				errors.Is(err, match.ErrNoViableInsertion) {
+				errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) {
 				continue
 			}
 			if err != nil {

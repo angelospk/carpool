@@ -38,7 +38,12 @@ type journeyBody struct {
 	LatestArrival *time.Time `json:"latest_arrival"`
 	// Visibility is who this one search reaches, when not the profile's.
 	Visibility *domain.Visibility `json:"visibility"`
+	// BudgetEUR is the most a seat may cost. Absent: anything. Zero: only free
+	// cars, which includes "give what you want".
+	BudgetEUR *float64 `json:"budget_eur"`
 }
+
+const maxBudgetEUR = 200
 
 type journey struct {
 	seats   int
@@ -115,6 +120,10 @@ func (d Deps) checkJourney(w http.ResponseWriter, r *http.Request, body journeyB
 			return journey{}, false
 		}
 	}
+	if b := body.BudgetEUR; b != nil && !(*b >= 0 && *b <= maxBudgetEUR) {
+		writeError(w, http.StatusBadRequest, "invalid_budget", "budget_eur must be between 0 and 200")
+		return journey{}, false
+	}
 	if userID, ok := callerID(r.Context()); ok {
 		if !d.checkVisibility(w, r, userID, body.Visibility) {
 			return journey{}, false
@@ -152,6 +161,7 @@ func (d Deps) handleOptions(w http.ResponseWriter, r *http.Request) {
 		Seats: j.seats, Luggage: j.luggage, LuggageCount: j.count,
 		Pet: body.Pet, LatestArrival: body.LatestArrival,
 		Visibility: body.Visibility.OrNil(),
+		Budget:     body.BudgetEUR,
 	}
 	found, err := d.Asks.Preview(r.Context(), search)
 	if err != nil {

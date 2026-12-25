@@ -79,6 +79,9 @@ type routeBody struct {
 	// figure — the wrong direction to be wrong in. Asking for nothing already
 	// has its own representation in pricing_mode = 'free'.
 	ContributionShare *float64 `json:"contribution_share"`
+	// OwnPriceEUR is the driver's own figure per seat. It can only lower what
+	// the app suggests. Absent: the suggestion.
+	OwnPriceEUR *float64 `json:"own_price_eur"`
 
 	// VehicleID names which of the driver's cars this route goes out in.
 	// Absent means their default, which is what somebody with one car sends and
@@ -308,6 +311,10 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		}
 	}
 
+	if p := body.OwnPriceEUR; p != nil && !(*p >= 0.5 && *p <= maxBudgetEUR) {
+		return fail(http.StatusBadRequest, "invalid_price", "own_price_eur must be between 0.50 and 200")
+	}
+
 	// Checked here, with the rest of the body, rather than after the route has
 	// been snapped: a typo in one field should not cost an OSRM call.
 	luggage := domain.LuggageSuitcase
@@ -524,6 +531,7 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		LuggageCapacity:   capacity,
 		LuggageItems:      body.LuggageItems,
 		ContributionShare: share,
+		OwnPriceEUR:       body.OwnPriceEUR,
 		GroupID:           groupID,
 		Visibility:        body.Visibility,
 		Schedule:          schedule,

@@ -382,6 +382,8 @@ func NewRouter(deps Deps) http.Handler {
 			r.Get("/me/favorites", deps.handleFavorites)
 			r.Put("/me/favorites/{id}", deps.handleSetFavorite)
 			r.Delete("/me/favorites/{id}", deps.handleSetFavorite)
+			r.Get("/me/payment", deps.handleGetPayment)
+			r.Put("/me/payment", deps.handlePutPayment)
 			r.Get("/me/travel-prefs", deps.handleTravel)
 			r.Put("/me/travel-prefs", deps.handleSetTravel)
 			r.Get("/routes/{id}/announce", deps.handleAnnounce(true))

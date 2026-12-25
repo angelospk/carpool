@@ -49,7 +49,7 @@ func TestTheEstimateNeverExceedsWhatTheRealFormulaWouldAsk(t *testing.T) {
 			FuelConsumptionLPer100Km: in.CostPerKmEUR * 100, // 1 €/litre, so l/100km == cents/km
 			FuelPriceEUR:             1.0,
 			WearFactor:               1.0,
-			OfferedSeats:             in.Divisor - 1,
+			PartySeats:             in.Divisor - 1,
 			Mode:                     domain.PricingFormula,
 		})
 

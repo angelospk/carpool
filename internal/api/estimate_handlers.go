@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 	"sync"
 
 	"carpool/internal/domain"
@@ -72,7 +74,8 @@ func tollShareOf(encoded string, car int) int {
 // agreed to anything, and a stored figure invites somebody to argue the real
 // price against a guess the app made before it knew whose car it was.
 func (d Deps) handleEstimate(w http.ResponseWriter, r *http.Request) {
-	if _, ok := callerID(r.Context()); !ok {
+	userID, ok := callerID(r.Context())
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
 		return
 	}
@@ -82,6 +85,9 @@ func (d Deps) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		OriginLat      float64 `json:"origin_lat"`
 		DestinationLon float64 `json:"destination_lon"`
 		DestinationLat float64 `json:"destination_lat"`
+		// MyCar prices the trip in the caller's own car instead of a typical
+		// one: what the price screen tells a driver.
+		MyCar bool `json:"my_car"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -168,6 +174,31 @@ func (d Deps) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.MyCar {
+		var consumption, wear float64
+		var fuel string
+		err := d.Pool.QueryRow(r.Context(), `
+			SELECT v.consumption_l_100km::float8, v.fuel, p.wear_factor::float8
+			  FROM vehicles v JOIN driver_profiles p ON p.user_id = v.owner_id
+			 WHERE v.owner_id = $1 AND v.is_default AND v.retired_at IS NULL`, userID).Scan(&consumption, &fuel, &wear)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusConflict, "no_vehicle", "register a car first")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not read your car")
+			return
+		}
+		price, err := store.FuelPriceAt(r.Context(), d.Pool, origin.Lon, origin.Lat, vehicles.Fuel(fuel))
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "no_estimate",
+				"no fuel price is on record, so there is nothing to estimate from")
+			return
+		}
+		costPerKm = consumption / 100 * price.PriceEUR * wear
+		dearest = 0
+	}
+
 	// The older of the two prices, because the figure is only as current as its
 	// stalest input.
 	asOf := petrol.UpdatedAt
@@ -180,11 +211,13 @@ func (d Deps) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		RouteMin:            int(route.Duration.Minutes()) + 1,
 		CostPerKmEUR:        costPerKm,
 		CeilingCostPerKmEUR: dearest,
-		Divisor:             typicalSeats + 1,
-		TollShareCents:      tollShareOf(route.Geometry, typicalSeats+1),
-		Version:             typical.Version,
-		FuelPriceAsOf:       asOf.Format("2006-01-02"),
-		RegionName:          region.Name,
+		// One passenger and the driver: the most a seat costs.
+		Divisor:        2,
+		TollShareCents: tollShareOf(route.Geometry, 2),
+		TollCents:      tollShareOf(route.Geometry, 1),
+		Version:        typical.Version,
+		FuelPriceAsOf:  asOf.Format("2006-01-02"),
+		RegionName:     region.Name,
 	})
 
 	// Nothing about this is worth keeping, and a cached estimate is a stale

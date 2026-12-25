@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"time"
 
@@ -97,7 +98,7 @@ func (s *Service) AskNext(ctx context.Context, requestID uuid.UUID) (uuid.UUID, 
 			missedCar = &c
 		}
 		if errors.Is(err, match.ErrPartyCapReached) || errors.Is(err, geo.ErrNoRoute) ||
-			errors.Is(err, match.ErrNoViableInsertion) {
+			errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) {
 			// No room, no road, or no ordering inside what this driver agreed
 			// to. All three mean the same thing here: try the next occurrence.
 			continue
@@ -243,6 +244,15 @@ type request struct {
 	Preferred *uuid.UUID
 	// Visibility is what the search said about who it reaches.
 	Visibility *domain.Visibility
+	// Budget is the most a seat may cost: nil anything, 0 only free cars.
+	Budget *float64
+}
+
+// errOverBudget is a car whose ceiling is above what this passenger gives.
+var errOverBudget = errors.New("asks: the car costs more than the passenger gives")
+
+func overBudget(cents int, budget *float64) bool {
+	return budget != nil && cents > int(math.Round(*budget*100))
 }
 
 func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error) {
@@ -253,7 +263,8 @@ func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error
 		       rr.window_start, rr.window_end, rr.seats, rr.status, rr.target_occurrence_id,
 		       ST_Distance(rr.origin::geography, rr.destination::geography) / 1000,
 		       rr.luggage, rr.luggage_count, u.status, rr.weekend_plan_id IS NOT NULL,
-		       rr.pet, rr.latest_arrival, rr.preferred_occurrence_id, rr.visibility
+		       rr.pet, rr.latest_arrival, rr.preferred_occurrence_id, rr.visibility,
+		       rr.budget_eur::float8
 		FROM ride_requests rr
 		JOIN users u ON u.id = rr.passenger_id
 		WHERE rr.id = $1`, id).Scan(
@@ -261,7 +272,7 @@ func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error
 		&r.Origin.Lon, &r.Origin.Lat, &r.Destination.Lon, &r.Destination.Lat,
 		&r.WindowStart, &r.WindowEnd, &r.Seats, &r.Status, &r.Target, &r.RequestKm,
 		&r.Luggage, &r.LuggageCount, &r.PassengerStatus, &r.Weekend,
-		&r.Pet, &r.LatestArrival, &r.Preferred, &r.Visibility)
+		&r.Pet, &r.LatestArrival, &r.Preferred, &r.Visibility, &r.Budget)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return request{}, ErrNoCandidates
 	}
@@ -316,8 +327,12 @@ func (s *Service) evaluate(ctx context.Context, c match.Candidate, req request) 
 		return match.Insertion{}, 0, domain.Basis{}, err
 	}
 	pricing.TollShareCents = share
+	pricing.PartySeats = req.Seats
 
 	cents, basis := domain.SuggestedPrice(pricing)
+	if overBudget(cents, req.Budget) {
+		return match.Insertion{}, 0, domain.Basis{}, errOverBudget
+	}
 	return insertion, cents, basis, nil
 }
 
@@ -408,7 +423,7 @@ func (s *Service) pricingInputs(ctx context.Context, occurrenceID uuid.UUID, tri
 	var fuel string
 	err := s.pool.QueryRow(ctx, `
 		SELECT v.consumption_l_100km, v.consumption_source, d.wear_factor, d.free_below_km,
-		       o.pricing_mode, o.seats_total, o.contribution_share,
+		       o.pricing_mode, o.contribution_share, COALESCE(round(o.own_price_eur * 100), 0)::int,
 		       ST_X(t.origin), ST_Y(t.origin), v.fuel
 		FROM trip_occurrences o
 		JOIN route_templates t ON t.id = o.template_id
@@ -420,7 +435,7 @@ func (s *Service) pricingInputs(ctx context.Context, occurrenceID uuid.UUID, tri
 		JOIN vehicles v ON v.id = o.vehicle_id
 		WHERE o.id = $1`, occurrenceID).Scan(
 		&in.FuelConsumptionLPer100Km, &in.ConsumptionSource, &in.WearFactor, &in.FreeBelowKm,
-		&mode, &in.OfferedSeats, &in.ContributionShare, &lon, &lat, &fuel)
+		&mode, &in.ContributionShare, &in.OwnPriceCents, &lon, &lat, &fuel)
 	if err != nil {
 		return domain.PricingInputs{}, fmt.Errorf("asks: loading pricing inputs: %w", err)
 	}
@@ -439,18 +454,16 @@ func (s *Service) pricingInputs(ctx context.Context, occurrenceID uuid.UUID, tri
 	return in, nil
 }
 
-// tollShare works out this passenger's part of the motorway tolls on the
-// driver's route: the barriers between where they get in and where they get
-// out, each divided among the people aboard when it is paid.
+// tollShare works out the most this passenger can owe for the motorway tolls on
+// the driver's route: the barriers between where they get in and where they get
+// out, each divided among their own seats and the driver. Others getting in can
+// only lower it, and the bill on arrival works that out (internal/settle).
 //
 // A route with no tolls, geometry we cannot read, or a station whose price the
 // dataset does not know all come back as zero rather than as an error: a
 // suggested contribution that is missing its toll component is worth far more
 // to a pilot than an ask that never reaches a driver.
-//
-// also are passengers not booked yet who will be aboard: the one an accept is
-// about to let on, when the other offers are re-quoted against it.
-func (s *Service) tollShare(ctx context.Context, occurrenceID uuid.UUID, req request, also ...rider) (int, error) {
+func (s *Service) tollShare(ctx context.Context, occurrenceID uuid.UUID, req request) (int, error) {
 	if s.tolls == nil {
 		return 0, nil
 	}
@@ -481,62 +494,20 @@ func (s *Service) tollShare(ctx context.Context, occurrenceID uuid.UUID, req req
 		return 0, nil
 	}
 
-	riders, err := s.ridersAboard(ctx, occurrenceID, route)
-	if err != nil {
-		return 0, err
+	riders := make([]tolls.Rider, max(req.Seats, 1))
+	for i := range riders {
+		riders[i] = tolls.Rider{ID: fmt.Sprint(i), FromMetres: from, ToMetres: to}
 	}
-	for _, a := range also {
-		if f, t, err := tolls.Segment(route, a.pickup, a.dropoff); err == nil {
-			riders = append(riders, tolls.Rider{ID: a.id, FromMetres: f, ToMetres: t})
-		}
-	}
-	riders = append(riders, tolls.Rider{ID: req.ID.String(), FromMetres: from, ToMetres: to})
-
 	shares, err := tolls.Split(gates, riders)
 	if err != nil {
 		return 0, nil // a backwards segment is the matcher's problem, not the price's
 	}
-	return shares.Riders[req.ID.String()], nil
-}
-
-// rider is a passenger placed by their two stops.
-type rider struct {
-	id              string
-	pickup, dropoff geo.Point
-}
-
-// ridersAboard is everyone already booked onto this occurrence, placed along
-// the route. The passenger being priced is added by the caller.
-func (s *Service) ridersAboard(
-	ctx context.Context, occurrenceID uuid.UUID, route []geo.Point,
-) ([]tolls.Rider, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, ST_X(pickup_point), ST_Y(pickup_point),
-		           ST_X(dropoff_point), ST_Y(dropoff_point)
-		FROM bookings
-		WHERE occurrence_id = $1 AND status IN ('confirmed','completed')`, occurrenceID)
-	if err != nil {
-		return nil, fmt.Errorf("asks: loading riders: %w", err)
+	// Per seat, and the lowest of them: an odd cent is not quoted as owed.
+	least := shares.Riders["0"]
+	for _, c := range shares.Riders {
+		least = min(least, c)
 	}
-	defer rows.Close()
-
-	var riders []tolls.Rider
-	for rows.Next() {
-		var id uuid.UUID
-		var pickup, dropoff geo.Point
-		if err := rows.Scan(&id, &pickup.Lon, &pickup.Lat, &dropoff.Lon, &dropoff.Lat); err != nil {
-			return nil, fmt.Errorf("asks: scanning rider: %w", err)
-		}
-		from, to, err := tolls.Segment(route, pickup, dropoff)
-		if err != nil {
-			continue // a booking the geometry no longer supports; not this price's problem
-		}
-		riders = append(riders, tolls.Rider{ID: id.String(), FromMetres: from, ToMetres: to})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("asks: reading riders: %w", err)
-	}
-	return riders, nil
+	return least, nil
 }
 
 // errAskExists signals that a pending ask already existed for this request.

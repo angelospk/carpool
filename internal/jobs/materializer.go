@@ -128,7 +128,7 @@ func (m *Materializer) reconcile(ctx context.Context, templateID uuid.UUID) erro
 		SELECT t.revision, t.seats, t.route_km, t.route_min, t.pricing_mode, t.ends_at_port,
 		       t.allow_stops, t.detour_km, t.detour_min, ST_AsText(t.route_geom), t.vehicle_id,
 		       t.luggage, t.luggage_capacity, t.contribution_share,
-		       t.luggage_suitcases, t.luggage_cabins, t.luggage_bulky
+		       t.luggage_suitcases, t.luggage_cabins, t.luggage_bulky, t.own_price_eur::float8
 		FROM route_templates t
 		JOIN users u ON u.id = t.driver_id AND u.status = 'active'
 		WHERE t.id = $1 AND t.active
@@ -141,7 +141,7 @@ func (m *Materializer) reconcile(ctx context.Context, templateID uuid.UUID) erro
 		&tmpl.revision, &tmpl.seats, &tmpl.routeKm, &tmpl.routeMin, &tmpl.pricingMode, &tmpl.endsAtPort,
 		&tmpl.allowStops, &tmpl.detourKm, &tmpl.detourMin, &tmpl.routeWKT, &tmpl.vehicleID,
 		&tmpl.luggage, &tmpl.luggageCapacity, &tmpl.share,
-		&tmpl.suitcases, &tmpl.cabins, &tmpl.bulky)
+		&tmpl.suitcases, &tmpl.cabins, &tmpl.bulky, &tmpl.ownPrice)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // deactivated, or its driver suspended, between listing and locking
 	}
@@ -223,6 +223,8 @@ type templateSnapshot struct {
 	// share is how much of the computed cost this driver asks for, copied onto
 	// each departure so a change of mind does not reprice a booked seat.
 	share float64
+	// ownPrice is the driver's own figure per seat, copied for the same reason.
+	ownPrice *float64
 }
 
 // upsert creates the occurrences the schedule wants, and brings mutable
@@ -240,10 +242,10 @@ func (m *Materializer) upsert(
 				seats_total, seats_free, template_revision,
 				route_geom, route_km, route_min, pricing_mode, ends_at_port,
 				allow_stops, detour_km, detour_min, vehicle_id, luggage, luggage_capacity, contribution_share,
-				luggage_suitcases, luggage_cabins, luggage_bulky)
+				luggage_suitcases, luggage_cabins, luggage_bulky, own_price_eur)
 			VALUES ($1, $2::date, $3, $4,
 			        $5, $5, $6, ST_GeomFromText($7, 4326), $8, $9, $10, $12, $13, $14, $15, $16,
-			        $17::luggage_size, $18, $19, $20, $21, $22)
+			        $17::luggage_size, $18, $19, $20, $21, $22, $23)
 			ON CONFLICT (template_id, service_date) DO UPDATE
 			SET depart_earliest   = EXCLUDED.depart_earliest,
 			    depart_latest     = EXCLUDED.depart_latest,
@@ -268,13 +270,14 @@ func (m *Materializer) upsert(
 			    luggage_suitcases = EXCLUDED.luggage_suitcases,
 			    luggage_cabins    = EXCLUDED.luggage_cabins,
 			    luggage_bulky     = EXCLUDED.luggage_bulky,
+			    own_price_eur     = EXCLUDED.own_price_eur,
 			    updated_at        = now()
 			WHERE `+mutablePredicate("$11")+`
 			RETURNING id`,
 			templateID, p.ServiceDate.String(), p.DepartEarliest, p.DepartLatest,
 			tmpl.seats, tmpl.revision, tmpl.routeWKT, tmpl.routeKm, tmpl.routeMin, tmpl.pricingMode,
 			now, tmpl.endsAtPort, tmpl.allowStops, tmpl.detourKm, tmpl.detourMin, tmpl.vehicleID, tmpl.luggage, tmpl.luggageCapacity, tmpl.share,
-			tmpl.suitcases, tmpl.cabins, tmpl.bulky).
+			tmpl.suitcases, tmpl.cabins, tmpl.bulky, tmpl.ownPrice).
 			Scan(&occurrenceID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The conflict clause declined to touch it: somebody has booked it,

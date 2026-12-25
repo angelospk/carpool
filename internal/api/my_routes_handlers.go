@@ -66,6 +66,7 @@ type myRoute struct {
 	// LuggageItems is the boot size by size, absent when the route has none.
 	LuggageItems      *domain.LuggageItems `json:"luggage_items,omitempty"`
 	ContributionShare float64              `json:"contribution_share"`
+	OwnPriceEUR       *float64             `json:"own_price_eur,omitempty"`
 	AllowStops        bool                 `json:"allow_stops"`
 	DetourKm          float64              `json:"detour_km"`
 	DetourMin         int                  `json:"detour_min"`
@@ -113,7 +114,7 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		       rt.group_id::text, rt.vehicle_id::text, rt.luggage, rt.luggage_capacity,
 		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8,
 		       rt.luggage_suitcases, rt.luggage_cabins, rt.luggage_bulky,
-		       rt.detour_min, nx.next, rt.visibility
+		       rt.detour_min, nx.next, rt.visibility, rt.own_price_eur::float8
 		  FROM route_templates rt
 		  JOIN route_schedules rs ON rs.template_id = rt.id
 		  LEFT JOIN LATERAL (
@@ -156,7 +157,7 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 			&m.GroupID, &m.VehicleID, &m.Luggage, &m.LuggageCapacity,
 			&m.ContributionShare, &m.AllowStops, &m.DetourKm,
 			&suitcases, &cabins, &bulky,
-			&m.DetourMin, &m.Next, &m.Visibility); err != nil {
+			&m.DetourMin, &m.Next, &m.Visibility, &m.OwnPriceEUR); err != nil {
 			slog.Error("reading a route", "driver", userID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal", "could not read your routes")
 			return

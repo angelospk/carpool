@@ -73,17 +73,17 @@ func askForEstimate(t *testing.T, h *harness, token string, road [][2]float64) t
 }
 
 // QA U F4 / T F4: the search said 1,00 € for the fuel and the real ask was
-// 2,38 €. The Egnatia through the Μέστης plaza (2,75 €, shared by the four in
-// the car) is the barrier that was missing from the figure.
+// 2,38 €. The Egnatia through the Μέστης plaza (2,75 €, shared with the driver:
+// the figure is the most one seat costs) is the barrier that was missing from the figure.
 func TestTheEstimateCarriesTheTollOfARouteThatCrossesAPlaza(t *testing.T) {
 	road := [][2]float64{{25.45, 41.06}, {25.5288, 41.0172}, {25.62, 40.97}, {25.70, 40.92}}
 	h, token := estimateRoutedAlong(t, road, 30)
 
 	got := askForEstimate(t, h, token, road)
 
-	// 275 over four: 68 or 69 depending on the odd cents.
-	if got.TollCents < 68 || got.TollCents > 69 {
-		t.Errorf("toll = %d, want 68 or 69 (2,75 € over a car of four)", got.TollCents)
+	// 275 over two: 137 or 138 depending on the odd cent.
+	if got.TollCents < 137 || got.TollCents > 138 {
+		t.Errorf("toll = %d, want 137 or 138 (2,75 € over passenger and driver)", got.TollCents)
 	}
 	if got.ContributionCents != got.FuelCents+got.TollCents {
 		t.Errorf("contribution = %d, want fuel %d + toll %d", got.ContributionCents, got.FuelCents, got.TollCents)

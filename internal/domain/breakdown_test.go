@@ -13,7 +13,7 @@ func inputs() domain.PricingInputs {
 		FuelPriceEUR:             1.800,
 		WearFactor:               1.0,
 		FreeBelowKm:              5,
-		OfferedSeats:             3,
+		PartySeats:               3,
 		Mode:                     domain.PricingFormula,
 		// A barrier on the way, because the toll is added after the rounding and
 		// outside the waiver — with a zero here the test cannot tell the parts
@@ -86,7 +86,7 @@ func TestEverySeatSoldStillComesToLessThanTheTripCost(t *testing.T) {
 	for seats := 1; seats <= 8; seats++ {
 		for _, km := range []float64{10, 45, 120, 400} {
 			in := inputs()
-			in.OfferedSeats = seats
+			in.PartySeats = seats
 			in.TripKm = km
 
 			cents, basis := domain.SuggestedPrice(in)
@@ -182,7 +182,7 @@ func TestAnOlderReceiptIsShownAsWhatItSaysRatherThanRecomputed(t *testing.T) {
 		FuelPriceEUR:         1.700,
 		TripKm:               100,
 		WearFactor:           1.0,
-		OfferedSeats:         3,
+		PartySeats:           3,
 		CostEUR:              11.90,
 		SeatPriceCents:       250,
 		Mode:                 string(domain.PricingFormula),
@@ -214,7 +214,7 @@ func TestTheShareIsDividedOutOfTheUnroundedCost(t *testing.T) {
 	in.FuelConsumptionLPer100Km = 6.0
 	in.FuelPriceEUR = 1.85
 	in.TripKm = 90
-	in.OfferedSeats = 1
+	in.PartySeats = 1
 	in.TollShareCents = 0
 
 	_, basis := domain.SuggestedPrice(in)
