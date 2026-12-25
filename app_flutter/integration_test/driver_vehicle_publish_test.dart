@@ -76,8 +76,13 @@ void main() {
     await tapOn(t, find.text('Τόσα χωράνε'));
     await waitFor(t, find.text('Δύο βαλίτσες, δύο μικρές'));
 
+    // Somebody to tell: asked once, right after publishing.
+    e.backend.favorites = 2;
     await tapOn(t, find.text('Δημοσίευσε'));
+    await waitFor(t, find.text('Ποιοι να το μάθουν;'));
+    await tapOn(t, find.text('Πες το τους'));
     await waitFor(t, find.text('Η διαδρομή σου'));
+    expect(e.backend.announcements.single['favorites'], isTrue);
     await waitFor(t, find.text('Κανείς ακόμα'));
 
     final published = e.backend.publishedRoutes.single;

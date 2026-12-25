@@ -327,6 +327,21 @@ class CarpoolBackend {
 
   DateTime get now => _clock().toUtc();
 
+  /// The circle: one user's settings, travel answers, groups and messages.
+  final privacy = <String, Object?>{
+    'seen_layer': 3,
+    'find_layer': 3,
+    'verified_only': false,
+    'ally': false,
+    'allies_only': false,
+  };
+  var travelPrefs = <Object?>[];
+  final groups = <Map<String, Object?>>[];
+  final announcements = <Map<String, dynamic>>[];
+
+  /// How many favourites the signed-in user has to tell.
+  int favorites = 0;
+
   FakeUser seedUser({
     required String phone,
     required String name,
@@ -929,7 +944,59 @@ class CarpoolBackend {
     }
     if (method == 'POST' && path == '/v1/options') {
       _user(r);
-      return json({'options': <Object>[]});
+      final visibility = body['visibility'];
+      final layer = (visibility is Map ? visibility['layer'] : null) as int? ??
+          privacy['find_layer']! as int;
+      return json({
+        'options': <Object>[],
+        if (layer < 3) 'wider': {'layer': layer + 1, 'verified_only': false},
+      });
+    }
+    if (path == '/v1/me/privacy') {
+      _user(r);
+      if (method == 'PUT') privacy.addAll(body);
+      return json(privacy);
+    }
+    if (path == '/v1/me/travel-prefs') {
+      _user(r);
+      if (method == 'PUT') {
+        travelPrefs = body['prefs'] as List<Object?>;
+        return noContent();
+      }
+      return json({'prefs': travelPrefs});
+    }
+    if (method == 'GET' && path == '/v1/me/favorites') {
+      _user(r);
+      return json({'favorites': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/groups/mine') {
+      _user(r);
+      return json({'groups': groups});
+    }
+    if (method == 'POST' && path == '/v1/groups/join') {
+      _user(r);
+      final group = <String, Object?>{
+        'id': _id('group'),
+        'name': 'Νοσοκομείο',
+        'members': 18,
+        'routes_this_week': 6,
+      };
+      groups.add(group);
+      return json(group);
+    }
+    final announce =
+        RegExp(r'^/v1/(routes|requests)/([^/]+)/announce$').firstMatch(path);
+    if (announce != null) {
+      _user(r);
+      if (method == 'POST') {
+        announcements.add({'path': path, ...body});
+        return noContent();
+      }
+      return json({
+        'message': 'Πάω Φέρες. Θες μία;',
+        'favorites': favorites,
+        'groups': <Object>[],
+      });
     }
     if (method == 'GET' && path == '/v1/me/pet') {
       _user(r);
