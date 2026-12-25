@@ -624,7 +624,8 @@ class _PublishScreenState extends State<PublishScreen> {
                     trailing: RoadStepper(
                       value: _seats,
                       min: 1,
-                      max: 8,
+                      // With the back seats down there is one to give.
+                      max: _seatsDown ? 1 : 8,
                       less: 'Μία λιγότερη',
                       more: 'Μία περισσότερη',
                       onChanged: (seats) => setState(() => _seats = seats),

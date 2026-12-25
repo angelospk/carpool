@@ -194,9 +194,13 @@ class _AfterScreenState extends State<AfterScreen> {
   static const _big = TextStyle(fontFamily: Road.condensed, fontSize: 32, fontWeight: FontWeight.w700);
 
   Widget _myShare(Road r) {
-    final share = _trip.finalPriceEur;
-    if (share == null) return const SizedBox.shrink();
-    final ceiling = _trip.priceEur;
+    final perSeat = _trip.finalPriceEur;
+    if (perSeat == null) return const SizedBox.shrink();
+    // The server bills per seat, and only our own row carries a bill here.
+    final mine = _trip.passengers.where((p) => p.finalPriceEur != null).firstOrNull;
+    final booked = mine?.seats ?? 1;
+    final share = perSeat * booked;
+    final ceiling = _trip.priceEur * booked;
     final seats = _trip.paidSeats;
     final driver = _trip.driver;
     return _card(r, [

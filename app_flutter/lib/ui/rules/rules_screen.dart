@@ -41,6 +41,7 @@ class RulesScreen extends StatefulWidget {
 class _RulesScreenState extends State<RulesScreen> with MeLoad<RulesScreen, Rules> {
   List<AnswerRule>? _rules;
   Future<void> _saving = Future.value();
+  int _edits = 0;
 
   /// The rows the server keeps or somebody touched; an untouched template is
   /// not a rule of theirs.
@@ -48,9 +49,13 @@ class _RulesScreenState extends State<RulesScreen> with MeLoad<RulesScreen, Rule
 
   @override
   Future<Rules> read() async {
+    final edits = _edits;
     final rules = await widget.api.rules();
-    _rules = withTemplates(rules.rules);
-    _kept = {for (var i = 0; i < rules.rules.length; i++) i};
+    // A row changed while this was out is newer than what it read.
+    if (edits == _edits) {
+      _rules = withTemplates(rules.rules);
+      _kept = {for (var i = 0; i < rules.rules.length; i++) i};
+    }
     return rules;
   }
 
@@ -62,18 +67,24 @@ class _RulesScreenState extends State<RulesScreen> with MeLoad<RulesScreen, Rule
       _rules![index] = rule;
       _kept.add(index);
     });
-    _saving = _saving.then((_) => _save());
+    final api = widget.api;
+    final session = api.session;
+    final edit = ++_edits;
+    _saving = _saving.then((_) => _save(api, session, edit));
   }
 
-  Future<void> _save() async {
-    if (!mounted) return;
+  /// Goes on after the screen is left, but never under another account.
+  Future<void> _save(Api api, int session, int edit) async {
+    if (session != api.session) return;
     try {
-      final saved = await widget.api.setRules([
+      final saved = await api.setRules([
         for (var i = 0; i < _rules!.length; i++)
           if (_kept.contains(i)) _rules![i],
       ]);
       if (mounted) setState(() => data = saved);
     } catch (e) {
+      // A later save sends every row again, this one with it.
+      if (!mounted || edit != _edits) return;
       await load();
       if (mounted) setState(() => error = failureText(e));
     }

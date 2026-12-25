@@ -47,7 +47,8 @@ class _CarAddScreenState extends State<CarAddScreen> {
     });
     try {
       final info = await widget.api.lookUpPlate(plate);
-      if (!mounted) return;
+      // Retyped meanwhile: this is another car's answer.
+      if (!mounted || _plate.text.trim().toUpperCase() != plate) return;
       setState(() {
         _info = info;
         _found = plate;

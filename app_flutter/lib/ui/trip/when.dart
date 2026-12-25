@@ -14,8 +14,9 @@ DateTime pickupTime(TripDetail trip) =>
     trip.myPickup?.at ?? trip.pickupAt ?? trip.departEarliest;
 
 /// From an hour before the car comes until two hours after: boarding time.
-bool nearPickup(TripDetail trip) {
-  final at = pickupTime(trip);
+/// [pickup] is one passenger's, for the driver's list.
+bool nearPickup(TripDetail trip, [DateTime? pickup]) {
+  final at = pickup ?? pickupTime(trip);
   return _live(trip) &&
       _within(
         at.subtract(const Duration(hours: 1)),

@@ -31,8 +31,12 @@ class VoiceService extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _turn = 0;
+
   Future<String?> listen() async {
+    final turn = ++_turn;
     await speaker.stop();
+    if (turn != _turn) return null;
     try {
       return await recognizer.listen();
     } on NoGreek {
@@ -40,6 +44,12 @@ class VoiceService extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  /// Also calls off a [listen] that has not reached the microphone yet.
+  Future<void> stopListening() {
+    _turn++;
+    return recognizer.stop();
   }
 
   bool get hushed => hushedUntil != null && clock().isBefore(hushedUntil!);

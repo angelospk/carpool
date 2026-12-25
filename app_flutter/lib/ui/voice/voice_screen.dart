@@ -75,7 +75,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   @override
   void dispose() {
-    if (_listening) _voice?.recognizer.stop();
+    if (_listening) _voice?.stopListening();
     super.dispose();
   }
 

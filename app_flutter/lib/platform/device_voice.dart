@@ -49,6 +49,15 @@ class DeviceRecognizer implements Recognizer {
     _end();
     _words = '';
     final turn = _turn = Completer<String?>();
+    // Asked again here: without its own Greek the package would fall back to
+    // a recogniser that sends the speech to a server.
+    final greek = await hasGreek();
+    // Stopped while asking: nothing more starts, here or below.
+    if (turn.isCompleted) return turn.future;
+    if (!greek) {
+      _turn = null;
+      throw const NoGreek();
+    }
     try {
       if (!await _speech.initialize(
         options: [SpeechToText.androidNoBluetooth],
@@ -56,6 +65,7 @@ class DeviceRecognizer implements Recognizer {
         _end();
         return await turn.future;
       }
+      if (turn.isCompleted) return await turn.future;
       _speech.errorListener = _failed;
       _speech.statusListener = (status) {
         if (status == SpeechToText.doneStatus) _end();
@@ -96,19 +106,23 @@ class DeviceRecognizer implements Recognizer {
 /// is on the screen.
 class DeviceSpeaker implements Speaker {
   late final FlutterTts _tts = FlutterTts();
+  int _turn = 0;
 
   @override
   Future<void> say(String text, {required double rate}) async {
+    final turn = ++_turn;
     try {
       if (await _tts.isLanguageAvailable('el-GR') != true) return;
       await _tts.setLanguage('el-GR');
       await _tts.setSpeechRate(rate);
+      if (turn != _turn) return;
       await _tts.speak(text);
     } catch (_) {}
   }
 
   @override
   Future<void> stop() async {
+    _turn++;
     try {
       await _tts.stop();
     } catch (_) {}

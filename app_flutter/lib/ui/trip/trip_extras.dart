@@ -94,7 +94,13 @@ List<Widget> driverNow(
     },
     child: Text(label),
   );
-  final near = nearPickup(trip);
+  final near = nearPickup(
+    trip,
+    trip.stops
+        .where((s) => s.kind == 'pickup' && s.passengerId == passenger.id)
+        .firstOrNull
+        ?.at,
+  );
   return [
     Wrap(
       spacing: 4,

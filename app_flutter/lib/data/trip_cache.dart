@@ -52,7 +52,8 @@ class TripCache {
 
   final CacheStore store;
 
-  /// Writes are one at a time, so that none undoes another.
+  /// Reads and writes are one at a time, so that none undoes another: a read
+  /// also writes, when it drops what has expired.
   Future<void> _tail = Future.value();
 
   Future<Map<String, dynamic>> _all() async {
@@ -102,7 +103,13 @@ class TripCache {
     };
   });
 
-  Future<CachedTrip?> read(String tripId) async {
+  Future<CachedTrip?> read(String tripId) {
+    final result = _tail.then((_) => _read(tripId));
+    _tail = result;
+    return result;
+  }
+
+  Future<CachedTrip?> _read(String tripId) async {
     try {
       final e = (await _all())[tripId] as Map?;
       if (e == null) return null;
@@ -132,10 +139,9 @@ class TripCache {
   /// Drops what has expired.
   Future<void> purge() => _change((_) {});
 
-  Future<void> clear() async {
-    await _tail;
+  Future<void> clear() => _tail = _tail.then((_) async {
     try {
       await store.write(null);
     } catch (_) {}
-  }
+  });
 }

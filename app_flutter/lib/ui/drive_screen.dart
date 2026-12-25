@@ -57,6 +57,9 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
   /// Only the answer to the latest read counts.
   int _reads = 0;
 
+  /// A tick waits for the read under way, or a slow server is never heard.
+  int _pending = 0;
+
   @override
   void initState() {
     super.initState();
@@ -82,12 +85,15 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
 
   void _start() {
     _timer?.cancel();
-    _timer = Timer.periodic(widget.poll, (_) => _read());
+    _timer = Timer.periodic(widget.poll, (_) {
+      if (_pending == 0) _read();
+    });
     _read();
   }
 
   Future<void> _read() async {
     final read = ++_reads;
+    _pending++;
     try {
       final asks = await widget.api.pendingAsks();
       if (!mounted || read != _reads) return;
@@ -98,6 +104,8 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
       _speak();
     } catch (_) {
       if (mounted && read == _reads) setState(() => _failed = true);
+    } finally {
+      _pending--;
     }
   }
 

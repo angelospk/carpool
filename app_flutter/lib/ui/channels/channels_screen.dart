@@ -6,6 +6,7 @@ import '../../data/contact.dart';
 import '../circle/onion.dart';
 import '../contact/contact_screen.dart';
 import '../me/page.dart';
+import '../messages.dart';
 import '../road/tokens.dart';
 import '../road/widgets.dart';
 
@@ -29,9 +30,43 @@ class _ChannelsScreenState extends State<ChannelsScreen> with MeLoad<ChannelsScr
         contact: await widget.api.safetyContact(),
       );
 
-  Future<void> _toggle(Channels c, String channel, bool on) => save(() => widget.api.setChannels(
+  /// What was asked for and the server may not have yet. Each change builds on
+  /// it, and they are sent one at a time, so none undoes another.
+  Channels? _wanted;
+  Future<void> _writing = Future.value();
+  int _writes = 0;
+
+  void _set(Channels next) {
+    final api = widget.api;
+    final session = api.session;
+    final write = ++_writes;
+    setState(() {
+      _wanted = next;
+      error = null;
+    });
+    _writing = _writing.then((_) async {
+      // Signed out meanwhile: this is not the next account's to send.
+      if (session != api.session) return;
+      String? refused;
+      try {
+        await api.setChannels(next);
+      } catch (e) {
+        refused = failureText(e);
+      }
+      if (!mounted || write != _writes) return;
+      await load();
+      if (!mounted || write != _writes) return;
+      setState(() {
+        // Kept only while saved but not yet read back.
+        if (refused != null || error == null) _wanted = null;
+        error = refused ?? error;
+      });
+    });
+  }
+
+  void _toggle(Channels c, String channel, bool on) => _set(
         (off: on ? ({...c.off}..remove(channel)) : {...c.off, channel}, hidden: c.hidden),
-      ));
+      );
 
   Future<void> _handle(String network, String title, String? now) async {
     final handle = await showDialog<String>(
@@ -51,7 +86,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> with MeLoad<ChannelsScr
       const SizedBox(height: 8),
     ];
     if (page != null) {
-      final c = page.channels;
+      final c = _wanted ?? page.channels;
       Widget row(String channel, String title, String? value, {String? network}) {
         if (network != null && (value == null || value.isEmpty)) {
           return RoadRow(
@@ -89,7 +124,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> with MeLoad<ChannelsScr
           for (final (hidden, label) in const [(true, 'Κανείς'), (false, 'Παρέα μου')])
             RoadChip(label,
                 on: c.hidden == hidden,
-                onTap: () => save(() => widget.api.setChannels((off: c.off, hidden: hidden)))),
+                onTap: () => _set((off: c.off, hidden: hidden))),
         ]),
         const SizedBox(height: 16),
         TextButton.icon(
