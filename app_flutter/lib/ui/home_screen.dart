@@ -6,13 +6,16 @@ import '../data/api.dart';
 import '../data/models.dart';
 import '../platform/position.dart';
 import 'chat_screen.dart';
+import 'contact/safety_prompt.dart';
 import 'drive_screen.dart';
 import 'journeys_screen.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
 import 'messages.dart';
+import 'news/news_screen.dart';
 import 'profile_screen.dart';
+import 'radar/radar_screen.dart';
 import 'road/drawings.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
@@ -97,6 +100,8 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   int _profileTick = 0;
   bool _journeysStale = false;
   bool _profileStale = false;
+  int _radarTick = 0;
+  Widget? _radarTab;
   Widget? _journeysTab;
   Widget? _profileTab;
 
@@ -141,6 +146,9 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         _journeysStale = false;
         _journeysTick++;
         _journeysTab = _journeysWidget();
+      } else if (_tab == 2) {
+        _radarTick++;
+        _radarTab = _radarWidget();
       } else {
         _profileStale = false;
         _profileTick++;
@@ -214,7 +222,11 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         if (refresh) _journeysTick++;
         _journeysTab = _journeysWidget();
       }
-      if (tab == 2 && (_profileTab == null || _profileStale)) {
+      if (tab == 2) {
+        if (_radarTab != null) _radarTick++;
+        _radarTab = _radarWidget();
+      }
+      if (tab == 3 && (_profileTab == null || _profileStale)) {
         final refresh = _profileTab != null;
         _profileStale = false;
         if (refresh) _profileTick++;
@@ -230,6 +242,13 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     onOpenTrip: widget.onOpenTrip,
     onOpenRequest: widget.onOpenRequest,
     refreshTick: _journeysTick,
+  );
+
+  Widget _radarWidget() => RadarScreen(
+    key: const ValueKey('radar'),
+    api: widget.api,
+    onRequested: widget.onOpenRequest,
+    refreshTick: _radarTick,
   );
 
   Widget _profileWidget() => ProfileScreen(
@@ -325,6 +344,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
             child: ListView(padding: EdgeInsets.zero, children: _home()),
           ),
           _journeysTab ?? const SizedBox.shrink(),
+          _radarTab ?? const SizedBox.shrink(),
           _profileTab ?? const SizedBox.shrink(),
         ],
       ),
@@ -332,6 +352,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         tabs: const [
           RoadTab('House', 'Αρχική'),
           RoadTab('Route', 'Διαδρομές'),
+          RoadTab('Radar', 'Ραντάρ'),
           RoadTab('UserRound', 'Εγώ'),
         ],
         selected: _tab,
@@ -374,7 +395,19 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
           const SizedBox(height: 12),
         ]);
       }
-      if (trip != null) sheet.addAll(_tripCard(trip, stale));
+      if (trip != null) {
+        sheet.addAll(_tripCard(trip, stale));
+        if (tripStateOf(trip.status) == TripState.matched) {
+          sheet.add(SafetyPrompt(
+            key: ValueKey('safety-${trip.id}'),
+            api: widget.api,
+            tripId: trip.id,
+            departs: trip.departEarliest,
+            myName: snapshot.userName,
+            version: snapshot,
+          ));
+        }
+      }
       final request = snapshot.openRequest;
       if (request != null) {
         sheet.addAll([const SizedBox(height: 12), _requestCard(request)]);
@@ -417,7 +450,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
       _Hero(
         signs: quiet ? _places : const [],
         onSign: (p) => _start(p),
-        onBell: _bell(snapshot),
+        onBell: snapshot == null ? null : _openNews,
         pending: snapshot?.pendingActions.isNotEmpty ?? false,
       ),
       Padding(
@@ -504,13 +537,17 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
     await _load();
   }
 
-  VoidCallback? _bell(HomeSnapshot? snapshot) {
-    final open = widget.onOpenAsk;
-    if (snapshot == null || snapshot.pendingActions.isEmpty || open == null) {
-      return null;
-    }
-    return () => open(snapshot.pendingActions.first.askId);
-  }
+  void _openNews() => _push(
+    NewsScreen(
+      api: widget.api,
+      onOpenAsk: widget.onOpenAsk,
+      onOpenTrip: widget.onOpenTrip,
+      onOpenMe: () {
+        Navigator.of(context).pop();
+        _selectTab(3);
+      },
+    ),
+  );
 
   List<Widget> _tripCard(HomeTrip trip, String? stale) {
     final state = tripStateOf(trip.status);

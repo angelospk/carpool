@@ -125,7 +125,10 @@ class Participant {
     name: json['name'] as String? ?? '',
     photoUrl: _s(json['photo_url']),
     rating: _dn(json['rating']),
-    phone: _s(json['phone']),
+    // A number the two did not both open for calls is not offered for one.
+    phone: (json['phone_channels'] as List?)?.contains('call') == false
+        ? null
+        : _s(json['phone']),
     carModel: _s(json['car_model']),
     carColor: _s(json['car_color']),
     carPlate: _s(json['car_plate']),

@@ -704,6 +704,56 @@ class CarpoolBackend {
     net.on(r'/v1/', (r) => _dispatch(r));
   }
 
+  // What the screens under «Εγώ», the radar and the news read and write.
+  List<String> music = [];
+  List<Object?> answerRules = [];
+  Map<String, Object?> channels = {'off': <Object>[], 'hidden': false};
+  Map<String, Object?>? safetyContact;
+
+  http.Response? _meScreens(String method, String path, Map<String, dynamic> body) {
+    switch ('$method $path') {
+      case 'GET /v1/me/news':
+        return json({'items': <Object>[]});
+      case 'GET /v1/me/watches':
+        return json({'watches': <Object>[]});
+      case 'PUT /v1/me/music':
+        music = [...(body['items'] as List).cast<String>()];
+        return json({'items': music, 'shared': <Object>[]});
+      case 'GET /v1/me/music':
+        return json({'items': music, 'shared': <Object>[]});
+      case 'PUT /v1/me/rules':
+        answerRules = body['rules'] as List;
+        continue read;
+      read:
+      case 'GET /v1/me/rules':
+        return json({
+          'rules': answerRules,
+          'last_week': {'yes': 0, 'no': 0},
+        });
+      case 'GET /v1/me/channels':
+        return json(channels);
+      case 'PUT /v1/me/channels':
+        channels = body;
+        return noContent();
+      case 'GET /v1/me/safety-contact':
+        return json({'contact': safetyContact});
+      case 'PUT /v1/me/safety-contact':
+        safetyContact = body;
+        return noContent();
+      case 'DELETE /v1/me/safety-contact':
+        safetyContact = null;
+        return noContent();
+      case 'GET /v1/support':
+        return json({
+          'items': <Object>[],
+          'total_eur': null,
+          'donate_url': '',
+          'code_url': 'https://example.org/code',
+        });
+    }
+    return null;
+  }
+
   FutureOr<http.Response?> _dispatch(http.BaseRequest r) {
     try {
       return _route(r);
@@ -829,6 +879,8 @@ class CarpoolBackend {
       if (refresh.isNotEmpty) _byRefresh.remove(refresh);
       return noContent();
     }
+    final mine = _meScreens(method, path, body);
+    if (mine != null) return mine;
     if (method == 'GET' && path == '/v1/me') {
       final user = _user(r);
       return json({
