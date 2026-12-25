@@ -1217,7 +1217,7 @@ class CarpoolBackend {
       return noContent();
     }
     final tripSub = RegExp(
-      r'^/v1/trips/([^/]+)/(live|messages|position|drive|drive/end|confirm|share|rate)$',
+      r'^/v1/trips/([^/]+)/(live|messages|position|drive|drive/end|confirm|share|rate|guests)$',
     ).firstMatch(path);
     if (tripSub != null) {
       final user = _user(r);
@@ -1225,6 +1225,10 @@ class CarpoolBackend {
       final action = tripSub.group(2)!;
       final trip = trips[tripId];
       if (trip == null) throw const _ApiFailure(404, 'not_found');
+      if (action == 'guests' && method == 'GET') {
+        if (trip.driverId != user.id) throw const _ApiFailure(404, 'not_found');
+        return json({'guests': <Object>[]});
+      }
       if (action == 'live' && method == 'GET') {
         if (!_participant(trip, user)) {
           throw const _ApiFailure(404, 'not_found');
