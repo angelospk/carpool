@@ -1,3 +1,4 @@
+// TODO(real-service): configure the production push provider through Sender.
 // Package push delivers notifications through the Expo Push service.
 //
 // Push is the primary channel to a backgrounded or killed app, but it is

@@ -71,7 +71,9 @@ type Deps struct {
 	// credential rather than of profile: see internal/auth/phone_change.go.
 	PhoneChange *auth.PhoneChangeService
 	// DeleteCode issues and spends the SMS code that DELETE /me requires.
-	DeleteCode *auth.DeleteCodeService
+	DeleteCode       *auth.DeleteCodeService
+	Identity         *auth.IdentityService
+	IdentityVerifier auth.IdentityTokenVerifier
 
 	// Router snaps published routes to the road network.
 	Router *geo.OSRM
@@ -241,6 +243,10 @@ func NewRouter(deps Deps) http.Handler {
 			}
 			r.Post("/refresh", deps.handleRefresh)
 			r.Post("/logout", deps.handleLogout)
+			if deps.Identity != nil && deps.IdentityVerifier != nil {
+				r.Post("/identity/{provider}", deps.handleIdentitySignIn)
+				r.Post("/identity/signup/complete", deps.handleIdentitySignup)
+			}
 		})
 
 		r.Group(func(r chi.Router) {
@@ -248,6 +254,10 @@ func NewRouter(deps Deps) http.Handler {
 
 			r.Get("/me", deps.handleGetMe)
 			r.Patch("/me", deps.handlePatchMe)
+			if deps.Identity != nil && deps.IdentityVerifier != nil {
+				r.Post("/me/identities/{provider}", deps.handleIdentityLink)
+			}
+			r.Put("/me/contact-phone", deps.handleSetContactPhone)
 			if deps.Account != nil && deps.DeleteCode != nil {
 				r.Get("/me/export", deps.handleExportMe)
 				r.Post("/me/delete-code", deps.handleRequestDeleteCode)

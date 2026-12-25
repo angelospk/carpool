@@ -302,7 +302,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       b.seats,
 		       EXISTS (SELECT 1 FROM route_schedules rs
 		               WHERE rs.template_id = o.template_id AND rs.kind = 'recurring'),
-		       u.phone,
+		       COALESCE(u.phone, u.contact_phone),
 		       -- Not on a called-off trip: there is nothing left to meet for.
 		       o.status <> 'cancelled' AND
 		       $3::timestamptz BETWEEN o.depart_earliest - $4::interval
@@ -356,7 +356,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       coalesce((SELECT array_agg(p.tag) FROM user_preferences p WHERE p.user_id = u.id), '{}'),
 		       EXISTS (SELECT 1 FROM ratings r WHERE r.booking_id = b.id AND r.rater_id = $2),
 		       b.arrived_at, ST_X(b.pickup_point), ST_Y(b.pickup_point), b.id,
-		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point), u.phone,
+		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point), COALESCE(u.phone, u.contact_phone),
 		       b.final_price_eur::float8, b.final_breakdown
 		FROM bookings b JOIN users u ON u.id = b.passenger_id
 		WHERE b.occurrence_id = $1 AND b.status IN ('confirmed','completed')
