@@ -50,9 +50,9 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | done (`internal/settle`, Go money_test, money_test.dart, e2e history_complete_rate_again) |
 | 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | done |
 | 6 | Επισκέπτης από QR: `qr`, `guest*` | done |
-| 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | partial: μένουν οθόνες εισόδου, `offline`, κεφάλαια οδηγού |
-| 8 | Φωνή: `voice` | todo |
-| 9 | Δίχτυ ασφαλείας (E πριν το 3) | wip: E done (`testdb` με template, `go test ./internal/...` σε 44″ από ~70′) |
+| 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | done |
+| 8 | Φωνή: `voice` | done |
+| 9 | Δίχτυ ασφαλείας (E πριν το 3) | done: `scripts/journeys.sh`, `docs/plan/journeys-mutations.md`, `pr-gate.yml` |
 | 10 | Cutover: φεύγει το Expo | todo |
 
 ## Αποφάσεις (τεχνικές, δικές μου)
@@ -152,15 +152,15 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | trips | journeys_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
 | radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | shared | shared_route_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
-| me | profile_screen | υπάρχει + σύνοψη ρυθμίσεων | — | T | partial: `me_screens_test.dart` (χωρίς θέμα, φωνή, εμπιστοσύνη) |
+| me | profile_screen | υπάρχει + σύνοψη ρυθμίσεων | — | T | done: `test/ui/voice_test.dart`, `voice_look_test` |
 | rules | νέο rules_screen | `GET/PUT /v1/me/rules`, αξιολόγηση σε νέο ask | answer_rules | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | music | νέο music_screen | `PUT /v1/me/music` (κείμενο/είδη) | users.music | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | channels | νέο channels_screen | υπάρχει social + επιλογή ορατότητας | users στήλες | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | contact | νέο contact_screen | `GET/PUT /v1/me/safety-contact`, SMS από το κινητό | safety_contacts | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
-| voice | νέο voice_sheet | — (αναγνώριση στη συσκευή) | — | T | todo |
+| voice | νέο voice_sheet | — (αναγνώριση στη συσκευή) | — | T | done: `test/ui/voice_test.dart`, `voice_look_test` |
 | support | νέο support_screen | `GET /v1/support` (κόστη από config) | — | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
-| guide | νέο guide_screen | — | — | T | partial: `test/ui/tour_guide_test.dart`, 4 κεφάλαια |
-| chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | partial: `test/ui/tour_guide_test.dart`, 4 κεφάλαια |
+| guide | νέο guide_screen | — | — | T | done: `test/ui/tour_guide_test.dart` |
+| chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | done: `test/ui/tour_guide_test.dart` |
 | qr | operator CLI (`cmd/guest-stop`) | `GET /s/{stop}` | guest_stops | G | done: Go guest_test (poster) |
 | guest | server web page | `GET /s/{stop}` λίστα | — | G | done: Go guest_test (χωρίς ΚΤΕΛ, issue #15) |
 | guest-ask | server web page | `GET/POST /s/{stop}/ask` | guest_requests | G | done: Go guest_test |
@@ -193,12 +193,5 @@ Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχν�
 
 ## Lanes σε εξέλιξη
 
-Έγιναν merge: A, B, C, D, E, H, I (slice 5 στην εφαρμογή), J (κενά επισκέπτη, σύνδεση Google/Apple). Emulator 26/12: 13/13.
-
-| Lane | clientRequestId | Δουλειά |
-|---|---|---|
-| G | `carpool-lane-g-sonnet-1` | slice 8 φωνή, κεφάλαια οδηγού, γραμμές «Εγώ» |
-| F | `carpool-lane-f-sonnet-1` | slice 9 A, B, D |
-
-Μετά (integrator): slice 9 C, F, G, slice 10, τελικό dual review, CodeRabbit, Greptile, PR.
-
+Κανένα. Όλα τα lanes έγιναν merge. Μένουν: slice 10, τελικό review, PR.
+Για τον Άγγελο (26/12): το `pr-gate` γίνεται υποχρεωτικό μόνο από το branch protection του GitHub. Η φωνή θέλει δοκιμή σε αληθινό κινητό (αναγνώριση ελληνικών, άδειες, iOS build) και έλεγχο στα νέα ελληνικά κείμενα των απαντήσεων και των αδειών.
