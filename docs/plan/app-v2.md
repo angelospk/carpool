@@ -193,17 +193,12 @@ Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχν�
 
 ## Lanes σε εξέλιξη
 
-Τελείωσαν και έγιναν merge: A (slice 6), B (είσοδος, server), C και D (slice 7).
+Έγιναν merge: A, B, C, D, E, H, I (slice 5 στην εφαρμογή), J (κενά επισκέπτη, σύνδεση Google/Apple). Emulator 26/12: 13/13.
 
 | Lane | clientRequestId | Δουλειά |
 |---|---|---|
-| E | `carpool-lane-e-sonnet-1` | slice 5 server, `trip-contract.md` |
-| H | `carpool-lane-h-sonnet-1` | `welcome`, `phone`, `code`, `about` |
-| review | `carpool-helium-guest-1`, `carpool-helium-signin-1` | Gemini Helium στα diffs 6 και εισόδου |
+| G | `carpool-lane-g-sonnet-1` | slice 8 φωνή, κεφάλαια οδηγού, γραμμές «Εγώ» |
+| F | `carpool-lane-f-sonnet-1` | slice 9 A, B, D |
 
-Μετά: slice 5 Flutter, τα κενά του επισκέπτη (push στον οδηγό, ο δεκτός επισκέπτης στο ταξίδι, ειδοποίηση ακύρωσης), 8, 9, 10.
+Μετά (integrator): slice 9 C, F, G, slice 10, τελικό dual review, CodeRabbit, Greptile, PR.
 
-Review επισκέπτη (Helium, 25/12): **διαφωνία** στο «υπόγραψε το cookie `gd`»: όποιος σβήνει το cookie παίρνει νέο, υπογεγραμμένο ή όχι. Το όριο το κρατούν IP, αριθμός και στάση. Follow-ups (nits): `Accept` λέει `no_seats` όταν η διαδρομή έπαψε να δέχεται επισκέπτες· νέα υποβολή της ίδιας φόρμας μετά από ακύρωση δίνει 500.
-Review εισόδου (Helium, 25/12): APPROVE. Nit: `Link` δίνει το ίδιο conflict και για ανενεργό λογαριασμό.
-Review ταξιδιού και ασφάλειας (Helium, 26/12): διορθώθηκαν 2 (το push ερώτησης περιμένει 5″ όταν ο οδηγός έχει κανόνες· «έρχομαι σε σένα» ξαναελέγχει ακύρωση μέσα στη συναλλαγή). **Διαφωνία** στο `Dismiss` του radar: γράφει μόνο στη δική σου αναζήτηση, και το 204/404 απαιτεί να ξέρεις ήδη τυχαίο UUID. Follow-ups (nits): `Channels{}` χωρίς εγγραφή λέει «ανοιχτό»· index στο `plate_lookups.fetched_at`.
-Για τον Άγγελο (26/12): η οθόνη ταξιδιού στέλνει τη θέση του επιβάτη κοντά στο σημείο, μόνο αν έχει ήδη δώσει άδεια τοποθεσίας, με γραμμή «Ο οδηγός βλέπει πόσο απέχεις από το σημείο.». Αν δεν το θέλεις αυτόματο, θέλει κουμπί. Ακόμα λείπουν: αλλαγή κλιματισμού σε υπάρχον αμάξι (δεν έχει API).
