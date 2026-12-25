@@ -3,8 +3,8 @@
 Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
-**Επόμενο βήμα:** slice 3 (κρεμμύδι: server, `onion`, `widen`, `notify`, `prefs`, `groups`), από migration 00054 (00053: το `luggage_fits` μετρά και τις προσφορές που κρατά το requote, εύρημα Helium).
-Όλη η e2e σουίτα (11 σενάρια) πράσινη μετά το slice 2 (`20caef2`).
+**Επόμενο βήμα:** slice 4 (χρήματα: `price`, `budget`, τελικό μερίδιο, `after`), από migration 00056.
+Όλη η e2e σουίτα (12 σενάρια) πράσινη μετά το slice 3.
 Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
 Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει στο τέλος.
 
@@ -29,7 +29,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 0b | «Μόνο γυναίκες» σε όλο το αμάξι, `non_binary` (server) | done (`internal/match`, `internal/asks`, `internal/api` women-only tests) |
 | 1 | Tokens ανοιχτό/σκούρο, γραμματοσειρές, κοινά widgets, contrast test, `home`, `request`, `drive` | done (review Astra: όλα διορθώθηκαν) |
 | 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | done |
-| 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | todo |
+| 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | done (review Helium server: 1 διορθώθηκε, 3 απορρίφθηκαν) |
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | todo |
 | 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
 | 6 | Επισκέπτης από QR: `qr`, `guest*` | todo |
@@ -58,7 +58,13 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 
 ## Σχέδιο server (μετά την κριτική του Astra, 25/12)
 
-**Κρεμμύδι (slice 3).** Δύο κατευθύνσεις: `user_privacy` έχει `seen_layer`/`find_layer` (1–4), επιλεγμένες
+**Κρεμμύδι, όπως χτίστηκε.** `seen_layer` για τον ρόλο του οδηγού, `find_layer` για του επιβάτη.
+Στο στρώμα 2 μετρούν όλες οι ομάδες (όχι επιλογή ανά ομάδα). Τα φίλτρα ισχύουν για όλο το αμάξι, το
+στρώμα μόνο οδηγός↔επιβάτης. Η αλλαγή ανά διαδρομή/αναζήτηση είναι `visibility jsonb` (λείπει = προφίλ).
+Διαδρομή ή επιβάτης με περιορισμό δεν μπαίνει σε δημόσια σύνολα ούτε στον χάρτη. Ο δημόσιος σύνδεσμος
+`/r/` μένει: τον μοιράζεται ο ίδιος ο οδηγός. Γυναίκα μπορεί να δέχεται και non-binary (00055).
+
+**Κρεμμύδι, αρχικό σχέδιο.** Δύο κατευθύνσεις: `user_privacy` έχει `seen_layer`/`find_layer` (1–4), επιλεγμένες
 ομάδες, `verified_only`, `women_only`, `allies_only`. Ταίριασμα μόνο αν συμφωνούν και οι δύο.
 Κάθε αίτημα και κάθε αγγελία κρατά **αντίγραφο** (στήλες, `NULL` = προφίλ). Δεν λέμε ποιος ή πόσοι
 είναι στο επόμενο στρώμα (μόνο boolean), το άνοιγμα ισχύει για μία αναζήτηση.
@@ -101,7 +107,7 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | done: auth_search_test, e2e request_no_driver_retry, Go search_options_test |
 | waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | done: passenger_flow_test, request_status_test, e2e request_no_driver_retry (χωρίς πρόταση ΚΤΕΛ, issue #15) |
 | seat | νέο seat_screen | υπάρχει | — | T,E | done: passenger_flow_test, e2e passenger_request_match (το «πες το σε κάποιον» με το contact, slice 7· «το ποσό πέφτει» με τα χρήματα, slice 4) |
-| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | done: offer_trunk_offers_test, screens_test, journey_fields_test, e2e driver_vehicle_publish (κρεμμύδι: slice 3· τιμή: slice 4· ακτίνα: slice 7) |
+| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | done: offer_trunk_offers_test, screens_test, journey_fields_test, e2e driver_vehicle_publish (τιμή: slice 4· ακτίνα: slice 7) |
 | trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | done: offer_trunk_offers_test, e2e driver_vehicle_publish, Go luggage_split_test, asks TestASplitBootCountsEachSize (χωρίς «?» ως το guide, slice 7· «σήμερα κουβαλάω» ανά ημέρα: με το car, slice 5) |
 | request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | done: screens_test, driver_flow_test |
 | deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | done: deal_test, Go proposal_test |
@@ -111,11 +117,11 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | todo |
 | price | νέο price_screen | routes: `pricing_mode` + `own_price_eur` ≤ προτεινόμενη | route_templates | T,G | todo |
 | budget | νέο budget_screen | requests: `max_price_eur`, `free_only` | ride_requests | T,G | todo |
-| onion | νέο onion_screen | `GET/PUT /v1/me/privacy` | user_privacy, favorites | T,E,G | todo |
-| widen | νέο widen_screen | supply: `wider_has_rides` (μόνο boolean) | — | T,G | todo |
-| notify | νέο notify_screen | `POST /v1/{routes,requests}/{id}/announce` | announcements (1 ανά άτομο/ταξίδι) | T,G | todo |
-| prefs | profile_screen | preferences + ally + «απαραίτητο/καλύτερα» | user_preferences | T,G | todo |
-| groups | νέο groups_screen | υπάρχει groups + link/QR join | — | T,E,G | todo |
+| onion | circle/onion_screen | `GET/PUT /v1/me/privacy`, `visibility` σε options/requests/routes | 00054, 00055 | T,E,G | done: circle_test (Flutter), e2e circle_test, Go privacy_test |
+| widen | options_screen | `/v1/options` → `wider {layer, verified_only}` | — | T,E,G | done: circle_test, e2e circle_test, Go privacy_test (ΚΤΕΛ λείπει, issue #15· φωνή slice 8) |
+| notify | circle/notify_screen | `GET/POST /v1/{routes,requests}/{id}/announce` | announcements (1 ανά άτομο/ταξίδι) | T,E,G | done: circle_test, e2e driver_vehicle_publish, Go privacy_test (φωνή slice 8) |
+| prefs | circle/prefs_screen | `GET/PUT /v1/me/travel-prefs`, `ally` στο privacy | travel_prefs | T,E,G | done: circle_test, e2e circle_test, Go privacy_test (φωνή slice 8) |
+| groups | circle/groups_screen | groups + mute, `/j/{code}` | group_members.muted | T,E,G | done: circle_test, e2e circle_test, Go TestAGroupLinkShowsTheCodeAndOpensTheApp (το «Εναλλάξ με…» του δείγματος δεν έχει λειτουργία στο IDEAS· «?» ως το guide, slice 7) |
 | trip | trip_screen | υπάρχει live | — | T,E | todo |
 | point | meeting_point_screen | υπάρχει + φωτογραφία σημείου | meeting_point photo | T,G | todo |
 | board | νέο board_screen | code phrase, plate confirm | booking_codes, plate_confirmations | T,E,G | todo |
@@ -164,6 +170,6 @@ stores, έγκριση νομικού κειμένου (επισκέπτες, α
 δεδομένα, δεν εμφανίζεται) και «κάθε οθόνη blocked ώσπου να έχει route» (η κατάσταση `todo` το λέει ήδη).
 Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχνει ως επιλεγμένο, χωρίς σφάλμα.
 
-- Αν κάποιος αλλάξει φύλο ενώ έχει ήδη κλεισμένη θέση, η κράτηση δεν ξαναελέγχεται (slice 3).
+- Αλλαγή φύλου ταυτόχρονα με αποδοχή: ο έλεγχος `gender_conflicts_with_booking` δεν είναι στην ίδια συναλλαγή (nit, follow-up).
 - Πινακίδα στην αρχική: θέλει διαδρομές από 3 διαφορετικούς οδηγούς. Στην αρχή του pilot μπορεί να
   μη φαίνεται καμία. Ο Άγγελος μπορεί να κατεβάσει το όριο.
