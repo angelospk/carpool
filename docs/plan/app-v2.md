@@ -3,7 +3,10 @@
 Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
-**Επόμενο βήμα:** slice 2. Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
+**Επόμενο βήμα:** τέλος slice 2: `offers` (my_routes_screen), `offer` (publish_screen), `trunk`
+(server χώρου ανά είδος, migration 00051, στο worktree `t3-2a83d392-da18fae547ca13ed` από εργασία Astra·
+αν δεν τελειώσει, γράφεται εδώ). Μετά slice 3. Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
+Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει στο τέλος.
 
 ## Νέες αποφάσεις (Άγγελος, 25/12 βράδυ, μέσω του αρχικού thread). Κερδίζουν όπου διαφέρουν.
 
