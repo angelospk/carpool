@@ -3,6 +3,7 @@
 // opens a prefilled search. A passenger's «Μοιράσου» asks for the trip share
 // link and hands the server's URL to the share sheet.
 import 'package:carpool/core/athens_time.dart';
+import 'package:carpool/ui/road/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -37,7 +38,7 @@ void main() {
       e.links.open(Uri.parse('carpool://r/routeTok'));
       await idle(t, const Duration(milliseconds: 600));
       expect(find.text('Ο αριθμός σου'), findsOneWidget);
-      expect(find.text('Διαδρομή'), findsNothing);
+      expect(find.textContaining('Από Αλεξανδρούπολη'), findsNothing);
 
       await typeInto(t, find.byType(TextField), '6900000022');
       await dismissKeyboard(t);
@@ -45,18 +46,18 @@ void main() {
       await waitFor(t, find.text('Ο κωδικός'));
       await tapOn(t, buttonWithText('Συνέχεια'));
 
-      await waitFor(t, find.text('Διαδρομή'));
-      await waitFor(t, find.text('Αλεξανδρούπολη'));
-      await waitFor(t, find.text('Φέρες'));
-      await waitFor(t, find.textContaining('Καθημερινές · 07:30–08:00'));
-      await waitFor(t, find.text('3 θέσεις προσφέρονται'));
+      await waitFor(t, find.textContaining('Από Αλεξανδρούπολη'));
+      await waitFor(t, find.widgetWithText(RoadSign, 'Φέρες'));
+      await waitFor(t, find.text('07:30'));
+      await waitFor(t, find.textContaining('κάθε καθημερινή'));
+      await waitFor(t, find.text('3 θέσεις'));
 
       // https link also opens the shared route while signed in.
       await pressBack(t);
       await waitFor(t, find.text('Έχεις θέση'));
       e.links.open(Uri.parse('https://carpool.haroldpoi.dev/app/r/routeTok'));
-      await waitFor(t, find.text('Διαδρομή'));
-      await waitFor(t, find.text('3 θέσεις προσφέρονται'));
+      await waitFor(t, find.textContaining('Από Αλεξανδρούπολη'));
+      await waitFor(t, find.text('3 θέσεις'));
 
       await scrollAndTap(t, buttonWithText('Ζήτησε θέση'));
       await waitFor(t, find.text('Δες επιλογές'));
@@ -73,8 +74,7 @@ void main() {
       await pressBack(t);
       await waitFor(t, find.text('Έχεις θέση'));
       await openTab(t, 'Διαδρομές');
-      await waitFor(t, find.text('ΕΠΟΜΕΝΕΣ'));
-      await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
+      await tapOn(t, find.widgetWithText(RoadSign, 'Φέρες'));
       await waitFor(t, find.text('Η θέση σου'));
       await waitFor(t, find.text('Έχεις θέση!'));
       await scrollAndTap(t, find.text('Μοιράσου'));

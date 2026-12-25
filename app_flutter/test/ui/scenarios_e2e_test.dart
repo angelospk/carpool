@@ -2,6 +2,7 @@ import 'package:carpool/ui/ask_screen.dart';
 import 'package:carpool/ui/home_screen.dart';
 import 'package:carpool/ui/journeys_screen.dart';
 import 'package:carpool/ui/request_screen.dart';
+import 'package:carpool/ui/road/widgets.dart';
 import 'package:carpool/ui/search_screen.dart';
 import 'package:carpool/ui/trip_screen.dart';
 import 'package:carpool/core/athens_time.dart';
@@ -105,7 +106,7 @@ void main() {
     expect(find.byType(SearchScreen), findsOneWidget);
     await tester.tap(find.text('Δες επιλογές'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
     await tester.pumpAndSettle();
     expect(f.bodies['POST /v1/requests'], isA<Map<String, dynamic>>());
     final requestBody = f.bodies['POST /v1/requests']! as Map<String, dynamic>;
@@ -252,7 +253,7 @@ void main() {
       expect(find.byType(SearchScreen), findsOneWidget);
       await tester.tap(find.text('Δες επιλογές'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
       await tester.pumpAndSettle();
       final retry = f.bodies['POST /v1/requests']! as Map<String, dynamic>;
       expect(retry['origin_lon'], 25.87);
@@ -277,12 +278,12 @@ void main() {
         );
         await tester.pumpAndSettle();
         final button = find.widgetWithText(
-          OutlinedButton,
+          RoadChip,
           confirmed ? 'Επιβεβαίωσες' : 'Ολοκληρώσαμε',
         );
         expect(button, findsOneWidget);
         expect(
-          tester.widget<OutlinedButton>(button).onPressed,
+          tester.widget<RoadChip>(button).onTap,
           confirmed ? isNull : isNotNull,
         );
       }

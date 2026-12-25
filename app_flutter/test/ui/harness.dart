@@ -42,6 +42,10 @@ const Map<String, Object> _quiet = {
 ({Api api, List<String> calls, Map<String, Object?> bodies, Map<String, String> queries}) fakeApi(
   Map<String, Object> routes, {
   Map<String, Completer<void>> holds = const {},
+  // What to do instead of answering: an exception is thrown (the answer was
+  // lost), a [Fail] is sent; null answers as [routes] or [answers] say.
+  Object? Function(String key, Object? body)? fail,
+  Map<String, Object> answers = const {},
 }) {
   final calls = <String>[];
   final bodies = <String, Object?>{};
@@ -55,7 +59,9 @@ const Map<String, Object> _quiet = {
       queries[key] = req.url.query;
       bodies[key] = req.body.isEmpty ? null : jsonDecode(req.body);
       await holds[key]?.future;
-      final body = routes[key] ?? _quiet[key];
+      final instead = fail?.call(key, bodies[key]);
+      if (instead is Exception && instead is! Fail) throw instead;
+      final body = instead ?? routes[key] ?? answers[key] ?? _quiet[key];
       if (body == null) return http.Response('{"error":{"code":"not_found","message":"x"}}', 404);
       if (body is Fail) {
         return http.Response('{"error":{"code":"${body.code}","message":"x"}}', body.status,

@@ -11,6 +11,7 @@ import 'package:carpool/main.dart';
 import 'package:carpool/ui/map/map_spec.dart';
 import 'package:carpool/ui/map/schematic_map.dart';
 import 'package:carpool/ui/place_search.dart';
+import 'package:carpool/ui/tour/tour_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -319,6 +320,7 @@ Future<void> pumpCarpoolApp(
   required MapBuilder mapBuilder,
   required LinkController links,
   Future<void> Function(String text)? shareText,
+  TourStore? tourStore,
 }) async {
   await t.pumpWidget(
     CarpoolApp(
@@ -330,6 +332,8 @@ Future<void> pumpCarpoolApp(
       mapBuilder: mapBuilder,
       listenLinks: links.listen,
       shareText: shareText,
+      // Seen already, unless a scenario is about the first run.
+      tourStore: tourStore ?? MemoryTourStore(wasSeen: true),
     ),
   );
   await t.pump(const Duration(milliseconds: 200));

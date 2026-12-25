@@ -47,7 +47,7 @@ void main() {
 
     await waitFor(t, find.text('Πού πας;'));
     await openTab(t, 'Διαδρομές');
-    await waitFor(t, find.text('ΙΣΤΟΡΙΚΟ'));
+    await waitFor(t, find.text('Έγιναν'));
     await waitFor(t, find.text('Ολοκληρώσαμε'));
     await scrollAndTap(t, find.text('Ολοκληρώσαμε'));
     await waitFor(t, find.text('Ξανά'));
@@ -55,7 +55,7 @@ void main() {
     expect(trip.status, 'completed');
 
     // Open the completed ride from the history and rate the driver.
-    await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
+    await tapOn(t, find.textContaining('Φέρες, '));
     await waitFor(t, find.text('Η θέση σου'));
     await waitFor(t, find.text('Φτάσατε'));
     await scrollAndTap(t, find.byKey(const Key('after-ride')));
@@ -73,7 +73,7 @@ void main() {
     await waitFor(t, find.text('Ξανά'));
     await tapOn(t, find.text('Ξανά'));
     await waitFor(t, find.text('Ζητήθηκε από τον οδηγό'));
-    await waitFor(t, find.text('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ'));
+    await waitFor(t, find.text('Περιμένουν απάντηση'));
     expect(e.backend.requests, hasLength(1));
     expect(e.backend.requests.single.status, 'asking');
     final againAsks = e.backend.asks.values.where(
