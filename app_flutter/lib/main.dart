@@ -221,7 +221,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
     if (!mounted) return;
     setState(() => _signedIn = tokens != null);
     if (_signedIn == true) {
-      Push.register(_api);
+      _registerPush();
       // A drive the system killed the app during goes on sharing; one the
       // server already closed stops at its first refused position.
       DriveTracker.resume(_api);
@@ -230,6 +230,16 @@ class _CarpoolAppState extends State<CarpoolApp> {
       _showTour();
     } else {
       _taps.sessionEnded();
+    }
+  }
+
+  /// The first launch leaves the notification question to the tour. Later ones
+  /// ask here, so that somebody who skipped it is still asked.
+  Future<void> _registerPush() async {
+    if (await _tour.seen()) {
+      await Push.allow(_api);
+    } else {
+      await Push.register(_api);
     }
   }
 
@@ -272,7 +282,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
     setState(() => _signedIn = true);
     // Not awaited: nothing on any screen waits for a push token, and a launch
     // that cannot get one must still open.
-    Push.register(_api);
+    _registerPush();
     _taps.sessionReady();
     _openPendingSharedRoute();
     // After the frame that puts the home screen under it.

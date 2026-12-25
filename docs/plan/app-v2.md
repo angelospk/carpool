@@ -34,6 +34,8 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 
 Μετά: 9 C, F, G και τελευταίο το 10.
 
+10. **Άγγελος, 25/12 αργά: τέλος τα Astra.** Τα A και B διακόπηκαν (WIP commits στα branches τους). Ό,τι έμεινε από A, B, E, F το κάνουν Sonnet παιδιά. Δεύτερο μάτι: μόνο Gemini Helium.
+
 Σειρά μετά από αυτά (πριν το 9): 2 → **9E** → 3 → 4 → 5 → 6 → 7 → 8 → 9 (A–D, F, G) → 10.
 
 ## Σειρά
@@ -112,7 +114,7 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | phone | auth_screens | υπάρχει (OTP) | — | T,E | todo |
 | code | auth_screens | υπάρχει | — | T,E | todo |
 | about | auth_screens | signup: gender, birth date, invite | gender non_binary, birth_date | T,E,G | todo |
-| tour | νέο tour_screen | — (άδειες στο κινητό) | — | T,E | todo |
+| tour | νέο tour_screen | — (άδειες στο κινητό) | — | T,E | done: `test/ui/tour_guide_test.dart` |
 | home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | done: home_test (signs, count), Go popular_places_test |
 | home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | done: home_test, contract_gaps_test |
 | news | νέο news_screen | νέο `GET /v1/me/news` | από υπάρχοντα asks/notices | T,G | todo |
@@ -147,9 +149,9 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | wallet | νέο wallet_screen | `POST /v1/bookings/{id}/trust-mark` | trust_marks | T,G | todo |
 | trust | νέο trust_screen | `GET /v1/me/trust` | trust_marks | T,G | todo |
 | after | νέο after_screen | τελικό μερίδιο, πληρωμή (μόνο εμφάνιση), αγαπημένοι, ratings με καθυστέρηση | final_price_eur, payment handles | T,E,G | done: money_test.dart, parity_test, e2e history_complete_rate_again, Go money_test («Ξανά την επόμενη φορά»: ο server διαλέγει την επόμενη διαδρομή· η οθόνη «Πώς με πληρώνουν» δεν ήταν στο πρωτότυπο) |
-| trips | journeys_screen | υπάρχει | — | T,E | todo |
+| trips | journeys_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
 | radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | todo |
-| shared | shared_route_screen | υπάρχει | — | T,E | todo |
+| shared | shared_route_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
 | me | profile_screen | υπάρχει + σύνοψη ρυθμίσεων | — | T | todo |
 | rules | νέο rules_screen | `GET/PUT /v1/me/rules`, αξιολόγηση σε νέο ask | answer_rules | T,G | todo |
 | music | νέο music_screen | `PUT /v1/me/music` (κείμενο/είδη) | users.music | T,G | todo |
@@ -157,16 +159,16 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | contact | νέο contact_screen | `GET/PUT /v1/me/safety-contact`, SMS από το κινητό | safety_contacts | T,G | todo |
 | voice | νέο voice_sheet | — (αναγνώριση στη συσκευή) | — | T | todo |
 | support | νέο support_screen | `GET /v1/support` (κόστη από config) | — | T,G | todo |
-| guide | νέο guide_screen | — | — | T | todo |
-| chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | todo |
+| guide | νέο guide_screen | — | — | T | partial: `test/ui/tour_guide_test.dart`, 4 κεφάλαια |
+| chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | partial: `test/ui/tour_guide_test.dart`, 4 κεφάλαια |
 | qr | server web page | `GET /s/{stop}` | stops | G | todo |
 | guest | server web page | `GET /s/{stop}` λίστα | — | G | todo |
 | guest-ask | server web page | `POST /s/{stop}/code`, `/request` | guest_requests | G | todo |
 | guest-wait | server web page | `GET /g/{token}` | guest_requests | G | todo |
 | guest-req | νέο guest_request_screen | `GET/POST /v1/guest-requests/{id}` (reveal με log) | guest_reveals | T,G | todo |
-| none | search/request | υπάρχει | — | T,E | todo |
-| lost | request_screen | επανάληψη με ίδιο attempt id | — | T,E | todo |
-| gone | request_screen | 409 `no_seats` + επόμενη διαδρομή | — | T,E | todo |
+| none | search/request | υπάρχει | — | T,E | done: `test/ui/bad_states_test.dart` |
+| lost | request_screen | επανάληψη με ίδιο attempt id | — | T,E | done: `test/ui/bad_states_test.dart` |
+| gone | request_screen | 409 `no_seats` + επόμενη διαδρομή | — | T,E | done: `test/ui/bad_states_test.dart` |
 | offline | trip_screen | cache στη συσκευή, σβήνει με τη λήξη | — | T,E | todo |
 
 ## Εκτός σκοπού
