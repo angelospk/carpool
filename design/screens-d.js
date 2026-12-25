@@ -4,15 +4,19 @@ const ONION = 'M0-112C6-84 36-80 66-54 108-16 96 58 52 82Q0 104-52 82C-96 58-108
 const onion = (h, open) => `<svg width="${h * 1.06}" height="${h}" viewBox="-108 -118 216 212" style="margin:0 auto" aria-hidden="true">${[3, 2, 1, 0].map(k => `<g class="ly" data-l="${k}"><path d="${ONION}" transform="scale(${SIZE[k]})" vector-effect="non-scaling-stroke" fill="${k <= open ? SKIN[k] : '#fff'}" stroke="${k <= open ? '#fff' : '#a9b5c6'}" stroke-width="2.500"${k <= open ? '' : ' stroke-dasharray="5 6"'} style="transition:fill 400ms"/></g>`).join('')}<circle cy="-2" r="7" fill="#fff"/><path d="M-12 18q0-13 12-13t12 13z" fill="#fff"/></svg>`;
 const dot = on => `<span class="dot" style="width:24px;height:24px;border-radius:12px;flex:none;border:${on ? 8 : 2}px solid ${on ? 'var(--blue)' : '#7a889d'}"></span>`;
 
-add('onion', 'Κρεμμύδι', 'Ποιος με βρίσκει, ποιον βρίσκω', 'Διάλεξε στρώμα: το κρεμμύδι γεμίζει ως εκεί. Οι δύο πλευρές ρυθμίζονται χωριστά', {
-  html: `${status('17:34')}<div class="body">${head('Το κρεμμύδι μου', 'me')}<div class="side" style="margin-top:8px">${seg(['Με βρίσκουν', 'Βρίσκω'])}</div><div class="oz" style="margin-top:12px;height:176px"></div><div class="ls" role="radiogroup" aria-label="Στρώμα" style="margin-top:8px"></div>
-  <div style="border-top:1px solid var(--line)">${row('BadgeCheck', 'Μόνο με ελεγμένη ταυτότητα', 'Οι δικοί σου περνούν πάντα', tog(1, 'Μόνο με ελεγμένη ταυτότητα'))}${row('Shield', 'Μόνο γυναίκες', 'Οδηγός και όλοι στο αμάξι', tog(0, 'Μόνο γυναίκες'))}</div>
-  <div class="push"><p class="s c" style="margin-bottom:10px">Αλλάζει και για ένα μόνο ταξίδι</p>${btn('Έτοιμο', 'me')}</div></div>`,
+add('onion', 'Κρεμμύδι', 'Το κρεμμύδι μου', 'Διάλεξε στρώμα και γεμίζει ως εκεί. Μία ρύθμιση για όλα, χωρίζει μόνο αν το ζητήσεις', {
+  html: `${status('17:34')}<div class="body">${head('Με ποιους ταξιδεύω;', 'me')}<div style="flex:1;min-height:0;overflow-y:auto"><div class="side" style="margin-top:8px" hidden>${seg(['Με βρίσκουν', 'Βρίσκω'])}</div><div class="oz" style="margin-top:8px;height:140px"></div><div class="ls" role="radiogroup" aria-label="Στρώμα" style="margin-top:4px"></div>
+  <div class="s b" style="margin-top:16px">Μόνο με</div>${row('BadgeCheck', 'Ελεγμένη ταυτότητα', 'Οι δικοί σου περνούν πάντα', tog(1, 'Ελεγμένη ταυτότητα'))}${row('Shield', 'Γυναίκες', 'Όλοι στο αμάξι, όπως το δηλώνουν', tog(0, 'Γυναίκες'))}<div class="nb" hidden style="padding:8px 0">${seg(['Μόνο γυναίκες', 'Και non-binary'])}</div>${row('Heart', 'Συμμάχους ΛΟΑΤΚΙ+', 'Κανείς δεν μαθαίνει ότι το άναψες', tog(0, 'Συμμάχους ΛΟΑΤΚΙ+'))}
+  <div style="border-top:1px solid var(--line)">${row('', 'Άλλο για όσους βρίσκω εγώ', 'Χωρίζει το ποιος με βρίσκει', tog(0, 'Άλλο για όσους βρίσκω εγώ'))}</div></div>
+  <div style="padding-top:12px">${btn('Έτοιμο', 'me')}</div></div>`,
   run(r) {
-    const v = [1, 2], q = s => r.querySelector(s); let side = 0;
+    const v = [1, 1], q = s => r.querySelector(s), T = [...r.querySelectorAll('.tog')]; let side = 0, split = false;
     const sub = [['Όσους κράτησες μετά από ταξίδι', 'Μαζί με τους αγαπημένους', 'Όποιος έχει επαληθευμένο κινητό', 'Και όποιος ανοίγει τον σύνδεσμό σου'], ['Όσους κράτησες μετά από ταξίδι', 'Μαζί με τους αγαπημένους', 'Όποιος έχει επαληθευμένο κινητό', 'Οδηγοί επισκέπτες, χωρίς έλεγχο']];
-    const show = grow => { q('.oz').innerHTML = onion(176, v[side]); q('.ls').innerHTML = LAYER.map((t, k) => `<button class="row" role="radio" aria-checked="${k == v[side]}">${dot(k == v[side])}<span class="t"><b>${t}</b><span>${sub[side][k]}</span></span></button>`).join(''); r.querySelectorAll('.ls .row').forEach((b, k) => b.onclick = () => { const d = k > v[side]; v[side] = k; show(d) }); if (grow && !still) q(`[data-l="${v[side]}"]`).animate([{ transform: 'scale(.8)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.2,.8,.2,1)' }) };
-    show(1); r.querySelectorAll('.side button').forEach((b, k) => b.addEventListener('click', () => { side = k; show(1) }))
+    const show = grow => { q('.oz').innerHTML = onion(140, v[side]); q('.ls').innerHTML = LAYER.map((t, k) => `<button class="row" role="radio" aria-checked="${k == v[side]}">${dot(k == v[side])}<span class="t"><b>${t}</b><span>${sub[side][k]}</span></span></button>`).join(''); r.querySelectorAll('.ls .row').forEach((b, k) => b.onclick = () => { const d = k > v[side]; v[side] = k; if (!split) v[1 - side] = k; show(d) }); if (grow && !still) q(`[data-l="${v[side]}"]`).animate([{ transform: 'scale(.8)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.2,.8,.2,1)' }) };
+    const flip = t => { const on = t.classList.toggle('on'); t.setAttribute('aria-checked', on); return on };
+    T[1].dataset.own = T[3].dataset.own = 1; T[1].onclick = () => q('.nb').hidden = !flip(T[1]);
+    T[3].onclick = () => { split = flip(T[3]); q('.side').hidden = !split; if (!split) { v[1] = v[0]; side = 0; q('.side button').click() } show(); q('.side').parentNode.scrollTop = 0 };
+    r.querySelectorAll('.side button').forEach((b, k) => b.addEventListener('click', () => { side = k; show(1) })); show(1)
   }
 });
 

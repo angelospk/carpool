@@ -36,7 +36,7 @@ add('code', 'Είσοδος', 'Κωδικός', 'Σωστός κωδικός: τ
 add('about', 'Είσοδος', 'Λίγα για σένα', 'Χωρίς κίνηση', {
   html: `${status('17:22')}<div class="body">${head('Πώς σε λένε;', 'code')}
   <div class="col" style="gap:10px;margin-top:20px"><div class="field act"><span class="t"><span>Όνομα</span><b>Μαρία</b></span></div><div class="field"><span class="t"><span>Πόλη ή χωριό</span><b>Κομοτηνή</b></span></div><div class="field"><span class="t"><span>Ημερομηνία γέννησης, δεν φαίνεται πουθενά</span><b>14 Μαΐου 1998</b></span></div><div class="field"><span class="t"><span>Κωδικός πρόσκλησης, αν έχεις</span><b style="color:var(--text2)">Προαιρετικό</b></span></div></div>
-  <p class="s" style="margin-top:16px">Αμάξι, φωτογραφία και προτιμήσεις μπαίνουν όποτε θες, από το «Εγώ».</p>
+  <div class="b" style="margin-top:16px;font-size:17px">Φύλο, αν θες</div><div class="chips" data-one style="margin-top:8px"><button class="chip on">Γυναίκα</button><button class="chip">Άντρας</button><button class="chip">Non-binary</button><button class="chip">Άλλο</button><button class="chip">Δεν λέω</button></div><p class="s" style="margin-top:8px">Δεν φαίνεται στο προφίλ. Το χρειάζεται μόνο το φίλτρο «Μόνο γυναίκες».</p>
   <div class="push">${btn('Έτοιμο', 'home')}</div></div>${say('Με λένε Μαρία', 'Είμαι από Κομοτηνή')}`
 });
 
