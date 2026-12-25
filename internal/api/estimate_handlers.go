@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"sync"
@@ -128,43 +129,18 @@ func (d Deps) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Both pump prices, because the estimate blends them: the driver is unknown,
-	// so asking the passenger to reason about petrol against diesel is asking
-	// the wrong person about a car that does not exist.
-	petrol, err := store.FuelPriceAt(r.Context(), d.Pool, origin.Lon, origin.Lat, vehicles.Petrol)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "no_estimate",
-			"no fuel price is on record, so there is nothing to estimate from")
-		return
-	}
-	diesel, err := store.FuelPriceAt(r.Context(), d.Pool, origin.Lon, origin.Lat, vehicles.Diesel)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "no_estimate",
-			"no fuel price is on record, so there is nothing to estimate from")
-		return
-	}
-
 	typical, err := vehicles.TypicalCar()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "could not read the vehicle data")
 		return
 	}
-	costPerKm, err := typical.CostPerKmEUR(petrol.PriceEUR, diesel.PriceEUR)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "no_estimate",
-			"nothing to estimate from")
-		return
-	}
-	// How far up the figure could go with a thirsty car. Not a lower bound as
-	// well: the thriftiest real car is five times cheaper than the ceiling, and
-	// a range that wide reads as "nobody knows".
-	dearest, err := vehicles.DearestCostPerKmEUR(petrol.PriceEUR, diesel.PriceEUR)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "no_estimate",
-			"nothing to estimate from")
-		return
-	}
 
+	noPrice := func() {
+		writeError(w, http.StatusServiceUnavailable, "no_estimate",
+			"no fuel price is on record, so there is nothing to estimate from")
+	}
+	var costPerKm, dearest float64
+	var asOf time.Time
 	if body.MyCar {
 		var consumption, wear float64
 		var fuel string
@@ -182,19 +158,46 @@ func (d Deps) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		}
 		price, err := store.FuelPriceAt(r.Context(), d.Pool, origin.Lon, origin.Lat, vehicles.Fuel(fuel))
 		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "no_estimate",
-				"no fuel price is on record, so there is nothing to estimate from")
+			noPrice()
 			return
 		}
 		costPerKm = consumption / 100 * price.PriceEUR * wear
-		dearest = 0
-	}
-
-	// The older of the two prices, because the figure is only as current as its
-	// stalest input.
-	asOf := petrol.UpdatedAt
-	if diesel.UpdatedAt.Before(asOf) {
-		asOf = diesel.UpdatedAt
+		asOf = price.UpdatedAt
+	} else {
+		// Both pump prices, because the estimate blends them: the driver is
+		// unknown, so asking the passenger to reason about petrol against diesel
+		// is asking the wrong person about a car that does not exist.
+		petrol, err := store.FuelPriceAt(r.Context(), d.Pool, origin.Lon, origin.Lat, vehicles.Petrol)
+		if err != nil {
+			noPrice()
+			return
+		}
+		diesel, err := store.FuelPriceAt(r.Context(), d.Pool, origin.Lon, origin.Lat, vehicles.Diesel)
+		if err != nil {
+			noPrice()
+			return
+		}
+		costPerKm, err = typical.CostPerKmEUR(petrol.PriceEUR, diesel.PriceEUR)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "no_estimate",
+				"nothing to estimate from")
+			return
+		}
+		// How far up the figure could go with a thirsty car. Not a lower bound as
+		// well: the thriftiest real car is five times cheaper than the ceiling,
+		// and a range that wide reads as "nobody knows".
+		dearest, err = vehicles.DearestCostPerKmEUR(petrol.PriceEUR, diesel.PriceEUR)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "no_estimate",
+				"nothing to estimate from")
+			return
+		}
+		// The older of the two prices, because the figure is only as current as
+		// its stalest input.
+		asOf = petrol.UpdatedAt
+		if diesel.UpdatedAt.Before(asOf) {
+			asOf = diesel.UpdatedAt
+		}
 	}
 
 	estimate := domain.Estimate(domain.EstimateInputs{

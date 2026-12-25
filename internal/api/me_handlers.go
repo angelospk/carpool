@@ -111,45 +111,6 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Somebody with a booked seat in a car that is for women only cannot stop
-	// being somebody it takes. The booking would stand against the rule.
-	if body.Gender != nil {
-		var conflict bool
-		if err := d.Pool.QueryRow(r.Context(), `
-			SELECT EXISTS (
-				SELECT 1
-				  FROM trip_occurrences o
-				  JOIN route_templates t ON t.id = o.template_id
-				  CROSS JOIN LATERAL (
-				      SELECT t.driver_id AS id, t.visibility AS vis
-				      UNION ALL
-				      SELECT b.passenger_id, rr.visibility FROM bookings b
-				        JOIN ride_requests rr ON rr.id = b.request_id
-				       WHERE b.occurrence_id = o.id AND b.status = 'confirmed'
-				  ) me
-				  CROSS JOIN LATERAL (
-				      SELECT t.driver_id AS id, t.visibility AS vis
-				      UNION ALL
-				      SELECT b.passenger_id, rr.visibility FROM bookings b
-				        JOIN ride_requests rr ON rr.id = b.request_id
-				       WHERE b.occurrence_id = o.id AND b.status = 'confirmed'
-				  ) other
-				  JOIN users u ON u.id = other.id
-				 WHERE o.status = 'scheduled' AND o.depart_latest > $3
-				   AND me.id = $1 AND other.id <> $1
-				   AND COALESCE((other.vis->>'women_only')::boolean, u.women_only)
-				   AND NOT ($2 = 'female' OR ($2 = 'non_binary' AND u.women_only_nb)))`,
-			userID, *body.Gender, d.now()).Scan(&conflict); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "could not read your trips")
-			return
-		}
-		if conflict {
-			writeError(w, http.StatusConflict, "gender_conflicts_with_booking",
-				"cancel your booked trips with a women-only car first")
-			return
-		}
-	}
-
 	// Validated here rather than left to the column constraint, because a CHECK
 	// violation aborts the transaction and comes back as "the update was
 	// rejected", which tells a person nothing about which field to look at.
@@ -225,7 +186,13 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 
 	up.AsksPaused = body.AsksPaused
 
+	up.Now = d.now()
 	user, err := store.UpdateUser(r.Context(), d.Pool, userID, up)
+	if errors.Is(err, store.ErrGenderConflictsWithBooking) {
+		writeError(w, http.StatusConflict, "gender_conflicts_with_booking",
+			"cancel your booked trips with a women-only car first")
+		return
+	}
 	if errors.Is(err, store.ErrNotADriver) {
 		writeError(w, http.StatusConflict, "not_a_driver", "only a driver has asks to pause")
 		return

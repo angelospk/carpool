@@ -486,7 +486,7 @@ form{display:flex;flex-direction:column;gap:8px;margin:0}
 <p><b>Να σε βρει με</b> Κλήση</p>
 <label>Περιμένω έως<input name="until" type="time" value="{{.Until}}" required></label>
 <label>Άτομα<input name="seats" type="number" min="1" max="4" value="{{.Seats}}" required></label>
-<p class="s c">Το κινητό σου το βλέπει μόνο οδηγός που θέλει να σε πάρει. Σβήνεται αύριο.</p>
+<p class="s c">Το κινητό σου το βλέπει μόνο οδηγός που θέλει να σε πάρει. Σβήνεται αύριο, εκτός αν γίνει αναφορά.</p>
 {{if .Token}}
 <input type="hidden" name="token" value="{{.Token}}">
 <div class="digits" aria-label="Κωδικός για τον οδηγό">{{range .Digits}}<span>{{.}}</span>{{end}}</div>
