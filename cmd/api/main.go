@@ -34,6 +34,7 @@ import (
 	"carpool/internal/live"
 	"carpool/internal/moderation"
 	"carpool/internal/outbox"
+	"carpool/internal/plates"
 	"carpool/internal/push"
 	"carpool/internal/store"
 	"carpool/internal/ws"
@@ -141,6 +142,16 @@ func run() error {
 	} else {
 		slog.Warn("google and apple sign-in use the mock verifier: anybody can claim any identity")
 		identityVerifier = mock
+	}
+
+	var registry plates.Lookup
+	if cfg.OpencarURL != "" {
+		registry = plates.NewOpencar(cfg.OpencarURL)
+	} else if mock, err := plates.NewMock(cfg.MocksAllowed()); err != nil {
+		slog.Warn("plate lookup is off: set OPENCAR_URL", "reason", err)
+	} else {
+		slog.Warn("plate lookup uses the mock registry: every car is invented")
+		registry = mock
 	}
 
 	askSvc := asks.NewService(pool, clk, nil).WithRouter(router)
@@ -255,6 +266,7 @@ func run() error {
 		IdentityVerifier: identityVerifier,
 		OTPSignupClosed:  !cfg.OTPSignupOpen(),
 
+		Plates:          registry,
 		Router:          router,
 		Materializer:    materializer,
 		OSRMDataVersion: cfg.OSRMDataVersion,

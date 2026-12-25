@@ -70,6 +70,12 @@ const (
 	WatchHit Event = "watch_hit"
 	// RuleAccepted reaches a driver whose own rule said yes for them.
 	RuleAccepted Event = "rule_accepted"
+	// StopRequested reaches a driver: a passenger wants to get out.
+	StopRequested Event = "stop_requested"
+	// DriverComing reaches a passenger whose driver will drive to where they
+	// are, and DriverNotComing takes that back.
+	DriverComing    Event = "driver_coming"
+	DriverNotComing Event = "driver_not_coming"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -87,6 +93,9 @@ func All() []Event {
 		Announced,
 		WatchHit,
 		RuleAccepted,
+		StopRequested,
+		DriverComing,
+		DriverNotComing,
 	}
 }
 
@@ -134,7 +143,8 @@ func (p Payload) Validate() error {
 	switch p.Event {
 	case "":
 		return fmt.Errorf("notices: the payload names no event")
-	case BookingCancelledForPassenger, BookingCancelledForDriver, BookingConfirmed, DriveRetimed, PassengerHere:
+	case BookingCancelledForPassenger, BookingCancelledForDriver, BookingConfirmed, DriveRetimed, PassengerHere,
+		StopRequested, DriverComing, DriverNotComing:
 		if p.BookingID == nil || *p.BookingID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no booking", p.Event)
 		}
@@ -276,6 +286,15 @@ func Watch(recipient, watch, occurrence uuid.UUID) (outbox.Message, error) {
 func RuleSaidYes(driver, ask uuid.UUID) (outbox.Message, error) {
 	return message(Payload{Event: RuleAccepted, RecipientID: driver, AskID: &ask},
 		"rule_accepted:"+ask.String())
+}
+
+// OnTrip builds a notice about one seat on the day of the trip.
+func OnTrip(event Event, recipient, booking, occurrence uuid.UUID, key string) (outbox.Message, error) {
+	if event != StopRequested && event != DriverComing && event != DriverNotComing {
+		return outbox.Message{}, fmt.Errorf("notices: %q is not about the day of a trip", event)
+	}
+	return message(Payload{Event: event, RecipientID: recipient, BookingID: &booking,
+		OccurrenceID: &occurrence}, key)
 }
 
 func message(p Payload, key string) (outbox.Message, error) {

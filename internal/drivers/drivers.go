@@ -52,6 +52,8 @@ type Car struct {
 	// Label is what the driver calls this one, so that two Yarises are tellable
 	// apart in a list. Optional; the make and model are the fallback.
 	Label string
+	// AC is whether the car has air conditioning; nil when nobody said.
+	AC *bool
 }
 
 // Profile is a driver profile as stored.

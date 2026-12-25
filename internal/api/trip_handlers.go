@@ -239,6 +239,11 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 		out["price_breakdown"] = domain.BreakdownOf(*trip.Basis)
 	}
 
+	if err := d.addTripDay(r, userID, trip, out, passengers); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not load the trip")
+		return
+	}
+
 	writeJSON(w, http.StatusOK, out)
 }
 
