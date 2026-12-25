@@ -56,14 +56,19 @@ Future<List<String>> open(WidgetTester tester, Map<String, Object> routes) async
   return f.calls;
 }
 
-String openedTrip(WidgetTester tester) => tester.widget<TripScreen>(find.byType(TripScreen)).tripId;
+Future<String> openedTrip(WidgetTester tester) async {
+  expect(find.text('Έχεις θέση'), findsOneWidget);
+  await tester.tap(find.text('Δες το ταξίδι'));
+  await tester.pumpAndSettle();
+  return tester.widget<TripScreen>(find.byType(TripScreen)).tripId;
+}
 
 void main() {
   setUpAll(initAthensTime);
 
   testWidgets('acceptedBeforeFirstRefreshOpensExactTrip', (tester) async {
     await open(tester, {statusKey: status('matched', bookingId: 'b1', occurrenceId: 'occ7')});
-    expect(openedTrip(tester), 'occ7');
+    expect(await openedTrip(tester), 'occ7');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -74,7 +79,7 @@ void main() {
       statusKey: status('matched', bookingId: 'b2', occurrenceId: 'occ2'),
       'GET /v1/trips/upcoming': {'trips': [similarTrip('occ1'), similarTrip('occ2')]},
     });
-    expect(openedTrip(tester), 'occ2');
+    expect(await openedTrip(tester), 'occ2');
     expect(calls, isNot(contains('GET /v1/trips/upcoming')));
     expect(calls, isNot(contains('GET /v1/requests/mine')));
     await tester.pumpWidget(const SizedBox());
@@ -180,7 +185,7 @@ void main() {
     Navigator.of(tester.element(find.text('cover'))).pop();
     await tester.pumpAndSettle();
     expect(polls(), 3);
-    expect(openedTrip(tester), 'occ7');
+    expect(await openedTrip(tester), 'occ7');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -245,7 +250,7 @@ void main() {
     await lifecycle(tester, AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(polls(), 3);
-    expect(openedTrip(tester), 'occ7');
+    expect(await openedTrip(tester), 'occ7');
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -37,7 +37,6 @@ void main() {
     await waitFor(t, find.text('Ζήτησε θέση'));
     await scrollAndTap(t, buttonWithText('Ζήτησε θέση'));
     await waitFor(t, find.textContaining('Ρωτήσαμε'));
-    await waitFor(t, find.text('Περιμένει απάντηση'));
     expect(e.backend.requests, hasLength(1));
     final request = e.backend.requests.single;
     expect(request.status, 'asking');
@@ -49,14 +48,16 @@ void main() {
     expect(trip.departEarliest.isAfter(windowEnd), isFalse);
     expect(trip.departLatest.isBefore(windowStart), isFalse);
 
-    // The driver answers yes; the request polls and opens the trip.
+    // The driver answers yes; the request polls and shows the ticket.
     await beat(t);
     final booking = e.backend.matchRequest(request.id);
     await waitFor(
       t,
-      find.text('Έχεις θέση!'),
+      find.text('Δες το ταξίδι'),
       timeout: const Duration(seconds: 30),
     );
+    await scrollAndTap(t, buttonWithText('Δες το ταξίδι'));
+    await waitFor(t, find.text('Έχεις θέση!'));
     await waitFor(t, find.text('Κλειδωμένη'));
     expect(booking.cancelled, isFalse);
     expect(find.text('Νίκος'), findsWidgets);

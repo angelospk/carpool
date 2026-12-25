@@ -57,7 +57,7 @@ void main() {
     expect(find.text('Δες επιλογές'), findsOneWidget);
   });
 
-  testWidgets('Request waiting shows driver name and departure', (tester) async {
+  testWidgets('Request waiting shows when the asked driver leaves, not who', (tester) async {
     await phoneOf(tester, 390);
     holdClock(DateTime.utc(2026, 7, 30, 6, 0));
 
@@ -80,6 +80,9 @@ void main() {
         'booking_id': null,
         'occurrence_id': null,
         'server_time': '2026-07-30T09:00:00+03:00',
+        'asked': [
+          {'status': 'pending', 'depart_at': '2026-07-30T10:15:00+03:00'},
+        ],
       },
     });
 
@@ -87,8 +90,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Ρωτήσαμε τον/την Νίκος'), findsOneWidget);
-    expect(find.textContaining('Αναχώρηση 10:15'), findsOneWidget);
+    expect(find.text('Ρωτήσαμε έναν οδηγό'), findsOneWidget);
+    expect(find.text('10:15'), findsOneWidget, reason: 'the light of the driver asked');
+    expect(find.textContaining('Νίκος'), findsNothing, reason: 'names show once both agree');
   });
 
   testWidgets('Expired request Ψάξε ξανά keeps origin and destination coordinates', (tester) async {

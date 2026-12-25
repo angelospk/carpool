@@ -123,6 +123,8 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 16));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Δες το ταξίδι'));
+    await tester.pumpAndSettle();
     expect(find.byType(TripScreen), findsOneWidget);
     expect(find.text('Νίκος'), findsWidgets);
   });

@@ -95,8 +95,8 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | items | journey_fields | luggage + pet + αμαξίδιο | ride_requests.pet, wheelchair | T,G | done: items_pet_test, Go search_options_test |
 | pet | νέο pet_screen | `GET/PUT /v1/me/pet` | pets | T,G | done: items_pet_test, Go search_options_test |
 | options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | done: auth_search_test, e2e request_no_driver_retry, Go search_options_test |
-| waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | todo |
-| seat | νέο seat_screen | υπάρχει | — | T,E | todo |
+| waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | done: passenger_flow_test, request_status_test, e2e request_no_driver_retry (χωρίς πρόταση ΚΤΕΛ, issue #15) |
+| seat | νέο seat_screen | υπάρχει | — | T,E | done: passenger_flow_test, e2e passenger_request_match (το «πες το σε κάποιον» με το contact, slice 7· «το ποσό πέφτει» με τα χρήματα, slice 4) |
 | offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | todo |
 | trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | todo |
 | request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | done: screens_test, driver_flow_test |

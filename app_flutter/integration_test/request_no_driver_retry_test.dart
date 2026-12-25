@@ -29,7 +29,6 @@ void main() {
     await scrollAndTap(t, buttonWithText('Δες επιλογές'));
     await waitFor(t, find.text('Ζήτησε θέση'));
     await scrollAndTap(t, buttonWithText('Ζήτησε θέση'));
-    await waitFor(t, find.text('Το αίτημά σου'));
     await waitFor(t, find.text('Ψάχνουμε θέση'));
     final first = e.backend.requests.single;
     expect(first.status, 'open');
@@ -53,7 +52,7 @@ void main() {
     await scrollAndTap(t, buttonWithText('Δες επιλογές'));
     await waitFor(t, find.text('Ζήτησε θέση'));
     await scrollAndTap(t, buttonWithText('Ζήτησε θέση'));
-    await waitFor(t, find.text('Το αίτημά σου'));
+    await waitFor(t, find.text('Ακύρωσε το αίτημα'));
     expect(e.backend.requestPosts, hasLength(2));
     final retry = e.backend.requestPosts.last;
     expect(retry['origin_lon'], firstBody['origin_lon']);

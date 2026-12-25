@@ -48,24 +48,33 @@ void main() {
 
     // open: nobody asked yet.
     expect(find.text('Ψάχνουμε θέση'), findsOneWidget);
-    expect(find.text('Στάλθηκε'), findsOneWidget);
-    expect(find.text('Περιμένει απάντηση'), findsOneWidget);
-    expect(find.text('Έχεις θέση'), findsOneWidget);
     expect(find.text('Εντάξει'), findsOneWidget);
     expect(find.text('Ακύρωσε το αίτημα'), findsOneWidget);
 
     // asking: one driver was asked, with a time to answer by.
-    routes[statusKey] = status('asking', askExpiresAt: '2026-07-30T04:05:00Z');
+    routes[statusKey] = status('asking', askExpiresAt: '2026-07-30T04:05:00Z')
+      ..['asked'] = [
+        {'status': 'declined', 'depart_at': '2026-07-30T04:20:00Z'},
+        {'status': 'pending', 'depart_at': '2026-07-30T04:30:00Z'},
+      ];
     await tester.pump(const Duration(seconds: 16));
     await tester.pumpAndSettle();
     expect(find.text('Ρωτήσαμε έναν οδηγό'), findsOneWidget);
-    expect(find.text('Απάντηση έως 07:05'), findsOneWidget);
+    expect(find.text('Απαντούν έως 07:05'), findsOneWidget);
+    expect(find.text('Δεν μπορεί'), findsOneWidget);
+    expect(find.text('07:30'), findsOneWidget);
     expect(find.text('Ακύρωσε το αίτημα'), findsOneWidget);
     expect(find.byType(TripScreen), findsNothing);
 
-    // matched: the trip the server named opens, and says the seat is held.
+    // matched: the ticket says the seat is held, and opens the named trip.
     routes[statusKey] = status('matched', occurrenceId: 'occ1');
     await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    expect(find.text('Έχεις θέση'), findsOneWidget);
+    expect(find.text('Παραλαβή'), findsOneWidget);
+    expect(find.text('07:38'), findsOneWidget);
+    expect(find.byType(TripScreen), findsNothing);
+    await tester.tap(find.text('Δες το ταξίδι'));
     await tester.pumpAndSettle();
     expect(find.byType(TripScreen), findsOneWidget);
     expect(find.text('Έχεις θέση!'), findsOneWidget);
