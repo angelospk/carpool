@@ -47,6 +47,10 @@ func LiveMap(ctx context.Context, pool *pgxpool.Pool, now time.Time) ([]LiveMapT
 		 WHERE o.status IN ('scheduled', 'started')
 		   AND o.drive_ended_at IS NULL
 		   AND t.group_id IS NULL AND listed_openly(t.driver_id, t.visibility, true)
+		   AND NOT EXISTS (
+		       SELECT 1 FROM bookings b LEFT JOIN ride_requests rr ON rr.id = b.request_id
+		        WHERE b.occurrence_id = o.id AND b.status IN ('confirmed','completed')
+		          AND NOT listed_openly(b.passenger_id, rr.visibility, false))
 		   AND ST_Length(o.route_geom::geography) > 2500
 		   AND o.depart_earliest <= $1
 		   AND o.depart_latest + make_interval(mins => o.route_min) >= $1
