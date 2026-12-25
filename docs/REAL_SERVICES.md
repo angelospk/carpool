@@ -2,7 +2,7 @@
 
 | Υπηρεσία | Σήμερα | Κώδικας (`TODO(real-service)`) | Τι δίνει ο ιδιοκτήτης | Κόστος |
 |---|---|---|---|---|
-| Google sign-in | `FakeIdentityVerifier` (mock) | `cmd/api/main.go`, `internal/auth/identity.go` | Google Cloud project, OAuth client IDs (Android με SHA-1, iOS, web) | Δωρεάν |
+| Google sign-in | `FakeIdentityVerifier` (mock) | `cmd/api/main.go`, `internal/auth/identity.go`, `app_flutter/lib/ui/auth/identity.dart` | Google Cloud project, OAuth client IDs (Android με SHA-1, iOS, web) | Δωρεάν |
 | Apple sign-in | ίδιο mock | ίδιο | Apple Developer account, Bundle ID με «Sign in with Apple», Services ID, Team ID, Key ID, private key | Ετήσια συνδρομή |
 | SMS (OTP) | HTTP gateway αν υπάρχει `SMS_URL`· αλλιώς μόνο με `DEV_MODE` τυπώνει στο log | `internal/auth/sms.go` | `SMS_URL`, `SMS_TOKEN`, `SMS_SENDER`, `SMS_TEMPLATE` | Ανά SMS |
 | Push | Expo Push (πραγματικό)· mock μόνο στα tests | `internal/push/expo.go` | Expo project και Firebase credentials (`docs/PUSH.md`) | Δωρεάν με όρια |
@@ -27,7 +27,7 @@
 Υλοποίηση του `auth.IdentityTokenVerifier`: υπογραφή με τα JWKS του παρόχου,
 `iss`, `aud`, `exp`, και πρόσφατο `iat` ή nonce (το ίδιο token εγκρίνει και
 διαγραφή λογαριασμού). Επιστρέφει μόνο `sub` και όνομα, ποτέ email· το SDK να
-μη ζητά scope email. Στο Flutter λείπουν τα SDK adapters του `IdentityProvider`.
+μη ζητά scope email. Στο Flutter λείπουν τα SDK adapters του `IdentityProvider` (`app_flutter/lib/ui/auth/identity.dart`). Ως τότε το mock υπάρχει μόνο σε debug/profile builds· σε release μόνο με `--dart-define=MOCK_IDENTITY=true`, αλλιώς τα κουμπιά Google/Apple δεν φαίνονται.
 
 Οι λογαριασμοί που φτιάχτηκαν με το mock δεν ανοίγουν με πραγματικό token.
 

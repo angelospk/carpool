@@ -526,6 +526,9 @@ class Api {
 
   // ------------------------------------------------------------------- auth
 
+  /// When the last code asked for stops working, if the server said.
+  DateTime? otpExpiresAt;
+
   Future<String?> requestOtp(String phone) async {
     final body = _map(
       await _call(
@@ -535,6 +538,7 @@ class Api {
         anonymous: true,
       ),
     );
+    otpExpiresAt = DateTime.tryParse(body['expires_at'] as String? ?? '');
     return body['dev_code'] as String?;
   }
 

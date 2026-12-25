@@ -1,4 +1,6 @@
-import 'package:carpool/ui/auth_screens.dart';
+import 'package:carpool/ui/auth/about_screen.dart';
+import 'package:carpool/ui/auth/phone_screen.dart';
+import 'package:carpool/ui/auth/welcome_screen.dart';
 import 'package:carpool/ui/place_search.dart';
 import 'package:carpool/ui/trip_chat.dart';
 import 'package:carpool/core/athens_time.dart';
@@ -17,12 +19,16 @@ void main() {
     await phoneOf(tester, 320, height: 844);
     final phoneApi = fakeApi(const {}).api;
 
+    await tester.pumpWidget(scaledApp(WelcomeScreen(api: phoneApi), scale: 1.5));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(scaledApp(PhoneScreen(api: phoneApi), scale: 1.5));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
-      scaledApp(SignupScreen(api: phoneApi, signupToken: 'token'), scale: 1.5),
+      scaledApp(AboutScreen(api: phoneApi, signupToken: 'token'), scale: 1.5),
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

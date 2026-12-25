@@ -44,7 +44,13 @@ String failureText(Object error) {
       case 'invalid_budget':
         return 'Έλεγξε το ποσό.';
       case 'invalid_birth_date':
-        return 'Χρειάζεται ημερομηνία γέννησης.';
+        return 'Η ημερομηνία γέννησης δεν είναι σωστή.';
+      case 'invalid_identity':
+        return 'Η σύνδεση δεν έγινε. Δοκίμασε ξανά.';
+      case 'identity_in_use':
+        return 'Αυτός ο λογαριασμός Google ή Apple χρησιμοποιείται ήδη.';
+      case 'signup_closed':
+        return 'Νέος λογαριασμός ανοίγει μόνο με Google ή Apple.';
       case 'invalid_name':
         return 'Αυτό το όνομα δεν μπορεί να χρησιμοποιηθεί.';
       case 'invite_required':
