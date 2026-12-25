@@ -59,12 +59,21 @@ class _ChannelsScreenState extends State<ChannelsScreen> with MeLoad<ChannelsScr
               sub: 'Δεν το έχεις βάλει',
               onTap: () => _handle(network, title, value));
         }
-        return SwitchRow(
+        final toggle = SwitchRow(
           title: title,
           sub: value,
           value: !c.off.contains(channel),
           onChanged: c.hidden ? null : (on) => _toggle(c, channel, on),
         );
+        if (network == null) return toggle;
+        return Row(children: [
+          Expanded(child: toggle),
+          IconButton(
+            tooltip: 'Άλλαξε: $title',
+            onPressed: () => _handle(network, title, value),
+            icon: const RoadIcon('Pencil', size: 20),
+          ),
+        ]);
       }
 
       children.addAll([

@@ -191,6 +191,35 @@ void main() {
     expect((sent.single as Map)['enabled'], true);
   });
 
+  testWidgets('rules: a changed word stays and a second tap keeps the first', (t) async {
+    const answer = {'rules': <Object>[], 'last_week': {'yes': 0, 'no': 0}};
+    final f = fakeApi({'GET /v1/me/rules': answer, 'PUT /v1/me/rules': answer});
+    await show(t, RulesScreen(api: f.api));
+    await t.tap(find.text('συνάδελφος'));
+    await t.pumpAndSettle();
+    expect(find.text('αγαπημένος'), findsNWidgets(2));
+    await t.tap(find.byType(Switch).at(1));
+    await t.pumpAndSettle();
+    final sent = (f.bodies['PUT /v1/me/rules'] as Map)['rules'] as List;
+    expect([for (final r in sent) (r as Map)['enabled']], [false, true]);
+  });
+
+  testWidgets('channels: a saved handle can be corrected', (t) async {
+    final f = fakeApi({
+      'GET /v1/me/channels': {'off': <Object>[], 'hidden': false},
+      'GET /v1/me': {'phone': '+306900000000', 'instagram_handle': 'nikso'},
+      'PATCH /v1/me': const NoContent(),
+      'GET /v1/me/safety-contact': {'contact': null},
+    });
+    await show(t, ChannelsScreen(api: f.api));
+    await t.tap(find.byTooltip('Άλλαξε: Instagram'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('handle')), 'nikos');
+    await t.tap(find.text('Έτοιμο'));
+    await t.pumpAndSettle();
+    expect(f.bodies['PATCH /v1/me'], {'instagram_handle': 'nikos'});
+  });
+
   testWidgets('music: a pasted line adds each one', (t) async {
     final answer = {
       'items': ['Ρεμπέτικα'],

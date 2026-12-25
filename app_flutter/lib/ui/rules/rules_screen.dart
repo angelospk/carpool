@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/api.dart';
 import '../../data/rules.dart';
 import '../me/page.dart';
+import '../messages.dart';
 import '../road/tokens.dart';
 
 /// The six rules offered to everybody, off until switched on.
@@ -41,21 +42,41 @@ class _RulesScreenState extends State<RulesScreen> with MeLoad<RulesScreen, Rule
   List<AnswerRule>? _rules;
   Future<void> _saving = Future.value();
 
+  /// The rows the server keeps or somebody touched; an untouched template is
+  /// not a rule of theirs.
+  Set<int> _kept = {};
+
   @override
   Future<Rules> read() async {
     final rules = await widget.api.rules();
     _rules = withTemplates(rules.rules);
+    _kept = {for (var i = 0; i < rules.rules.length; i++) i};
     return rules;
   }
 
-  /// Saves run one after the other, so the last tap is what stays. Only rules
-  /// switched on or already kept are sent: an untouched template is not one.
+  /// Saves run one after the other, so the last tap is what stays. The rows are
+  /// not read back, or a row would move while it is being changed.
   void _change(int index, AnswerRule rule) {
-    setState(() => _rules![index] = rule);
-    _saving = _saving.then((_) => save(() => widget.api.setRules([
-          for (final r in _rules!)
-            if (r.enabled || (data?.rules.any((s) => s.kind == r.kind && s.who == r.who) ?? false)) r,
-        ])));
+    setState(() {
+      error = null;
+      _rules![index] = rule;
+      _kept.add(index);
+    });
+    _saving = _saving.then((_) => _save());
+  }
+
+  Future<void> _save() async {
+    if (!mounted) return;
+    try {
+      final saved = await widget.api.setRules([
+        for (var i = 0; i < _rules!.length; i++)
+          if (_kept.contains(i)) _rules![i],
+      ]);
+      if (mounted) setState(() => data = saved);
+    } catch (e) {
+      await load();
+      if (mounted) setState(() => error = failureText(e));
+    }
   }
 
   T _next<T>(List<T> all, T now) => all[(all.indexOf(now) + 1) % all.length];
