@@ -53,7 +53,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | done |
 | 8 | Φωνή: `voice` | done |
 | 9 | Δίχτυ ασφαλείας (E πριν το 3) | done: `scripts/journeys.sh`, `docs/plan/journeys-mutations.md`, `pr-gate.yml` |
-| 10 | Cutover: φεύγει το Expo | todo |
+| 10 | Cutover: φεύγει το Expo | done (ισχύει με το merge, `docs/CUTOVER.md`) |
 
 ## Αποφάσεις (τεχνικές, δικές μου)
 
@@ -193,5 +193,5 @@ Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχν�
 
 ## Lanes σε εξέλιξη
 
-Κανένα. Όλα τα lanes έγιναν merge. Μένουν: slice 10, τελικό review, PR.
+Κανένα. Όλα τα lanes έγιναν merge. Μένουν: τελικό review, Greptile, PR.
 Για τον Άγγελο (26/12): το `pr-gate` γίνεται υποχρεωτικό μόνο από το branch protection του GitHub. Η φωνή θέλει δοκιμή σε αληθινό κινητό (αναγνώριση ελληνικών, άδειες, iOS build) και έλεγχο στα νέα ελληνικά κείμενα των απαντήσεων και των αδειών.
