@@ -59,6 +59,9 @@ jobs:
           channel: stable
           cache: true
       - name: Vet and staticcheck
+        env:
+          # staticcheck needs a newer Go than the module; it may fetch one.
+          GOTOOLCHAIN: auto
         run: |
           go vet ./...
           go run honnef.co/go/tools/cmd/staticcheck@v0.8.1 ./...
