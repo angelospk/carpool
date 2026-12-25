@@ -33,7 +33,37 @@ class GuestRequest {
   final double? amount;
 }
 
+/// A guest on one of the driver's departures. [phone] only when this driver
+/// was shown it and the seat is still held.
+class TripGuest {
+  const TripGuest({
+    required this.id,
+    required this.name,
+    required this.seats,
+    required this.cancelled,
+    this.phone,
+  });
+
+  factory TripGuest.fromJson(Map<String, dynamic> j) => TripGuest(
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    seats: (j['seats'] as num?)?.toInt() ?? 1,
+    cancelled: j['status'] == 'cancelled',
+    phone: j['phone'] as String?,
+  );
+
+  final String id, name;
+  final int seats;
+  final bool cancelled;
+  final String? phone;
+}
+
 extension GuestApi on Api {
+  Future<List<TripGuest>> tripGuests(String tripId) async {
+    final body = await _call('GET', '/v1/trips/$tripId/guests');
+    return [for (final x in _list(body, 'guests')) TripGuest.fromJson(x)];
+  }
+
   Future<List<GuestRequest>> pendingGuestRequests() async {
     final body = await _call('GET', '/v1/guest/requests');
     return [for (final x in _list(body, 'requests')) GuestRequest.fromJson(x)];

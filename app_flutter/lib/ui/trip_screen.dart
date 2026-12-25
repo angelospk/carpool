@@ -12,6 +12,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import 'chat_screen.dart';
 import 'glyphs.dart';
+import 'guest/trip_guests.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
@@ -783,11 +784,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       ),
       const SizedBox(height: 16),
       for (var i = 0; i < timeline.length; i++) _timelineRow(trip, timeline[i], last: i == timeline.length - 1),
-      if (trip.passengers.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 4),
-          child: Text('Κανείς ακόμα', style: TextStyle(color: Ink.muted)),
-        ),
+      TripGuests(api: widget.api, tripId: trip.id, alone: trip.passengers.isEmpty),
       ..._actions(trip, leave: leave),
       if (!_cancelled(trip)) ...[
         if (trip.driveSetAt == null) ...[

@@ -32,11 +32,15 @@ func rideFor() string {
 	SELECT o.id, o.depart_earliest, ` + amountSQL + ` AS amount
 	  FROM trip_occurrences o
 	  JOIN route_templates t ON t.id = o.template_id
-	 WHERE t.driver_id = $1
-	   AND (o.id = g.ride_id OR (g.ride_id IS NULL AND o.depart_earliest <= g.expires_at AND ` + nearStopSQL("s") + `))
-	   AND ` + takable("$2") + `
-	   AND ` + seatsLeft("$2") + ` >= g.seats
+	 WHERE t.driver_id = $1 AND ` + fits("$2") + `
 	 ORDER BY o.depart_earliest LIMIT 1`
+}
+
+// fits is that departure o can take request g, made at stop s.
+func fits(now string) string {
+	return `(o.id = g.ride_id OR (g.ride_id IS NULL AND o.depart_earliest <= g.expires_at AND ` + nearStopSQL("s") + `))
+	   AND ` + takable(now) + `
+	   AND ` + seatsLeft(now) + ` >= g.seats`
 }
 
 // mine is what driver $1 may see: what they could take and nobody else holds,

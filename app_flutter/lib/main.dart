@@ -10,6 +10,7 @@ import 'platform/drive_tracker.dart';
 import 'platform/deep_links.dart';
 import 'platform/notification_router.dart';
 import 'platform/push.dart';
+import 'ui/guest/guest_req_screen.dart';
 import 'ui/circle/groups_screen.dart';
 import 'ui/app_scope.dart';
 import 'ui/ask_screen.dart';
@@ -327,6 +328,10 @@ class _CarpoolAppState extends State<CarpoolApp> {
         .firstMatch(route);
     if (request != null) {
       _openRequest(request.group(1)!);
+      return;
+    }
+    if (route == '/guest') {
+      navigator.push(MaterialPageRoute<void>(builder: (_) => GuestReqScreen(api: _api)));
       return;
     }
     navigator.popUntil((r) => r.isFirst);

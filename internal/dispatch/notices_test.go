@@ -91,6 +91,14 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"Πήγαινε στο σημείο",
 			"Ο οδηγός δεν θα έρθει σε σένα τελικά.",
 		},
+		notices.GuestWaiting: {
+			"Επισκέπτης περιμένει σε στάση",
+			"Άνοιξε να δεις πού πάει και αν τον παίρνεις.",
+		},
+		notices.GuestCancelled: {
+			"Ο επισκέπτης δεν θα έρθει",
+			"Η θέση είναι πάλι ελεύθερη.",
+		},
 	}
 
 	for _, event := range notices.All() {
@@ -112,6 +120,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 				// Checked again at delivery, so it has to be about a real
 				// departure that still has room.
 				resource = seedDeparture(t, pool, recipient)
+			}
+			if event == notices.GuestWaiting {
+				// Checked again at delivery too, against a real request.
+				resource = seedGuest(t, pool, recipient)
 			}
 			msg, err := build(event, recipient, resource)
 			if err != nil {
@@ -139,7 +151,9 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 				t.Errorf("carried key %v, want %q", got.Data["idempotency_key"], msg.IdempotencyKey)
 			}
 			// An announcement names no row: the app opens on the message.
-			if event == notices.Announced {
+			// A guest is no booking either: the departure is checked end to
+			// end in the api package.
+			if event == notices.Announced || event == notices.GuestWaiting || event == notices.GuestCancelled {
 				return
 			}
 			var field string
@@ -206,6 +220,10 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 	case notices.Announced:
 		return notices.Announce(recipient, resource,
 			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;")
+	case notices.GuestWaiting:
+		return notices.Waiting(recipient, resource, uuid.New())
+	case notices.GuestCancelled:
+		return notices.GuestGone(recipient, resource, uuid.New())
 	}
 	return outbox.Message{}, errors.New("no builder for " + string(event))
 }
@@ -427,4 +445,26 @@ func TestANudgeIsNotSentOnceNobodyIsWaitingOrTheDriverOptedOut(t *testing.T) {
 			}
 		})
 	}
+}
+
+// seedGuest is one request at a stop that the recipient could take.
+func seedGuest(t *testing.T, pool *pgxpool.Pool, driver uuid.UUID) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	ride := seedDeparture(t, pool, driver)
+	if _, err := pool.Exec(ctx, `INSERT INTO user_privacy (user_id, seen_layer) VALUES ($1, 4)
+		ON CONFLICT (user_id) DO UPDATE SET seen_layer = 4`, driver); err != nil {
+		t.Fatalf("opening the driver to guests: %v", err)
+	}
+	var id uuid.UUID
+	err := pool.QueryRow(ctx, `
+		WITH s AS (INSERT INTO guest_stops (slug, label, latitude, longitude)
+		           VALUES ('here', 'Στάση', 40.85, 25.80) RETURNING id)
+		INSERT INTO guest_requests (token_hash, code_hash, stop_id, seats, ride_id, created_at, expires_at)
+		SELECT '\x01', '\x02', s.id, 1, $1, $2::timestamptz, $2::timestamptz + interval '48 hours' FROM s
+		RETURNING id`, ride, clk.Now()).Scan(&id)
+	if err != nil {
+		t.Fatalf("seeding a guest: %v", err)
+	}
+	return id
 }

@@ -453,6 +453,9 @@ func NewRouter(deps Deps) http.Handler {
 			r.Route("/trips/{id}", func(r chi.Router) {
 				r.Get("/", deps.handleGetTrip)
 				r.Post("/confirm", deps.handleConfirmTrip)
+				if deps.Guest != nil {
+					r.Get("/guests", deps.handleTripGuests)
+				}
 				if deps.Bookings != nil {
 					r.Delete("/", deps.handleCancelTrip)
 				}

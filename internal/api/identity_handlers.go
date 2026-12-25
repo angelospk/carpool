@@ -46,6 +46,16 @@ func (d Deps) verifyIdentity(w http.ResponseWriter, r *http.Request, name, token
 	return auth.IdentityClaims{}, false
 }
 
+// forbidUnauthorized answers 403 where the handler would answer 401.
+type forbidUnauthorized struct{ http.ResponseWriter }
+
+func (f forbidUnauthorized) WriteHeader(status int) {
+	if status == http.StatusUnauthorized {
+		status = http.StatusForbidden
+	}
+	f.ResponseWriter.WriteHeader(status)
+}
+
 // identityClaims reads {"identity_token"} and verifies it for the path's provider.
 func (d Deps) identityClaims(w http.ResponseWriter, r *http.Request) (auth.IdentityClaims, bool) {
 	var body struct {
@@ -175,7 +185,9 @@ func (d Deps) handleIdentityLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
 		return
 	}
-	claims, ok := d.identityClaims(w, r)
+	// 403, not the sign-in's 401: the app reads 401 as a dead session and
+	// signs out.
+	claims, ok := d.identityClaims(forbidUnauthorized{w}, r)
 	if !ok {
 		return
 	}

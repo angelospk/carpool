@@ -35,6 +35,29 @@ func (d Deps) handleGuestPending(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"requests": out})
 }
 
+// handleTripGuests is the guests of a departure, for its driver.
+func (d Deps) handleTripGuests(w http.ResponseWriter, r *http.Request) {
+	id, driver, ok := guestTarget(w, r)
+	if !ok {
+		return
+	}
+	list, err := d.Guest.Aboard(r.Context(), driver, id)
+	if err != nil {
+		writeGuestError(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, g := range list {
+		x := map[string]any{"id": g.ID, "name": g.Name, "seats": g.Seats, "status": g.Status}
+		if g.Phone != nil {
+			x["phone"] = *g.Phone
+		}
+		out = append(out, x)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"guests": out})
+}
+
 // guestTarget reads who is asking about which request.
 func guestTarget(w http.ResponseWriter, r *http.Request) (id, driver uuid.UUID, ok bool) {
 	driver, ok = callerID(r.Context())
