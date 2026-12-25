@@ -62,3 +62,13 @@ func TestNonBinaryWomenOnlyPreference(t *testing.T) {
 		t.Fatalf("turning both settings off: code=%d women_only=%v women_only_nb=%v", code, on, nb)
 	}
 }
+
+// "και non-binary" is a woman's choice too, and it widens who she accepts.
+func TestAWomanMayAcceptNonBinaryPeopleToo(t *testing.T) {
+	h := newHarness(t)
+	token, _ := h.signUp("+306900000823", "Νίκη")
+	rec := h.do(http.MethodPatch, "/v1/me", map[string]any{"gender": "female", "women_only": true, "women_only_nb": true}, token)
+	if rec.Code != 200 {
+		t.Fatalf("a woman accepting non-binary people: %d %s", rec.Code, rec.Body.String())
+	}
+}

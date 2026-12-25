@@ -98,9 +98,9 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 	if body.WomenOnlyNB != nil {
 		effectiveNB = *body.WomenOnlyNB
 	}
-	if effectiveNB && (effectiveGender == nil || *effectiveGender != "non_binary") {
+	if effectiveNB && (effectiveGender == nil || (*effectiveGender != "non_binary" && *effectiveGender != "female")) {
 		writeError(w, http.StatusBadRequest, "women_only_nb_needs_non_binary",
-			"the non-binary option is for a non-binary profile")
+			"the non-binary option is for a woman or a non-binary person")
 		return
 	}
 	if body.WomenOnly != nil && *body.WomenOnly {
