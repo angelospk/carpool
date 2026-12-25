@@ -191,7 +191,15 @@ Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχν�
 - Πινακίδα στην αρχική: θέλει διαδρομές από 3 διαφορετικούς οδηγούς. Στην αρχή του pilot μπορεί να
   μη φαίνεται καμία. Ο Άγγελος μπορεί να κατεβάσει το όριο.
 
-## Lanes σε εξέλιξη (25/12)
+## Lanes σε εξέλιξη
 
-Task ids (`delegate_task`, clientRequestId): `carpool-lane-a-1`, `carpool-lane-b-1` (Astra), `carpool-lane-c-1`, `carpool-lane-d-1` (Sonnet).
-Μετά: Ε (slice 5 server, `docs/plan/trip-contract.md`) όταν τελειώσει Α ή Β· slice 5 Flutter και `offline` όταν τελειώσει C ή D· οθόνες εισόδου πάνω στο `docs/plan/signin-contract.md` του Β.
+Τελείωσαν και έγιναν merge: A (slice 6), B (είσοδος, server), C και D (slice 7).
+
+| Lane | clientRequestId | Δουλειά |
+|---|---|---|
+| E | `carpool-lane-e-sonnet-1` | slice 5 server, `trip-contract.md` |
+| H | `carpool-lane-h-sonnet-1` | `welcome`, `phone`, `code`, `about` |
+| review | `carpool-helium-guest-1`, `carpool-helium-signin-1` | Gemini Helium στα diffs 6 και εισόδου |
+
+Μετά: slice 5 Flutter, τα κενά του επισκέπτη (push στον οδηγό, ο δεκτός επισκέπτης στο ταξίδι, ειδοποίηση ακύρωσης), 8, 9, 10.
+
