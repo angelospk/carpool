@@ -113,6 +113,8 @@ class _GuestReqScreenState extends State<GuestReqScreen> {
   Future<void> _talk(GuestRequest g) => _run(() async {
     _open = g.id;
     final phone = await widget.api.revealGuest(g.id);
+    // Gone, or another one is on screen by now: nobody is dialled.
+    if (!mounted || _open != g.id) return;
     _phone = phone;
     _step = _Step.talked;
     await _call();

@@ -154,6 +154,8 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     final session = widget.api.session;
     final queued = (await _cache.read(trip.id))?.queued ?? const <String>[];
     for (final message in queued) {
+      // Another account now: these are not theirs to send.
+      if (session != widget.api.session) break;
       try {
         await widget.api.sendMessage(trip.id, message);
         await _cache.sent(trip.id, message);
@@ -492,8 +494,16 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => _trip = trip);
       unawaited(_keep(trip));
-    } catch (_) {
+    } on ApiException {
       // The last state is still true enough; a reload will fix it.
+    } catch (_) {
+      // No signal: a passenger gets the phone's copy, as on opening.
+      final cached = await _cache.read(widget.tripId);
+      if (!mounted || cached == null || cached.trip.role != TripRole.passenger) {
+        return;
+      }
+      setState(() => _offline = cached);
+      _retryLater();
     }
   }
 
