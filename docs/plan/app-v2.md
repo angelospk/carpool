@@ -48,7 +48,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | done |
 | 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | done (review Helium server: 1 διορθώθηκε, 3 απορρίφθηκαν) |
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | done (`internal/settle`, Go money_test, money_test.dart, e2e history_complete_rate_again) |
-| 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
+| 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | done |
 | 6 | Επισκέπτης από QR: `qr`, `guest*` | done |
 | 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | partial: μένουν οθόνες εισόδου, `offline`, κεφάλαια οδηγού |
 | 8 | Φωνή: `voice` | todo |
@@ -110,10 +110,10 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 
 | Οθόνη | Flutter | API | Migration | Test | Κατάσταση |
 |---|---|---|---|---|---|
-| welcome | auth_screens | — | — | T,E | todo |
-| phone | auth_screens | υπάρχει (OTP) | — | T,E | todo |
-| code | auth_screens | υπάρχει | — | T,E | todo |
-| about | auth_screens | signup: gender, birth date, invite | gender non_binary, birth_date | T,E,G | todo |
+| welcome | auth_screens | — | — | T,E | done: `test/ui/auth_flow_test.dart` |
+| phone | auth_screens | υπάρχει (OTP) | — | T,E | done: `test/ui/auth_flow_test.dart` |
+| code | auth_screens | υπάρχει | — | T,E | done: `test/ui/auth_flow_test.dart` |
+| about | auth_screens | signup: gender, birth date, invite | gender non_binary, birth_date | T,E,G | done: `test/ui/auth_flow_test.dart` |
 | tour | νέο tour_screen | — (άδειες στο κινητό) | — | T,E | done: `test/ui/tour_guide_test.dart` |
 | home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | done: home_test (signs, count), Go popular_places_test |
 | home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | done: home_test, contract_gaps_test |
@@ -130,8 +130,8 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | done: deal_test, Go proposal_test |
 | drive | νέο drive_screen | υπάρχει drives, asks/pending | — | T,E | done: drive_screen_test (φωνή στο slice 8) |
 | offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | done: offer_trunk_offers_test, parity_test, deep_links_and_edit_test, Go TestMyRoutesSaysTheNextDeparture |
-| car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | todo |
-| car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | todo |
+| car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
 | price | νέο price_screen | routes: `pricing_mode` + `own_price_eur` ≤ προτεινόμενη | route_templates | T,G | done: money_test.dart, e2e driver_vehicle_publish, Go money_test |
 | budget | νέο budget_screen | requests: `max_price_eur`, `free_only` | ride_requests | T,G | done: money_test.dart, e2e passenger_request_match, Go money_test |
 | onion | circle/onion_screen | `GET/PUT /v1/me/privacy`, `visibility` σε options/requests/routes | 00054, 00055 | T,E,G | done: circle_test (Flutter), e2e circle_test, Go privacy_test |
@@ -139,15 +139,15 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | notify | circle/notify_screen | `GET/POST /v1/{routes,requests}/{id}/announce` | announcements (1 ανά άτομο/ταξίδι) | T,E,G | done: circle_test, e2e driver_vehicle_publish, Go privacy_test (φωνή slice 8) |
 | prefs | circle/prefs_screen | `GET/PUT /v1/me/travel-prefs`, `ally` στο privacy | travel_prefs | T,E,G | done: circle_test, e2e circle_test, Go privacy_test (φωνή slice 8) |
 | groups | circle/groups_screen | groups + mute, `/j/{code}` | group_members.muted | T,E,G | done: circle_test, e2e circle_test, Go TestAGroupLinkShowsTheCodeAndOpensTheApp (το «Εναλλάξ με…» του δείγματος δεν έχει λειτουργία στο IDEAS· «?» ως το guide, slice 7) |
-| trip | trip_screen | υπάρχει live | — | T,E | todo |
-| point | meeting_point_screen | υπάρχει + φωτογραφία σημείου | meeting_point photo | T,G | todo |
-| board | νέο board_screen | code phrase, plate confirm | booking_codes, plate_confirmations | T,E,G | todo |
-| chat | trip_chat | υπάρχει + quick replies, expiry | — | T,E | todo |
-| safety | νέο safety_screen | `POST /v1/bookings/{id}/stop-request`, report, block υπάρχουν | — | T,G | todo |
-| net | home_screen/request_screen | υπάρχει alternatives μετά από ακύρωση | — | T,E,G | todo |
-| fetch | νέο fetch_screen | share passenger position, `come-to-you` | booking columns | T,G | todo |
-| wallet | νέο wallet_screen | `POST /v1/bookings/{id}/trust-mark` | trust_marks | T,G | todo |
-| trust | νέο trust_screen | `GET /v1/me/trust` | trust_marks | T,G | todo |
+| trip | trip_screen | υπάρχει live | — | T,E | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| point | meeting_point_screen | υπάρχει + φωτογραφία σημείου | meeting_point photo | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| board | νέο board_screen | code phrase, plate confirm | booking_codes, plate_confirmations | T,E,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| chat | trip_chat | υπάρχει + quick replies, expiry | — | T,E | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| safety | νέο safety_screen | `POST /v1/bookings/{id}/stop-request`, report, block υπάρχουν | — | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| net | home_screen/request_screen | υπάρχει alternatives μετά από ακύρωση | — | T,E,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| fetch | νέο fetch_screen | share passenger position, `come-to-you` | booking columns | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| wallet | νέο wallet_screen | `POST /v1/bookings/{id}/trust-mark` | trust_marks | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
+| trust | νέο trust_screen | `GET /v1/me/trust` | trust_marks | T,G | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
 | after | νέο after_screen | τελικό μερίδιο, πληρωμή (μόνο εμφάνιση), αγαπημένοι, ratings με καθυστέρηση | final_price_eur, payment handles | T,E,G | done: money_test.dart, parity_test, e2e history_complete_rate_again, Go money_test («Ξανά την επόμενη φορά»: ο server διαλέγει την επόμενη διαδρομή· η οθόνη «Πώς με πληρώνουν» δεν ήταν στο πρωτότυπο) |
 | trips | journeys_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
 | radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
@@ -169,7 +169,7 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | none | search/request | υπάρχει | — | T,E | done: `test/ui/bad_states_test.dart` |
 | lost | request_screen | επανάληψη με ίδιο attempt id | — | T,E | done: `test/ui/bad_states_test.dart` |
 | gone | request_screen | 409 `no_seats` + επόμενη διαδρομή | — | T,E | done: `test/ui/bad_states_test.dart` |
-| offline | trip_screen | cache στη συσκευή, σβήνει με τη λήξη | — | T,E | todo |
+| offline | trip_screen | cache στη συσκευή, σβήνει με τη λήξη | — | T,E | done: `test/ui/trip_slice_test.dart`, Go `trip_day_test` |
 
 ## Εκτός σκοπού
 
@@ -206,3 +206,4 @@ Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχν�
 Review επισκέπτη (Helium, 25/12): **διαφωνία** στο «υπόγραψε το cookie `gd`»: όποιος σβήνει το cookie παίρνει νέο, υπογεγραμμένο ή όχι. Το όριο το κρατούν IP, αριθμός και στάση. Follow-ups (nits): `Accept` λέει `no_seats` όταν η διαδρομή έπαψε να δέχεται επισκέπτες· νέα υποβολή της ίδιας φόρμας μετά από ακύρωση δίνει 500.
 Review εισόδου (Helium, 25/12): APPROVE. Nit: `Link` δίνει το ίδιο conflict και για ανενεργό λογαριασμό.
 Review ταξιδιού και ασφάλειας (Helium, 26/12): διορθώθηκαν 2 (το push ερώτησης περιμένει 5″ όταν ο οδηγός έχει κανόνες· «έρχομαι σε σένα» ξαναελέγχει ακύρωση μέσα στη συναλλαγή). **Διαφωνία** στο `Dismiss` του radar: γράφει μόνο στη δική σου αναζήτηση, και το 204/404 απαιτεί να ξέρεις ήδη τυχαίο UUID. Follow-ups (nits): `Channels{}` χωρίς εγγραφή λέει «ανοιχτό»· index στο `plate_lookups.fetched_at`.
+Για τον Άγγελο (26/12): η οθόνη ταξιδιού στέλνει τη θέση του επιβάτη κοντά στο σημείο, μόνο αν έχει ήδη δώσει άδεια τοποθεσίας, με γραμμή «Ο οδηγός βλέπει πόσο απέχεις από το σημείο.». Αν δεν το θέλεις αυτόματο, θέλει κουμπί. Ακόμα λείπουν: αλλαγή κλιματισμού σε υπάρχον αμάξι (δεν έχει API).
