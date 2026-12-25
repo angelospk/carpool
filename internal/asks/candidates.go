@@ -79,6 +79,13 @@ func (s *Service) AskNext(ctx context.Context, requestID uuid.UUID) (uuid.UUID, 
 	// the passenger can be told by how much it missed.
 	var missedCar *match.Candidate
 	ranked := match.Rank(scored)
+	misses, err := s.mismatches(ctx, req.PassengerID, candidates)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	slices.SortStableFunc(ranked, func(a, b match.Scored) int {
+		return misses[byID[a.ID].DriverID] - misses[byID[b.ID].DriverID]
+	})
 	if req.Preferred != nil {
 		slices.SortStableFunc(ranked, func(a, b match.Scored) int {
 			if a.ID == req.Preferred.String() {
@@ -98,7 +105,7 @@ func (s *Service) AskNext(ctx context.Context, requestID uuid.UUID) (uuid.UUID, 
 			missedCar = &c
 		}
 		if errors.Is(err, match.ErrPartyCapReached) || errors.Is(err, geo.ErrNoRoute) ||
-			errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) {
+			errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) || errors.Is(err, errLate) {
 			// No room, no road, or no ordering inside what this driver agreed
 			// to. All three mean the same thing here: try the next occurrence.
 			continue
@@ -248,6 +255,9 @@ type request struct {
 	Budget *float64
 }
 
+// errLate is a car that, with its stops, arrives after the passenger's limit.
+var errLate = errors.New("asks: the car arrives too late")
+
 // errOverBudget is a car whose ceiling is above what this passenger gives.
 var errOverBudget = errors.New("asks: the car costs more than the passenger gives")
 
@@ -300,6 +310,14 @@ func (s *Service) evaluate(ctx context.Context, c match.Candidate, req request) 
 	insertion, err := match.BestInsertionWithin(ctx, s.router, itin, req.Origin, req.Destination, c.Budget)
 	if err != nil {
 		return match.Insertion{}, 0, domain.Basis{}, err
+	}
+
+	ok, err := s.inTime(ctx, c.OccurrenceID, req.Destination, req.LatestArrival, delayAtDropoff(insertion))
+	if err != nil {
+		return match.Insertion{}, 0, domain.Basis{}, err
+	}
+	if !ok {
+		return match.Insertion{}, 0, domain.Basis{}, errLate
 	}
 
 	// What this passenger is carried, along this driver's road: the arc of the

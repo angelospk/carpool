@@ -1,6 +1,7 @@
 package asks
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -40,6 +41,9 @@ type Option struct {
 	Fits          bool    // false: the luggage does not go in
 	RatingAverage *float64
 	RatingCount   int
+
+	// misses is how many «καλύτερα» answers this driver differs on.
+	misses int
 }
 
 // previewLimit is how many cars a passenger is shown.
@@ -75,22 +79,26 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 		if err != nil {
 			return nil, err
 		}
+		misses, err := s.mismatches(ctx, r.PassengerID, candidates)
+		if err != nil {
+			return nil, err
+		}
 		for _, c := range candidates {
 			if seen[c.OccurrenceID] || len(out) >= previewLimit {
 				continue
 			}
-			o := Option{OccurrenceID: c.OccurrenceID, Fits: fit}
-			detour := 0.0
+			o := Option{OccurrenceID: c.OccurrenceID, Fits: fit, misses: misses[c.DriverID]}
+			var delay time.Duration
 			if s.router != nil {
 				insertion, cents, _, err := s.evaluate(ctx, c, r)
 				if errors.Is(err, match.ErrPartyCapReached) || errors.Is(err, geo.ErrNoRoute) ||
-					errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) {
+					errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) || errors.Is(err, errLate) {
 					continue
 				}
 				if err != nil {
 					return nil, err
 				}
-				detour, o.MaxPriceEUR = insertion.DetourMin, float64(cents)/100
+				delay, o.MaxPriceEUR = delayAtDropoff(insertion), float64(cents)/100
 			}
 			var departs time.Time
 			if err := s.pool.QueryRow(ctx, `
@@ -108,7 +116,7 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 				return departs.Add(time.Duration(f * float64(c.RouteMin) * float64(time.Minute)))
 			}
 			o.DepartAt = along(c.FractionOrigin).Round(time.Minute)
-			o.ArriveAt = along(c.FractionDest).Add(time.Duration(detour * float64(time.Minute))).Round(time.Minute)
+			o.ArriveAt = along(c.FractionDest).Add(delay).Round(time.Minute)
 			seen[c.OccurrenceID] = true
 			out = append(out, o)
 		}
@@ -121,7 +129,7 @@ func (s *Service) Preview(ctx context.Context, in Search) ([]Option, error) {
 			}
 			return 1
 		}
-		return a.ArriveAt.Compare(b.ArriveAt)
+		return cmp.Or(a.misses-b.misses, a.ArriveAt.Compare(b.ArriveAt))
 	})
 	return out, nil
 }

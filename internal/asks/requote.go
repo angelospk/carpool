@@ -197,6 +197,18 @@ func (s *Service) quote(
 	if err != nil {
 		return quote{}, err
 	}
+	var latest *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT latest_arrival FROM ride_requests WHERE id = $1`,
+		o.requestID).Scan(&latest); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return quote{}, fmt.Errorf("asks: reading the deadline: %w", err)
+	}
+	ok, err := s.inTime(ctx, occurrenceID, o.dropoff, latest, delayAtDropoff(ins))
+	if err != nil {
+		return quote{}, err
+	}
+	if !ok {
+		return quote{fits: false}, nil
+	}
 	q := quote{fits: true, detourMin: ins.DetourMin, detourKm: ins.DetourKm}
 	if o.tripKm == nil {
 		return q, nil

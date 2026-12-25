@@ -57,6 +57,11 @@ done AS (
 	  JOIN trip_occurrences o ON o.template_id = t.id
 	  JOIN bookings b ON b.occurrence_id = o.id AND b.status = 'completed'
 	 WHERE o.depart_earliest > $4::timestamptz - interval '30 days' AND o.depart_earliest <= $4
+	   -- One private passenger keeps the whole ride out, as on the live map.
+	   AND NOT EXISTS (
+	       SELECT 1 FROM bookings pb LEFT JOIN ride_requests rr ON rr.id = pb.request_id
+	        WHERE pb.occurrence_id = o.id AND pb.status = 'completed'
+	          AND NOT listed_openly(pb.passenger_id, rr.visibility, false))
 ),
 people AS (
 	SELECT label, count(*) AS n FROM (

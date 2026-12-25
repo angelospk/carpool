@@ -56,31 +56,39 @@ func SetTravel(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, prefs 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, `DELETE FROM travel_prefs WHERE user_id = $1`, userID); err != nil {
+	rows, err := tx.Query(ctx, `DELETE FROM travel_prefs WHERE user_id = $1 RETURNING topic`, userID)
+	if err != nil {
 		return fmt.Errorf("privacy: clearing travel: %w", err)
+	}
+	old, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("privacy: clearing travel: %w", err)
+	}
+	// A tag goes with its answer, also when the answer is only taken back.
+	for _, topic := range old {
+		seen[topic] = true
+	}
+	var stale []string
+	for topic := range seen {
+		for _, tag := range legacyTags[topic] {
+			if tag != "" {
+				stale = append(stale, tag)
+			}
+		}
+		// The keep_to_myself tag says the same thing as quiet_ride.
+		if topic == "talk" {
+			stale = append(stale, "keep_to_myself")
+		}
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM user_preferences WHERE user_id = $1 AND tag = ANY($2)`, userID, stale); err != nil {
+		return fmt.Errorf("privacy: clearing tags: %w", err)
 	}
 	for _, p := range prefs {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO travel_prefs (user_id, topic, value, must) VALUES ($1, $2, $3, $4)`,
 			userID, p.Topic, p.Value, p.Must); err != nil {
 			return fmt.Errorf("privacy: saving travel: %w", err)
-		}
-		var every []string
-		for _, tag := range legacyTags[p.Topic] {
-			if tag != "" {
-				every = append(every, tag)
-			}
-		}
-		if _, err := tx.Exec(ctx,
-			`DELETE FROM user_preferences WHERE user_id = $1 AND tag = ANY($2)`, userID, every); err != nil {
-			return fmt.Errorf("privacy: clearing tags: %w", err)
-		}
-		// The keep_to_myself tag says the same thing as quiet_ride.
-		if p.Topic == "talk" {
-			if _, err := tx.Exec(ctx,
-				`DELETE FROM user_preferences WHERE user_id = $1 AND tag = 'keep_to_myself'`, userID); err != nil {
-				return fmt.Errorf("privacy: clearing tags: %w", err)
-			}
 		}
 		if tag := legacyTags[p.Topic][p.Value]; tag != "" {
 			if _, err := tx.Exec(ctx,
