@@ -1,0 +1,119 @@
+# App v2: από το πρωτότυπο στο Flutter
+
+Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
+Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
+
+**Επόμενο βήμα:** slice 1 (θέμα, αρχική, αίτημα, οδηγώ) και, παράλληλα, το κενό «Μόνο γυναίκες».
+
+## Σειρά
+
+| Slice | Περιεχόμενο | Κατάσταση |
+|---|---|---|
+| 0 | Αυτό το σχέδιο | wip |
+| 0b | «Μόνο γυναίκες» σε όλο το αμάξι, `non_binary` (server) | todo |
+| 1 | Tokens ανοιχτό/σκούρο, γραμματοσειρές, κοινά widgets, contrast test, `home`, `request`, `drive` | todo |
+| 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | todo |
+| 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | todo |
+| 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | todo |
+| 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
+| 6 | Επισκέπτης από QR: `qr`, `guest*` | todo |
+| 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | todo |
+| 8 | Φωνή: `voice` | todo |
+
+## Αποφάσεις (τεχνικές, δικές μου)
+
+1. **Ένας κανόνας συμβατότητας στη βάση.** Συνάρτηση SQL `ride_allowed(driver, passenger, occurrence)`
+   (φύλο, σύμμαχοι, έλεγχος, στρώμα) που τη διαβάζουν `gross.go`, `waiting.go`, `miss.go`,
+   `supply.go` και `accept.go`. Στην αποδοχή τρέχει με κλειδωμένη την occurrence, άρα δύο
+   ταυτόχρονες αποδοχές δεν βάζουν ασύμβατους ανθρώπους στο ίδιο αμάξι.
+2. **Φύλο:** `female, male, other, non_binary`, `NULL` = «δεν λέω». `women_only` το ανάβει `female`
+   ή `non_binary`. `women_only_nb` = «και non-binary» (υποχρεωτικό για non_binary).
+3. **Έλεγχος ταυτότητας:** δεν υπάρχει ακόμα έγγραφος έλεγχος. «Ελεγμένος» = 3 σήματα Wallet από
+   διαφορετικούς ανθρώπους. Το φίλτρο είναι σβηστό εξ ορισμού, αλλιώς δεν βρίσκεις κανέναν.
+4. **Τιμή:** `bookings.price_eur` μένει, και γίνεται το «έως Χ €» (ταβάνι). Νέο
+   `final_price_eur`, γράφεται όταν φτάσουν. Το Expo συνεχίζει να διαβάζει `price_eur`.
+5. **Συμβατότητα Expo:** μόνο νέα προαιρετικά πεδία και νέα endpoints.
+6. **Support:** ποσά κόστους μόνο από config του server. Χωρίς config, η οθόνη δεν γράφει αριθμούς.
+7. **ΚΤΕΛ:** δεν υπάρχουν δεδομένα (issue #15). Δεν εμφανίζεται πουθενά.
+
+## Οθόνες
+
+Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν υπάρχει. Tests: `test/ui/` (T),
+`integration_test/` (E), Go `internal/` (G).
+
+| Οθόνη | Flutter | API | Migration | Test | Κατάσταση |
+|---|---|---|---|---|---|
+| welcome | auth_screens | — | — | T,E | todo |
+| phone | auth_screens | υπάρχει (OTP) | — | T,E | todo |
+| code | auth_screens | υπάρχει | — | T,E | todo |
+| about | auth_screens | signup: gender, birth date, invite | gender non_binary, birth_date | T,E,G | todo |
+| tour | νέο tour_screen | — (άδειες στο κινητό) | — | T,E | todo |
+| home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | todo |
+| home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | todo |
+| news | νέο news_screen | νέο `GET /v1/me/news` | από υπάρχοντα asks/notices | T,G | todo |
+| search | search_screen | requests: `latest_arrival`, reach, budget, pet | ride_requests στήλες | T,E,G | todo |
+| items | journey_fields | luggage + pet + αμαξίδιο | ride_requests.pet, wheelchair | T,G | todo |
+| pet | νέο pet_screen | `GET/PUT /v1/me/pet` | pets | T,G | todo |
+| options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | todo |
+| waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | todo |
+| seat | νέο seat_screen | υπάρχει | — | T,E | todo |
+| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | todo |
+| trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | todo |
+| request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | todo |
+| deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | todo |
+| drive | νέο drive_screen | υπάρχει drives, asks/pending | — | T,E | todo |
+| offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | todo |
+| car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | todo |
+| car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | todo |
+| price | νέο price_screen | routes: `pricing_mode` + `own_price_eur` ≤ προτεινόμενη | route_templates | T,G | todo |
+| budget | νέο budget_screen | requests: `max_price_eur`, `free_only` | ride_requests | T,G | todo |
+| onion | νέο onion_screen | `GET/PUT /v1/me/privacy` | user_privacy, favorites | T,E,G | todo |
+| widen | νέο widen_screen | supply: `wider_has_rides` (μόνο boolean) | — | T,G | todo |
+| notify | νέο notify_screen | `POST /v1/{routes,requests}/{id}/announce` | announcements (1 ανά άτομο/ταξίδι) | T,G | todo |
+| prefs | profile_screen | preferences + ally + «απαραίτητο/καλύτερα» | user_preferences | T,G | todo |
+| groups | νέο groups_screen | υπάρχει groups + link/QR join | — | T,E,G | todo |
+| trip | trip_screen | υπάρχει live | — | T,E | todo |
+| point | meeting_point_screen | υπάρχει + φωτογραφία σημείου | meeting_point photo | T,G | todo |
+| board | νέο board_screen | code phrase, plate confirm | booking_codes, plate_confirmations | T,E,G | todo |
+| chat | trip_chat | υπάρχει + quick replies, expiry | — | T,E | todo |
+| safety | νέο safety_screen | `POST /v1/bookings/{id}/stop-request`, report, block υπάρχουν | — | T,G | todo |
+| net | home_screen/request_screen | υπάρχει alternatives μετά από ακύρωση | — | T,E,G | todo |
+| fetch | νέο fetch_screen | share passenger position, `come-to-you` | booking columns | T,G | todo |
+| wallet | νέο wallet_screen | `POST /v1/bookings/{id}/trust-mark` | trust_marks | T,G | todo |
+| trust | νέο trust_screen | `GET /v1/me/trust` | trust_marks | T,G | todo |
+| after | νέο after_screen | τελικό μερίδιο, πληρωμή (μόνο εμφάνιση), αγαπημένοι, ratings με καθυστέρηση | final_price_eur, payment handles | T,E,G | todo |
+| trips | journeys_screen | υπάρχει | — | T,E | todo |
+| radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | todo |
+| shared | shared_route_screen | υπάρχει | — | T,E | todo |
+| me | profile_screen | υπάρχει + σύνοψη ρυθμίσεων | — | T | todo |
+| rules | νέο rules_screen | `GET/PUT /v1/me/rules`, αξιολόγηση σε νέο ask | answer_rules | T,G | todo |
+| music | νέο music_screen | `PUT /v1/me/music` (κείμενο/είδη) | users.music | T,G | todo |
+| channels | νέο channels_screen | υπάρχει social + επιλογή ορατότητας | users στήλες | T,G | todo |
+| contact | νέο contact_screen | `GET/PUT /v1/me/safety-contact`, SMS από το κινητό | safety_contacts | T,G | todo |
+| voice | νέο voice_sheet | — (αναγνώριση στη συσκευή) | — | T | todo |
+| support | νέο support_screen | `GET /v1/support` (κόστη από config) | — | T,G | todo |
+| guide | νέο guide_screen | — | — | T | todo |
+| chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | todo |
+| qr | server web page | `GET /s/{stop}` | stops | G | todo |
+| guest | server web page | `GET /s/{stop}` λίστα | — | G | todo |
+| guest-ask | server web page | `POST /s/{stop}/code`, `/request` | guest_requests | G | todo |
+| guest-wait | server web page | `GET /g/{token}` | guest_requests | G | todo |
+| guest-req | νέο guest_request_screen | `GET/POST /v1/guest-requests/{id}` (reveal με log) | guest_reveals | T,G | todo |
+| none | search/request | υπάρχει | — | T,E | todo |
+| lost | request_screen | επανάληψη με ίδιο attempt id | — | T,E | todo |
+| gone | request_screen | 409 `no_seats` + επόμενη διαδρομή | — | T,E | todo |
+| offline | trip_screen | cache στη συσκευή, σβήνει με τη λήξη | — | T,E | todo |
+
+## Εκτός σκοπού
+
+`ΜΕΤΑ`/`ΟΧΙ` στο IDEAS: παιχνίδια, βοηθός ταξιδιού, διαδρομή-έκπληξη, επαφές κινητού, σάρωση
+του Share the Ride, αναμνηστική φωτογραφία, υποστηρικτής με ξεκλείδωμα.
+
+Θέλουν λογαριασμούς ή έγκριση του Άγγελου (χτίζουμε ως εκεί με fake): πραγματικός πάροχος SMS,
+Firebase (push), Google/Apple login, πραγματικές δωρεές/πληρωμές και αγορές store, δημοσίευση στα
+stores, έγκριση νομικού κειμένου (επισκέπτες, ανήλικοι, φίλτρο φύλου, λογαριασμός στο τέλος),
+άδεια χώρου για τα QR, δοκιμή ελληνικής αναγνώρισης φωνής σε αληθινά κινητά μέσα σε αμάξι.
+
+## Ανοιχτά ευρήματα
+
+(κανένα ακόμα)
