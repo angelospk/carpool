@@ -287,6 +287,8 @@ func UpdateRouteTemplateAt(ctx context.Context, pool *pgxpool.Pool, templateID u
 				 WHERE o.template_id = $1 AND o.status = 'scheduled' AND o.depart_earliest > $2
 				   AND (EXISTS (SELECT 1 FROM bookings b
 				                 WHERE b.occurrence_id = o.id AND b.status = 'confirmed')
+				     OR EXISTS (SELECT 1 FROM guest_requests g
+				                 WHERE g.booked_id = o.id AND g.status = 'accepted')
 				     OR EXISTS (SELECT 1 FROM asks a
 				                 WHERE a.occurrence_id = o.id AND a.status = 'pending')))`,
 			templateID, now).Scan(&locked); err != nil {

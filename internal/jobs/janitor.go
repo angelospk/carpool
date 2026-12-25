@@ -97,6 +97,8 @@ func rules() []rule {
 	}
 
 	return []rule{
+		{"guest requests", batch("guest_requests", `t.status <> 'accepted' AND `+guestOver)},
+		{"guest phones", guestScrub},
 		// Live positions are meant to be gone when the sharing stops. The app
 		// deletes its own row when it stops, and a trip that ends does too; this
 		// is for the phone that died on the way. An hour is past any update the

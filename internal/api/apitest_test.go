@@ -23,6 +23,7 @@ import (
 	"carpool/internal/drives"
 	"carpool/internal/geo"
 	"carpool/internal/groups"
+	"carpool/internal/guest"
 	"carpool/internal/invites"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
@@ -127,6 +128,7 @@ func newHarnessDeps(t *testing.T, devMode bool, matcher func(*asks.Service) *ask
 		Account:       account.NewService(pool, c),
 		Drivers:       drivers.NewService(pool, c),
 		Moderation:    moderation.NewService(pool, c),
+		Guest:         &guest.Service{Pool: pool, Clock: c, Location: testLocation()},
 	}
 	if tweak != nil {
 		tweak(&deps)

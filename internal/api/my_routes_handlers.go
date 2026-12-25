@@ -106,6 +106,8 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		           AND o.status <> 'cancelled'
 		           AND (EXISTS (SELECT 1 FROM bookings b
 		                         WHERE b.occurrence_id = o.id AND b.status = 'confirmed')
+		             OR EXISTS (SELECT 1 FROM guest_requests g
+		                         WHERE g.booked_id = o.id AND g.status = 'accepted')
 		             OR EXISTS (SELECT 1 FROM asks a
 		                         WHERE a.occurrence_id = o.id AND a.status = 'pending'))),
 		       rt.share_opens, rt.nudge_when_leaving,
@@ -276,6 +278,8 @@ func (d Deps) cancelEmptyDepartures(ctx context.Context, routeID uuid.UUID) erro
 		   AND o.depart_earliest > $2
 		   AND NOT EXISTS (SELECT 1 FROM bookings b
 		                    WHERE b.occurrence_id = o.id AND b.status = 'confirmed')
+		   AND NOT EXISTS (SELECT 1 FROM guest_requests g
+		                    WHERE g.booked_id = o.id AND g.status = 'accepted')
 		   AND NOT EXISTS (SELECT 1 FROM asks a
 		                    WHERE a.occurrence_id = o.id AND a.status = 'pending')`,
 		routeID, d.now()); err != nil {

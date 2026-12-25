@@ -49,8 +49,8 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | done (review Helium server: 1 διορθώθηκε, 3 απορρίφθηκαν) |
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | done (`internal/settle`, Go money_test, money_test.dart, e2e history_complete_rate_again) |
 | 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
-| 6 | Επισκέπτης από QR: `qr`, `guest*` | todo |
-| 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | todo |
+| 6 | Επισκέπτης από QR: `qr`, `guest*` | done |
+| 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | partial: μένουν οθόνες εισόδου, `offline`, κεφάλαια οδηγού |
 | 8 | Φωνή: `voice` | todo |
 | 9 | Δίχτυ ασφαλείας (E πριν το 3) | wip: E done (`testdb` με template, `go test ./internal/...` σε 44″ από ~70′) |
 | 10 | Cutover: φεύγει το Expo | todo |
@@ -95,7 +95,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 Expo:** δείχνει το ταβάνι αντί για σταθερή τιμή. Ποτέ μικρότερο από ό,τι θα πληρώσει, και γράφεται στο PR.
 
 **Επισκέπτες (slice 6).** Token με hash, τηλέφωνο φανερό μόνο στον οδηγό που πάτησε να μιλήσει
-(εγγραφή σε `guest_reveals`), ένα ανοιχτό αίτημα και λίγα SMS τη μέρα ανά αριθμό, janitor σβήνει την
+(εγγραφή σε `guest_reveals`), ένα ανοιχτό αίτημα και όρια τη μέρα (χωρίς SMS, τετραψήφιος κωδικός), janitor σβήνει την
 επόμενη μέρα εκτός αν υπάρχει αναφορά.
 
 **Migrations** (μόνο προσθήκες, κάθε slice τη δική του, με down): 00049 φύλο/`ride_allowed` ·
@@ -117,7 +117,7 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | tour | νέο tour_screen | — (άδειες στο κινητό) | — | T,E | done: `test/ui/tour_guide_test.dart` |
 | home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | done: home_test (signs, count), Go popular_places_test |
 | home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | done: home_test, contract_gaps_test |
-| news | νέο news_screen | νέο `GET /v1/me/news` | από υπάρχοντα asks/notices | T,G | todo |
+| news | νέο news_screen | νέο `GET /v1/me/news` | από υπάρχοντα asks/notices | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | search | search_screen | requests: `latest_arrival`, reach, budget, pet | ride_requests στήλες | T,E,G | done: auth_search_test, journey_fields_test, e2e passenger_request_match, Go search_options_test |
 | items | journey_fields | luggage + pet + αμαξίδιο | ride_requests.pet, wheelchair | T,G | done: items_pet_test, Go search_options_test |
 | pet | νέο pet_screen | `GET/PUT /v1/me/pet` | pets | T,G | done: items_pet_test, Go search_options_test |
@@ -150,22 +150,22 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | trust | νέο trust_screen | `GET /v1/me/trust` | trust_marks | T,G | todo |
 | after | νέο after_screen | τελικό μερίδιο, πληρωμή (μόνο εμφάνιση), αγαπημένοι, ratings με καθυστέρηση | final_price_eur, payment handles | T,E,G | done: money_test.dart, parity_test, e2e history_complete_rate_again, Go money_test («Ξανά την επόμενη φορά»: ο server διαλέγει την επόμενη διαδρομή· η οθόνη «Πώς με πληρώνουν» δεν ήταν στο πρωτότυπο) |
 | trips | journeys_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
-| radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | todo |
+| radar | νέο radar_screen | `GET/POST/DELETE /v1/me/watches` | ride_watches, watch_hits | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | shared | shared_route_screen | υπάρχει | — | T,E | done: `test/ui/journey_history_test.dart`, `integration_test/` |
-| me | profile_screen | υπάρχει + σύνοψη ρυθμίσεων | — | T | todo |
-| rules | νέο rules_screen | `GET/PUT /v1/me/rules`, αξιολόγηση σε νέο ask | answer_rules | T,G | todo |
-| music | νέο music_screen | `PUT /v1/me/music` (κείμενο/είδη) | users.music | T,G | todo |
-| channels | νέο channels_screen | υπάρχει social + επιλογή ορατότητας | users στήλες | T,G | todo |
-| contact | νέο contact_screen | `GET/PUT /v1/me/safety-contact`, SMS από το κινητό | safety_contacts | T,G | todo |
+| me | profile_screen | υπάρχει + σύνοψη ρυθμίσεων | — | T | partial: `me_screens_test.dart` (χωρίς θέμα, φωνή, εμπιστοσύνη) |
+| rules | νέο rules_screen | `GET/PUT /v1/me/rules`, αξιολόγηση σε νέο ask | answer_rules | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
+| music | νέο music_screen | `PUT /v1/me/music` (κείμενο/είδη) | users.music | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
+| channels | νέο channels_screen | υπάρχει social + επιλογή ορατότητας | users στήλες | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
+| contact | νέο contact_screen | `GET/PUT /v1/me/safety-contact`, SMS από το κινητό | safety_contacts | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | voice | νέο voice_sheet | — (αναγνώριση στη συσκευή) | — | T | todo |
-| support | νέο support_screen | `GET /v1/support` (κόστη από config) | — | T,G | todo |
+| support | νέο support_screen | `GET /v1/support` (κόστη από config) | — | T,G | done: `me_screens_test.dart`, `internal/api/me_screens_test.go` |
 | guide | νέο guide_screen | — | — | T | partial: `test/ui/tour_guide_test.dart`, 4 κεφάλαια |
 | chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | partial: `test/ui/tour_guide_test.dart`, 4 κεφάλαια |
-| qr | server web page | `GET /s/{stop}` | stops | G | todo |
-| guest | server web page | `GET /s/{stop}` λίστα | — | G | todo |
-| guest-ask | server web page | `POST /s/{stop}/code`, `/request` | guest_requests | G | todo |
-| guest-wait | server web page | `GET /g/{token}` | guest_requests | G | todo |
-| guest-req | νέο guest_request_screen | `GET/POST /v1/guest-requests/{id}` (reveal με log) | guest_reveals | T,G | todo |
+| qr | operator CLI (`cmd/guest-stop`) | `GET /s/{stop}` | guest_stops | G | done: Go guest_test (poster) |
+| guest | server web page | `GET /s/{stop}` λίστα | — | G | done: Go guest_test (χωρίς ΚΤΕΛ, issue #15) |
+| guest-ask | server web page | `GET/POST /s/{stop}/ask` | guest_requests | G | done: Go guest_test |
+| guest-wait | server web page | `GET /g/{token}` | guest_requests | G | done: Go guest_test |
+| guest-req | guest/guest_req_screen | `GET /v1/guest/requests`, `POST …/{id}/reveal, /accept, /decline` | guest_reveals | T,E,G | done: guest_req_test, e2e driver_accept_decline_refusals, Go guest_test |
 | none | search/request | υπάρχει | — | T,E | done: `test/ui/bad_states_test.dart` |
 | lost | request_screen | επανάληψη με ίδιο attempt id | — | T,E | done: `test/ui/bad_states_test.dart` |
 | gone | request_screen | 409 `no_seats` + επόμενη διαδρομή | — | T,E | done: `test/ui/bad_states_test.dart` |

@@ -19,6 +19,7 @@ import (
 	"carpool/internal/drives"
 	"carpool/internal/geo"
 	"carpool/internal/groups"
+	"carpool/internal/guest"
 	"carpool/internal/invites"
 	"carpool/internal/jobs"
 	"carpool/internal/live"
@@ -66,6 +67,8 @@ type Deps struct {
 	// Moderation files complaints, works the queue and carries out what is
 	// decided — including the cascade that a suspension is.
 	Moderation *moderation.Service
+	// Guest handles anonymous requests from stop QR pages.
+	Guest *guest.Service
 
 	// PhoneChange moves an account to another number, which is a change of
 	// credential rather than of profile: see internal/auth/phone_change.go.
@@ -192,6 +195,9 @@ func NewRouter(deps Deps) http.Handler {
 		// A route link, as tapped in a chat. Outside /v1 because it is a page
 		// for a person, not an API for the app.
 		r.With(public.middleware).Get("/r/{token}", deps.handleRoutePage)
+		if deps.Guest != nil {
+			deps.guestPageRoutes(r.With(public.middleware))
+		}
 		// A group's join link and QR.
 		r.With(public.middleware).Get("/j/{code}", deps.handleGroupPage)
 		// A passenger's trip link, opened by their family.
@@ -254,6 +260,12 @@ func NewRouter(deps Deps) http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireAuth(deps.Issuer, deps.Pool))
+			if deps.Guest != nil {
+				r.Get("/guest/requests", deps.handleGuestPending)
+				r.Post("/guest/requests/{id}/reveal", deps.handleGuestReveal)
+				r.Post("/guest/requests/{id}/accept", deps.handleGuestAccept)
+				r.Post("/guest/requests/{id}/decline", deps.handleGuestDecline)
+			}
 
 			r.Get("/me", deps.handleGetMe)
 			r.Patch("/me", deps.handlePatchMe)

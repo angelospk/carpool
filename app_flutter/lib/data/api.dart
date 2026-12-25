@@ -12,6 +12,8 @@ import 'money.dart';
 
 export 'money.dart';
 
+part 'guest.dart';
+
 /// The session tokens, as the app keeps them.
 abstract class TokenStore {
   Future<({String access, String refresh})?> read();
