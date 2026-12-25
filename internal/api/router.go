@@ -113,13 +113,8 @@ type Deps struct {
 	// Support is what running the app costs, from the deployment's settings.
 	Support Support
 
-	// WebDir holds the Expo web build, served under /app. Empty means there is
-	// none, and neither the landing page nor a route link offers it.
-	WebDir string
-
 	// DevMode relaxes things that must stay strict in a deployment: OTP codes
-	// go to the log instead of an SMS, and the browser is allowed to call this
-	// API cross-origin so the Expo web build can be used for testing.
+	// go to the log instead of an SMS.
 	DevMode bool
 
 	// DevOTPLogOnly keeps a DEV_MODE server's codes in its log instead of the
@@ -140,9 +135,6 @@ func NewRouter(deps Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(logServerErrors)
 	r.Use(middleware.Recoverer)
-	if deps.DevMode {
-		r.Use(devCORS)
-	}
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "the requested resource does not exist")
@@ -161,17 +153,10 @@ func NewRouter(deps Deps) http.Handler {
 	// Lets Android hand https route links straight to the app once installed.
 	r.Get("/.well-known/assetlinks.json", deps.handleAssetLinks)
 	r.Head("/.well-known/assetlinks.json", deps.handleAssetLinks)
-	if deps.WebDir != "" {
-		app := webApp(deps.WebDir)
-		toApp := http.RedirectHandler("/app/", http.StatusMovedPermanently).ServeHTTP
-		r.Get("/app", toApp)
-		r.Head("/app", toApp)
-		r.Get("/app/*", app)
-		r.Head("/app/*", app)
-		// Browsers ask the root for it on every page, the landing included.
-		icon := favicon(deps.WebDir)
-		r.Get("/favicon.ico", icon)
-		r.Head("/favicon.ico", icon)
+	// Where the web build used to be; old links still point there.
+	for _, p := range []string{"/app", "/app/*"} {
+		r.Get(p, handleOldWebApp)
+		r.Head(p, handleOldWebApp)
 	}
 	// Twenty messages a minute is a conversation typed fast. Each one is a push
 	// on somebody's phone, and nothing else stopped forty in two seconds.
