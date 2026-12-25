@@ -198,9 +198,10 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('20:15–21:15'), findsOneWidget);
+      expect(find.text('Φεύγω 20:15 έως 21:15'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('journey-day-tomorrow')));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
       await _tap(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
@@ -233,6 +234,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
+      await _tap(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
       await _tap(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;

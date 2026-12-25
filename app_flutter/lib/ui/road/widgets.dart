@@ -526,3 +526,114 @@ class PlateBadge extends StatelessWidget {
         ),
       );
 }
+
+/// One of a few choices in a line.
+class RoadChip extends StatelessWidget {
+  const RoadChip(this.label, {super.key, required this.on, required this.onTap});
+
+  final String label;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Road.of(context);
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? r.blue : r.fill,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: on ? Colors.white : r.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// − value +, on round buttons.
+class RoadStepper extends StatelessWidget {
+  const RoadStepper({
+    super.key,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.less,
+    required this.more,
+    required this.onChanged,
+  });
+
+  final int value;
+  final int min;
+  final int max;
+  final String less;
+  final String more;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Road.of(context);
+    final change = onChanged;
+    Widget button(String icon, String tooltip, int to) => IconButton(
+          tooltip: tooltip,
+          style: IconButton.styleFrom(
+              backgroundColor: r.fill, minimumSize: const Size.square(44)),
+          onPressed:
+              change == null || to < min || to > max ? null : () => change(to),
+          icon: RoadIcon(icon, size: 20),
+        );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button('Minus', less, value - 1),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 36),
+          child: Text('$value',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  fontFamily: Road.condensed,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700)),
+        ),
+        button('Plus', more, value + 1),
+      ],
+    );
+  }
+}
+
+/// The one filled button of a screen, pinned under the content.
+class RoadFooter extends StatelessWidget {
+  const RoadFooter({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+}

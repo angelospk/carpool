@@ -66,6 +66,10 @@ type GrossQuery struct {
 	// rather than the database's so that the filter and the code that acts on it
 	// agree about the time, which is also what lets a test move it.
 	Now time.Time
+	// Pet says an animal comes along: a driver who takes none is left out.
+	Pet bool
+	// LatestArrival, when set, leaves out a car that gets to the drop-off later.
+	LatestArrival *time.Time
 }
 
 // Candidate is an occurrence that survived the gross filter.
@@ -282,6 +286,7 @@ WITH cand AS (
 	       o.seats_free        AS seats_free,
 	       o.itinerary_version AS itinerary_version,
 	       d.notify_radius_km  AS notify_radius_km,
+	       o.depart_earliest   AS depart_earliest,
 	       o.allow_stops       AS allow_stops,
 	       o.detour_km         AS detour_km,
 	       o.detour_min        AS detour_min,
@@ -353,6 +358,7 @@ WITH cand AS (
 	  -- The whole car, including already booked passengers, must satisfy every
 	  -- women-only preference. The same function is used at admission.
 	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id))
+	  AND pet_allowed(t.driver_id, $14::boolean)
 	  -- A route offered to one group is offered to its live members and nobody
 	  -- else. Without a passenger there is nobody to be a member, so it is not
 	  -- offered at all. Inside the filter for the same reason as the two below.
@@ -368,7 +374,7 @@ WITH cand AS (
 	  AND ($12::uuid IS NULL OR o.id = $12::uuid)
 ), located AS (
 	SELECT occurrence_id, driver_id, route_km, route_min, seats_free, itinerary_version,
-	       allow_stops, detour_km, detour_min, drive_set_at, drive_detour_min, from_at, from_f,
+	       allow_stops, detour_km, detour_min, drive_set_at, drive_detour_min, from_at, from_f, depart_earliest,
 	       ST_LineLocatePoint(route_geom, ST_ClosestPoint(route_geom, $1)) AS f_o,
 	       ST_LineLocatePoint(route_geom, ST_ClosestPoint(route_geom, $2)) AS f_d,
 	       ST_Distance(route_geom::geography, $1::geography) AS walk_m
@@ -384,6 +390,9 @@ WHERE f_o < f_d
   -- the scheduled window cannot express: the passenger is there first and is
   -- still there when it comes. Without a drive the window overlap above is all
   -- there is to go on, and it stays the whole test.
+  -- "Να φτάσω έως": where the driver's road puts the car at the drop-off.
+  AND ($15::timestamptz IS NULL
+       OR depart_earliest + f_d * route_min * interval '1 minute' <= $15::timestamptz)
   AND (drive_set_at IS NULL OR ` + DriveReady("from_at", "route_min", "(f_o - from_f)", "walk_m", "GREATEST($3, $13)", "$4", DriveLateBy("")) + `)
 ORDER BY (f_d - f_o) * route_km DESC, occurrence_id
 LIMIT $8
@@ -454,6 +463,8 @@ func grossArgs(q GrossQuery) []any {
 		request,                  // $11
 		q.Target,                 // $12
 		q.Now,                    // $13
+		q.Pet,                    // $14
+		q.LatestArrival,          // $15
 	}
 }
 

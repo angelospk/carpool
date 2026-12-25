@@ -517,6 +517,7 @@ class RequestStatus {
     this.bookingId,
     this.occurrenceId,
     this.serverTime,
+    this.asked = const [],
   });
 
   factory RequestStatus.fromJson(Map<String, dynamic> json) => RequestStatus(
@@ -537,6 +538,10 @@ class RequestStatus {
     bookingId: json['booking_id'] as String?,
     occurrenceId: json['occurrence_id'] as String?,
     serverTime: _tn(json['server_time']),
+    asked: [
+      for (final a in (json['asked'] as List? ?? const []))
+        AskedDriver.fromJson(_m(a)),
+    ],
   );
 
   /// A place name, or [fallback] when the server sent none.
@@ -562,6 +567,9 @@ class RequestStatus {
   final String? bookingId;
   final String? occurrenceId;
   final DateTime? serverTime;
+
+  /// Who was asked, oldest first.
+  final List<AskedDriver> asked;
 
   Place? get originPlace => originLat != null && originLon != null
       ? Place(
@@ -1159,4 +1167,150 @@ class PopularPlace {
 
   Place get place =>
       Place(id: 'popular-$label', name: label, area: '', lat: lat, lon: lon);
+}
+
+/// What somebody is bringing, as the items screen counts it.
+class Things {
+  const Things({
+    this.pack = 0,
+    this.carry = 0,
+    this.suitcase = 0,
+    this.bulky = 0,
+    this.pet = false,
+    this.wheelchair = false,
+  });
+
+  final int pack;
+  final int carry;
+  final int suitcase;
+  final int bulky;
+  final bool pet;
+  final bool wheelchair;
+
+  /// What goes in the boot: a rucksack stays at the feet.
+  int get bootCount => carry + suitcase + bulky;
+
+  /// The biggest thing, which is what a driver says they can take.
+  String get luggage => bulky > 0
+      ? 'bulky'
+      : suitcase > 0
+          ? 'suitcase'
+          : carry > 0
+              ? 'cabin'
+              : 'none';
+}
+
+/// A journey as the search sends it.
+class JourneyQuery {
+  const JourneyQuery({
+    required this.origin,
+    required this.destination,
+    required this.windowStart,
+    required this.windowEnd,
+    required this.seats,
+    this.things = const Things(),
+    this.latestArrival,
+  });
+
+  final Place origin;
+  final Place destination;
+  final DateTime windowStart;
+  final DateTime windowEnd;
+  final int seats;
+  final Things things;
+  final DateTime? latestArrival;
+
+  Map<String, dynamic> toJson() => {
+        'origin_lon': origin.lon,
+        'origin_lat': origin.lat,
+        'destination_lon': destination.lon,
+        'destination_lat': destination.lat,
+        'origin_label': origin.name,
+        'destination_label': destination.name,
+        'window_start': windowStart.toUtc().toIso8601String(),
+        'window_end': windowEnd.toUtc().toIso8601String(),
+        'seats': seats,
+        if (things.bootCount > 0) 'luggage': things.luggage,
+        if (things.bootCount > 0) 'luggage_count': things.bootCount.clamp(1, 4),
+        if (things.pet) 'pet': true,
+        if (latestArrival != null) 'latest_arrival': latestArrival!.toUtc().toIso8601String(),
+      };
+}
+
+/// One car that could take a journey. Nobody is named before they are asked.
+class CarOption {
+  const CarOption({
+    required this.occurrenceId,
+    required this.departAt,
+    required this.arriveAt,
+    required this.fits,
+    this.maxPriceEur,
+    this.ratingAverage,
+    this.ratingCount = 0,
+  });
+
+  factory CarOption.fromJson(Map<String, dynamic> json) => CarOption(
+        occurrenceId: json['occurrence_id'] as String,
+        departAt: _t(json['depart_at']),
+        arriveAt: _t(json['arrive_at']),
+        fits: json['fits'] as bool? ?? true,
+        maxPriceEur: _dn(json['max_price_eur']),
+        ratingAverage: _dn(json['rating_average']),
+        ratingCount: (json['rating_count'] as num?)?.toInt() ?? 0,
+      );
+
+  final String occurrenceId;
+  final DateTime departAt;
+  final DateTime arriveAt;
+
+  /// The most the seat costs; null is free.
+  final double? maxPriceEur;
+  final bool fits;
+  final double? ratingAverage;
+  final int ratingCount;
+}
+
+/// The card of the animal that travels with somebody.
+class Pet {
+  const Pet({
+    required this.species,
+    required this.size,
+    this.name = '',
+    this.caged = false,
+    this.note = '',
+  });
+
+  factory Pet.fromJson(Map<String, dynamic> json) => Pet(
+        species: json['species'] as String? ?? 'other',
+        size: json['size'] as String? ?? 'small',
+        name: json['name'] as String? ?? '',
+        caged: json['caged'] as bool? ?? false,
+        note: json['note'] as String? ?? '',
+      );
+
+  /// `dog`, `cat` or `other`.
+  final String species;
+
+  /// `small`, `medium` or `large`.
+  final String size;
+  final String name;
+  final bool caged;
+  final String note;
+
+  Map<String, dynamic> toJson() =>
+      {'species': species, 'size': size, 'name': name, 'caged': caged, 'note': note};
+}
+
+/// One driver a request was put to, without a name.
+class AskedDriver {
+  const AskedDriver({required this.status, required this.departAt});
+
+  factory AskedDriver.fromJson(Map<String, dynamic> json) => AskedDriver(
+        status: json['status'] as String? ?? 'pending',
+        departAt: _t(json['depart_at']),
+      );
+
+  /// `pending`, `accepted`, `declined`, `expired` or `cancelled`.
+  final String status;
+  final DateTime departAt;
 }

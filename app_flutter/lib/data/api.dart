@@ -829,31 +829,43 @@ class Api {
     return [for (final p in _list(body, 'places')) Place.fromJson(p)];
   }
 
-  Future<CreateRequestResult> createRequest({
-    required Place origin,
-    required Place destination,
-    required DateTime windowStart,
-    required DateTime windowEnd,
-    required int seats,
+  /// The cars that could take [journey], asking nobody.
+  Future<List<CarOption>> options(JourneyQuery journey) async {
+    final body = await _call('POST', '/v1/options', body: journey.toJson());
+    return [for (final o in _list(body, 'options')) CarOption.fromJson(o)];
+  }
+
+  /// Asks for a seat. [preferOccurrenceId] is the car picked from the options:
+  /// it is asked first, not alone.
+  Future<CreateRequestResult> createRequest(
+    JourneyQuery journey, {
+    String? preferOccurrenceId,
   }) async {
     final body = _map(
       await _call(
         'POST',
         '/v1/requests',
         body: {
-          'origin_lon': origin.lon,
-          'origin_lat': origin.lat,
-          'destination_lon': destination.lon,
-          'destination_lat': destination.lat,
-          'origin_label': origin.name,
-          'destination_label': destination.name,
-          'window_start': windowStart.toUtc().toIso8601String(),
-          'window_end': windowEnd.toUtc().toIso8601String(),
-          'seats': seats,
+          ...journey.toJson(),
+          if (journey.things.wheelchair) 'wheelchair': true,
+          'prefer_occurrence_id': ?preferOccurrenceId,
         },
       ),
     );
     return CreateRequestResult.fromJson(body);
+  }
+
+  Future<Pet?> pet() async {
+    final pet = _map(await _call('GET', '/v1/me/pet'))['pet'];
+    return pet is Map<String, dynamic> ? Pet.fromJson(pet) : null;
+  }
+
+  Future<void> savePet(Pet pet) async {
+    await _call('PUT', '/v1/me/pet', body: pet.toJson());
+  }
+
+  Future<void> deletePet() async {
+    await _call('DELETE', '/v1/me/pet');
   }
 
   Future<List<OpenRequest>> myRequests() async {

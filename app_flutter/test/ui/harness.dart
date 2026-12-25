@@ -29,6 +29,12 @@ class NoContent {
   const NoContent();
 }
 
+/// What a screen reads on the way that most tests say nothing about.
+const Map<String, Object> _quiet = {
+  'POST /v1/options': {'options': <Object>[]},
+  'GET /v1/me/pet': {'pet': null},
+};
+
 /// An Api whose server is a table of "METHOD /path" → JSON, recording calls.
 ///
 /// A key in [holds] answers only once its completer completes, to catch what
@@ -49,7 +55,7 @@ class NoContent {
       queries[key] = req.url.query;
       bodies[key] = req.body.isEmpty ? null : jsonDecode(req.body);
       await holds[key]?.future;
-      final body = routes[key];
+      final body = routes[key] ?? _quiet[key];
       if (body == null) return http.Response('{"error":{"code":"not_found","message":"x"}}', 404);
       if (body is Fail) {
         return http.Response('{"error":{"code":"${body.code}","message":"x"}}', body.status,

@@ -54,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Αλεξανδρούπολη'), findsOneWidget);
     expect(find.text('Φέρες'), findsOneWidget);
-    expect(find.text('Ζήτησε θέση'), findsOneWidget);
+    expect(find.text('Δες επιλογές'), findsOneWidget);
   });
 
   testWidgets('Request waiting shows driver name and departure', (tester) async {
@@ -125,6 +125,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Coordinates preserved -> CTA is immediately enabled and submits the same places.
+    await tester.tap(find.text('Δες επιλογές'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ζήτησε θέση'));
     await tester.pumpAndSettle();
     final sent = expiredServer.bodies['POST /v1/requests'] as Map<String, dynamic>?;

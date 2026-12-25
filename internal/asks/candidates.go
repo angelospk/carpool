@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -76,7 +77,19 @@ func (s *Service) AskNext(ctx context.Context, requestID uuid.UUID) (uuid.UUID, 
 	// The first car that passes but whose driver does not take the detour, so
 	// the passenger can be told by how much it missed.
 	var missedCar *match.Candidate
-	for _, cand := range match.Rank(scored) {
+	ranked := match.Rank(scored)
+	if req.Preferred != nil {
+		slices.SortStableFunc(ranked, func(a, b match.Scored) int {
+			if a.ID == req.Preferred.String() {
+				return -1
+			}
+			if b.ID == req.Preferred.String() {
+				return 1
+			}
+			return 0
+		})
+	}
+	for _, cand := range ranked {
 		c := byID[cand.ID]
 
 		insertion, price, basis, err := s.evaluate(ctx, c, req)
@@ -223,6 +236,11 @@ type request struct {
 	// Weekend marks a request made from a weekend plan, which the matcher
 	// never asks anybody about.
 	Weekend bool
+	// Pet and LatestArrival are what the search said; see match.GrossQuery.
+	Pet           bool
+	LatestArrival *time.Time
+	// Preferred is the car the passenger picked from the list: tried first.
+	Preferred *uuid.UUID
 }
 
 func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error) {
@@ -232,14 +250,16 @@ func (s *Service) loadRequest(ctx context.Context, id uuid.UUID) (request, error
 		       ST_X(rr.origin), ST_Y(rr.origin), ST_X(rr.destination), ST_Y(rr.destination),
 		       rr.window_start, rr.window_end, rr.seats, rr.status, rr.target_occurrence_id,
 		       ST_Distance(rr.origin::geography, rr.destination::geography) / 1000,
-		       rr.luggage, rr.luggage_count, u.status, rr.weekend_plan_id IS NOT NULL
+		       rr.luggage, rr.luggage_count, u.status, rr.weekend_plan_id IS NOT NULL,
+		       rr.pet, rr.latest_arrival, rr.preferred_occurrence_id
 		FROM ride_requests rr
 		JOIN users u ON u.id = rr.passenger_id
 		WHERE rr.id = $1`, id).Scan(
 		&r.ID, &r.PassengerID,
 		&r.Origin.Lon, &r.Origin.Lat, &r.Destination.Lon, &r.Destination.Lat,
 		&r.WindowStart, &r.WindowEnd, &r.Seats, &r.Status, &r.Target, &r.RequestKm,
-		&r.Luggage, &r.LuggageCount, &r.PassengerStatus, &r.Weekend)
+		&r.Luggage, &r.LuggageCount, &r.PassengerStatus, &r.Weekend,
+		&r.Pet, &r.LatestArrival, &r.Preferred)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return request{}, ErrNoCandidates
 	}

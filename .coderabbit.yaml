@@ -1,0 +1,6 @@
+# Paid reviews only when asked for by hand (`@coderabbitai review`).
+reviews:
+  auto_review:
+    enabled: false
+    drafts: false
+    auto_incremental_review: false

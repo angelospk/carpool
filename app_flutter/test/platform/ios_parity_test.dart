@@ -170,7 +170,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(
           tester
-              .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+              .widget<ListView>(find.byType(ListView))
               .keyboardDismissBehavior,
           ScrollViewKeyboardDismissBehavior.onDrag,
         );

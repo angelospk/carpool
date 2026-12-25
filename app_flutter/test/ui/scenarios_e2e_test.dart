@@ -103,6 +103,8 @@ void main() {
     await tester.tap(find.text('Αλεξανδρούπολη → Φέρες'));
     await tester.pumpAndSettle();
     expect(find.byType(SearchScreen), findsOneWidget);
+    await tester.tap(find.text('Δες επιλογές'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
     await tester.pumpAndSettle();
     expect(f.bodies['POST /v1/requests'], isA<Map<String, dynamic>>());
@@ -246,6 +248,8 @@ void main() {
       await tester.tap(find.text('Ψάξε ξανά'));
       await tester.pumpAndSettle();
       expect(find.byType(SearchScreen), findsOneWidget);
+      await tester.tap(find.text('Δες επιλογές'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
       await tester.pumpAndSettle();
       final retry = f.bodies['POST /v1/requests']! as Map<String, dynamic>;

@@ -174,6 +174,9 @@ func NewRouter(deps Deps) http.Handler {
 	// An estimate routes through OSRM. A person moves pins around a little;
 	// thirty a minute is a lot of that.
 	estimates := newPerIP(30, time.Minute, time.Now)
+	// A search costs routing calls per car, and repeating it is how somebody
+	// would map who drives where.
+	options := newPerIP(30, time.Minute, time.Now)
 	// The app sends a position every few seconds and the service keeps at most
 	// one per five, so sixty a minute is five times what a phone sends.
 	positions := newPerIP(60, time.Minute, time.Now)
@@ -251,6 +254,9 @@ func NewRouter(deps Deps) http.Handler {
 			// A driver seeing and retiring their own routes. Reads and writes
 			// the pool directly, so there is no collaborator to guard on.
 			r.Get("/me/routes", deps.handleMyRoutes)
+			r.Get("/me/pet", deps.handleGetPet)
+			r.Put("/me/pet", deps.handlePutPet)
+			r.Delete("/me/pet", deps.handleDeletePet)
 
 			// What the caller is still waiting on. Read-only over the pool, so
 			// it sits outside the matcher's guard below — see the handler.
@@ -340,6 +346,7 @@ func NewRouter(deps Deps) http.Handler {
 			}
 			if deps.Asks != nil {
 				r.Post("/requests", deps.handleCreateRequest)
+				r.With(options.perUser).Post("/options", deps.handleOptions)
 				r.Delete("/requests/{id}", deps.handleCancelRequest)
 				r.Get("/requests/{id}/alternatives", deps.handleRequestAlternatives)
 				r.Post("/bookings/{id}/again", deps.handleAgain)

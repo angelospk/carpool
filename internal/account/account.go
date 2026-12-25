@@ -157,6 +157,8 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		// attributes of a person and nothing needs them once the account is
 		// closed.
 		`DELETE FROM user_preferences WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		// The card of the animal that travelled with them.
+		`DELETE FROM pets WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
 		// Credentials and reachability go outright: they identify a living
 		// person and serve no purpose once the account is closed.
 		`DELETE FROM push_tokens WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
@@ -628,6 +630,16 @@ func (s *Service) addTheProfileTheyWrote(
 		return fmt.Errorf("account: loading the preferences: %w", err)
 	}
 	profile["preferences"] = preferences
+
+	var pet []byte
+	err = s.pool.QueryRow(ctx,
+		`SELECT to_jsonb(p) - 'user_id' FROM pets p WHERE user_id = $1`, userID).Scan(&pet)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("account: loading the pet: %w", err)
+	}
+	if err == nil {
+		profile["pet"] = json.RawMessage(pet)
+	}
 
 	var data []byte
 	var contentType string

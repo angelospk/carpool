@@ -45,6 +45,12 @@ Future<void> _enterPhone(WidgetTester tester, String digits) async {
   await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
 }
 
+/// From the search, through the options, to the request.
+Future<void> _askForASeat(WidgetTester tester) async {
+  await _tapButton(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
+  await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+}
+
 /// The test font is far wider than the real one, so the phone is made wide
 /// enough that two buttons in a row do not overflow because of the font alone.
 Future<void> widePhone(WidgetTester tester) async {
@@ -244,13 +250,13 @@ void main() {
         }),
       ));
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτησε θέση')).onPressed, isNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Δες επιλογές')).onPressed, isNull);
 
       await pickBoth(tester);
       expect(find.text('Αλεξανδρούπολη · Έβρος'), findsOneWidget);
       expect(find.text('Φέρες · Έβρος'), findsOneWidget);
 
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body['origin_lon'], 25.87);
@@ -279,7 +285,7 @@ void main() {
       ));
       await pickBoth(tester);
       await _tapButton(tester, find.byTooltip('Μία περισσότερη'));
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       expect((f.bodies['POST /v1/requests'] as Map<String, dynamic>)['seats'], 2);
     });
@@ -293,7 +299,7 @@ void main() {
         home: SearchScreen(api: f.api, onRequested: (_) => requested++),
       ));
       await pickBoth(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       expect(f.calls, contains('POST /v1/requests'));
       expect(find.text('Το σημείο είναι εκτός Ελλάδας.'), findsOneWidget);
@@ -310,7 +316,7 @@ void main() {
         home: SearchScreen(api: f.api, onRequested: (_) => requested++),
       ));
       await pickBoth(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       expect(find.text('Έλεγξε τα στοιχεία και δοκίμασε ξανά.'), findsOneWidget);
       expect(requested, 0);
