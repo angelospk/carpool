@@ -43,6 +43,9 @@ String athensDayMonth(DateTime instant) {
   return '${_weekdays[local.weekday - 1]} ${local.day} ${_months[local.month - 1]}';
 }
 
+/// An instant on the Athens wall clock.
+DateTime athensOf(DateTime instant) => _local(instant);
+
 /// The Athens wall clock now.
 DateTime athensNow() => _local(clock());
 

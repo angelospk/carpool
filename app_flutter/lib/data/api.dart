@@ -701,6 +701,10 @@ class Api {
     await _call('PUT', '/v1/me/routes/$id/nudge', body: {'on': on});
   }
 
+  /// The public link of one of the caller's routes, made on first use.
+  Future<String> shareRoute(String id) async =>
+      _map(await _call('POST', '/v1/me/routes/$id/share'))['url'] as String;
+
   Future<void> retireRoute(String id) async {
     await _call('DELETE', '/v1/me/routes/$id');
   }

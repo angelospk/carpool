@@ -1,30 +1,38 @@
-import 'package:flutter/material.dart' hide Ink;
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
-import '../core/format.dart';
+import '../core/athens_time.dart';
 import '../data/api.dart';
 import '../data/models.dart';
-import 'glyphs.dart';
+import 'drive_screen.dart';
 import 'messages.dart';
 import 'publish_screen.dart';
-import 'theme.dart';
+import 'road/tokens.dart';
+import 'road/widgets.dart';
 
-/// The weekday names the list uses, ISO 1 = Monday.
-const List<String> _dayNames = [
-  'Δευ',
-  'Τρί',
-  'Τετ',
-  'Πέμ',
-  'Παρ',
-  'Σάβ',
-  'Κυρ',
+const List<String> _dayNames = ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ'];
+
+const List<String> _longDays = [
+  'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο', 'Κυριακή',
 ];
+
+const List<String> _months = [
+  'Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου',
+  'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου',
+];
+
+String _longDate(DateTime d) =>
+    '${_longDays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
 /// The routes the caller published, each with the nudge switch and the way to
 /// retire it.
 class MyRoutesScreen extends StatefulWidget {
-  const MyRoutesScreen({super.key, required this.api});
+  const MyRoutesScreen({super.key, required this.api, this.share});
 
   final Api api;
+
+  /// Hands a link to the system's share sheet; tests stand in for it.
+  final Future<void> Function(String text)? share;
 
   @override
   State<MyRoutesScreen> createState() => _MyRoutesScreenState();
@@ -127,6 +135,28 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
     }
   }
 
+  Future<void> _new() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => PublishScreen(api: widget.api)),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _send(MyRoute route) async {
+    try {
+      final url = await widget.api.shareRoute(route.id);
+      final share = widget.share ??
+          (text) async {
+            await SharePlus.instance.share(ShareParams(text: text));
+          };
+      await share(url);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failureText(error))));
+    }
+  }
+
   Future<void> _edit(MyRoute route) async {
     final origin = Place(
       id: 'route-${route.id}-origin',
@@ -157,230 +187,193 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
           initialDepartEarliest: route.departEarliest,
           initialDepartLatest: route.departLatest,
           initialVia: route.via,
+          initialLuggage: route.luggageItems,
+          keep: route.terms,
         ),
       ),
     );
     if (mounted) await _load();
   }
 
+  /// «Δευτέρα έως Παρασκευή», «Παρασκευή 8 Ιανουαρίου».
   String _when(MyRoute route) {
     final days = [
-      for (final day in route.weekdays)
-        if (day >= 1 && day <= 7) _dayNames[day - 1],
-    ];
-    if (days.isNotEmpty) return days.join(', ');
-    final date = route.oneoffDate;
-    if (date != null) {
-      final parts = date.split('-');
-      if (parts.length == 3) {
-        final year = int.tryParse(parts[0]);
-        final month = int.tryParse(parts[1]);
-        final day = int.tryParse(parts[2]);
-        if (year != null && month != null && day != null) {
-          final when = DateTime.utc(year, month, day);
-          return '${_dayNames[when.weekday - 1]} $day/$month';
-        }
-      }
-      return date;
+      for (final d in route.weekdays)
+        if (d >= 1 && d <= 7) d,
+    ]..sort();
+    if (days.join() == '1234567') return 'Κάθε μέρα';
+    if (days.join() == '12345') return 'Δευτέρα έως Παρασκευή';
+    if (days.isNotEmpty) return days.map((d) => _dayNames[d - 1]).join(', ');
+    final date = DateTime.tryParse(route.oneoffDate ?? '');
+    return date == null ? '' : _longDate(date);
+  }
+
+  /// «Αύριο: Μαρία, μένουν 2 θέσεις».
+  String? _nextLine(MyRoute route) {
+    final next = route.next;
+    if (next == null) return null;
+    final seats = next.seatsFree == 1 ? 'θέση' : 'θέσεις';
+    if (next.passengers.isEmpty) return 'Κανείς ακόμα, ${next.seatsFree} $seats';
+    final at = athensOf(next.departsAt);
+    final now = athensNow();
+    final days = DateTime.utc(at.year, at.month, at.day)
+        .difference(DateTime.utc(now.year, now.month, now.day))
+        .inDays;
+    final day = switch (days) { 0 => 'Σήμερα', 1 => 'Αύριο', _ => _longDate(at) };
+    final left = next.seatsFree == 0
+        ? 'γεμάτο'
+        : '${next.seatsFree == 1 ? 'μένει' : 'μένουν'} ${next.seatsFree} $seats';
+    return '$day: ${next.passengers.join(', ')}, $left';
+  }
+
+  String _opened(int opens) => switch (opens) {
+        0 => 'Τον σύνδεσμο δεν τον άνοιξε κανείς ακόμα',
+        1 => 'Τον σύνδεσμο τον άνοιξαν 1 φορά',
+        _ => 'Τον σύνδεσμο τον άνοιξαν $opens φορές',
+      };
+
+  /// The route leaving today, which «Ξεκινάω τώρα» drives.
+  MyRoute? get _today {
+    MyRoute? first;
+    for (final route in _routes) {
+      final next = route.next;
+      if (next == null) continue;
+      final now = athensNow();
+      final at = athensOf(next.departsAt);
+      if (at.year != now.year || at.month != now.month || at.day != now.day) continue;
+      if (first == null || next.departsAt.isBefore(first.next!.departsAt)) first = route;
     }
-    return '';
+    return first;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final r = Road.of(context);
+    final today = _today;
     return Scaffold(
-      appBar: AppBar(title: const Text('Οι προσφορές μου')),
       body: SafeArea(
-        child: _loading
-            ? const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Φόρτωση…'),
-              )
-            : _error != null
-            ? Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _error!,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _load,
-                      child: const Text('Δοκίμασε ξανά'),
-                    ),
-                  ],
-                ),
-              )
-            : _routes.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.fromLTRB(24, 32, 24, 24),
-                child: Text(
-                  'Δεν έχεις δημοσιεύσει διαδρομές',
-                  textAlign: TextAlign.center,
-                ),
-              )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [for (final route in _routes) _card(theme, route)],
-              ),
-      ),
-    );
-  }
-
-  Widget _card(ThemeData theme, MyRoute route) {
-    final when = _when(route);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${route.originLabel} → ${route.destinationLabel}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: RoadHead(
+                'Οι αγγελίες μου',
+                trailing: IconButton(
+                  tooltip: 'Νέα διαδρομή',
+                  style: IconButton.styleFrom(backgroundColor: r.fill),
+                  onPressed: _new,
+                  icon: const RoadIcon('Plus'),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '${route.departEarliest}–${route.departLatest}',
-                  style: monoStyle(size: 15, color: Ink.night),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 10),
-            if (route.weekdays.isNotEmpty)
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final day in route.weekdays)
-                    if (day >= 1 && day <= 7) _weekdayChip(_dayNames[day - 1]),
-                ],
-              )
-            else if (when.isNotEmpty)
-              _weekdayChip(when),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SeatGlyph(filled: route.seats > 0, size: 23),
-                    const SizedBox(width: 7),
-                    Text(
-                      '${route.seats} θέσεις',
-                      style: const TextStyle(color: Ink.muted, fontSize: 13),
+            Expanded(
+              child: _loading
+                  ? const Center(child: Text('Φόρτωση…'))
+                  : _error != null
+                      ? ListView(
+                          padding: const EdgeInsets.all(20),
+                          children: [
+                            Text(_error!, style: TextStyle(color: r.bad)),
+                            const SizedBox(height: 12),
+                            RoadButton('Δοκίμασε ξανά',
+                                kind: RoadButtonKind.quiet, onPressed: _load),
+                          ],
+                        )
+                      : _routes.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.fromLTRB(24, 32, 24, 24),
+                              child: Text('Δεν έχεις δημοσιεύσει διαδρομές',
+                                  textAlign: TextAlign.center),
+                            )
+                          : ListView(
+                              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                              children: [for (final route in _routes) _card(r, route)],
+                            ),
+            ),
+            if (today != null)
+              RoadFooter(children: [
+                RoadButton(
+                  'Ξεκινάω τώρα',
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => DriveScreen(
+                      api: widget.api,
+                      tripId: today.next!.occurrenceId,
+                      destination: today.destinationLabel,
+                      departs: today.next!.departsAt,
                     ),
-                  ],
+                  )),
                 ),
-                Text(
-                  '${kmTextNumber(route.routeKm)} χλμ',
-                  style: const TextStyle(color: Ink.muted, fontSize: 13),
-                ),
-              ],
-            ),
-            if (route.upcomingTrips > 0) ...[
-              const SizedBox(height: 10),
-              _infoLine(
-                route.upcomingTrips == 1
-                    ? '${route.upcomingTrips} προγραμματισμένο δρομολόγιο'
-                    : '${route.upcomingTrips} προγραμματισμένα δρομολόγια',
-                Ink.night,
-              ),
-            ],
-            if (route.linkOpens > 0) ...[
-              const SizedBox(height: 5),
-              _infoLine(
-                route.linkOpens == 1
-                    ? 'Ο σύνδεσμος άνοιξε ${route.linkOpens} φορά'
-                    : 'Ο σύνδεσμος άνοιξε ${route.linkOpens} φορές',
-                Ink.muted,
-              ),
-            ],
-            const Divider(height: 24),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Πες μου όταν κάποιος στον δρόμο μου περιμένει',
-                        style: TextStyle(fontSize: 13.5),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'Λίγο πριν φύγεις, αν έχεις ελεύθερη θέση.',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Switch(
-                  value: route.nudgeWhenLeaving,
-                  onChanged: _nudging.contains(route.id)
-                      ? null
-                      : (on) => _setNudge(route, on),
-                ),
-              ],
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Wrap(
-                spacing: 4,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _edit(route),
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Επεξεργασία'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _retire(route),
-                    icon: const Icon(Icons.archive_outlined, size: 18),
-                    label: const Text('Απόσυρση'),
-                  ),
-                ],
-              ),
-            ),
+              ]),
           ],
         ),
       ),
     );
   }
 
-  Widget _weekdayChip(String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-    decoration: BoxDecoration(
-      color: Ink.amberSoft,
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        color: Ink.amberInk,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+  Widget _card(Road r, MyRoute route) {
+    final next = _nextLine(route);
+    Widget chip(String icon, String label, VoidCallback onPressed) => TextButton.icon(
+          style: TextButton.styleFrom(
+            backgroundColor: r.fill,
+            foregroundColor: r.ink,
+            minimumSize: const Size(0, 44),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: onPressed,
+          icon: RoadIcon(icon, size: 18, color: r.ink),
+          label: Text(label),
+        );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: r.line),
+        borderRadius: BorderRadius.circular(16),
       ),
-    ),
-  );
-
-  Widget _infoLine(String label, Color color) => Text(
-    label,
-    style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
-  );
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RoadSign(place: route.destinationLabel, right: route.departEarliest, square: true),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_when(route),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                Text('Από ${route.originLabel}', style: TextStyle(color: r.text2)),
+                if (next != null) Text(next, style: TextStyle(color: r.text2)),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    chip('Share2', 'Στείλε', () => _send(route)),
+                    chip('Pencil', 'Άλλαξε', () => _edit(route)),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                          foregroundColor: r.bad, minimumSize: const Size(0, 44)),
+                      onPressed: () => _retire(route),
+                      child: const Text('Απόσυρση'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(_opened(route.linkOpens), style: TextStyle(color: r.text2, fontSize: 15)),
+                RoadRow(
+                  title: 'Πες μου όταν κάποιος στον δρόμο μου περιμένει',
+                  divider: false,
+                  trailing: Switch(
+                    value: route.nudgeWhenLeaving,
+                    onChanged: _nudging.contains(route.id) ? null : (on) => _setNudge(route, on),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -647,7 +647,16 @@ class RouteDraft {
     this.clearVia = false,
     this.oneoffDate,
     this.weekdays,
+    this.luggage,
+    this.keep = const {},
   });
+
+  /// The boot size by size, when the driver said it.
+  final LuggageItems? luggage;
+
+  /// Terms an edit has to send back as they were: the server reads a missing
+  /// field as its default, which would open a group's route to everybody.
+  final Map<String, dynamic> keep;
 
   final Place origin;
   final Place destination;
@@ -664,6 +673,8 @@ class RouteDraft {
   Map<String, dynamic> toJson() {
     final recurring = weekdays != null && weekdays!.isNotEmpty;
     return {
+      ...keep,
+      if (luggage != null) 'luggage_items': luggage!.toJson(),
       'origin_lon': origin.lon,
       'origin_lat': origin.lat,
       'destination_lon': destination.lon,
@@ -826,6 +837,9 @@ class ChatMessage {
 /// A route the caller published, as their own list shows it.
 class MyRoute {
   const MyRoute({
+    this.luggageItems,
+    this.terms = const {},
+    this.next,
     required this.id,
     required this.originLabel,
     required this.destinationLabel,
@@ -869,7 +883,35 @@ class MyRoute {
       _d(json['destination_lon'] ?? 0),
     ),
     via: _point(json['via']),
+    luggageItems: json['luggage_items'] is Map
+        ? LuggageItems.fromJson((json['luggage_items'] as Map).cast<String, dynamic>())
+        : null,
+    terms: {
+      for (final key in _termKeys)
+        if (json[key] != null) key: json[key],
+    },
+    next: json['next_departure'] is Map
+        ? NextDeparture.fromJson((json['next_departure'] as Map).cast<String, dynamic>())
+        : null,
   );
+
+  static const _termKeys = [
+    'pricing_mode',
+    'group_id',
+    'vehicle_id',
+    'luggage',
+    'luggage_capacity',
+    'contribution_share',
+    'allow_stops',
+    'detour_km',
+    'detour_min',
+  ];
+
+  final LuggageItems? luggageItems;
+
+  /// What an edit sends back unchanged.
+  final Map<String, dynamic> terms;
+  final NextDeparture? next;
 
   final String id;
   final String originLabel;
@@ -900,6 +942,9 @@ class MyRoute {
   /// The same route with the nudge switched on or off, for the local echo of
   /// the call that just went out.
   MyRoute withNudge(bool on) => MyRoute(
+    luggageItems: luggageItems,
+    terms: terms,
+    next: next,
     id: id,
     originLabel: originLabel,
     destinationLabel: destinationLabel,
@@ -1350,4 +1395,46 @@ class AskedDriver {
   /// `pending`, `accepted`, `declined`, `expired` or `cancelled`.
   final String status;
   final DateTime departAt;
+}
+
+/// A boot, size by size. A smaller bag may go in a larger place.
+class LuggageItems {
+  const LuggageItems({this.suitcases = 0, this.cabins = 0, this.bulky = 0});
+
+  factory LuggageItems.fromJson(Map<String, dynamic> json) => LuggageItems(
+        suitcases: (json['suitcases'] as num?)?.toInt() ?? 0,
+        cabins: (json['cabins'] as num?)?.toInt() ?? 0,
+        bulky: (json['bulky'] as num?)?.toInt() ?? 0,
+      );
+
+  final int suitcases;
+  final int cabins;
+  final int bulky;
+
+  Map<String, dynamic> toJson() =>
+      {'suitcases': suitcases, 'cabins': cabins, 'bulky': bulky};
+}
+
+/// The first departure of a route still to come, and who is in it.
+class NextDeparture {
+  const NextDeparture({
+    required this.occurrenceId,
+    required this.departsAt,
+    required this.seatsFree,
+    this.passengers = const [],
+  });
+
+  factory NextDeparture.fromJson(Map<String, dynamic> json) => NextDeparture(
+        occurrenceId: json['occurrence_id'] as String,
+        departsAt: DateTime.parse(json['departs_at'] as String),
+        seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
+        passengers: [
+          for (final name in (json['passengers'] as List? ?? const [])) '$name',
+        ],
+      );
+
+  final String occurrenceId;
+  final DateTime departsAt;
+  final int seatsFree;
+  final List<String> passengers;
 }

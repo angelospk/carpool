@@ -4,12 +4,20 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"carpool/internal/domain"
 )
+
+type nextDeparture struct {
+	OccurrenceID string    `json:"occurrence_id"`
+	DepartsAt    time.Time `json:"departs_at"`
+	SeatsFree    int       `json:"seats_free"`
+	Passengers   []string  `json:"passengers"`
+}
 
 // A driver's own routes: seeing them, and taking one down.
 //
@@ -58,6 +66,10 @@ type myRoute struct {
 	ContributionShare float64              `json:"contribution_share"`
 	AllowStops        bool                 `json:"allow_stops"`
 	DetourKm          float64              `json:"detour_km"`
+	DetourMin         int                  `json:"detour_min"`
+	// Next is the first departure still to come, with who is in it: the card
+	// says it, and «Ξεκινάω τώρα» opens it. Absent when none is planned.
+	Next *nextDeparture `json:"next_departure,omitempty"`
 	// LinkOpens is how many times a person opened the route's link: whether
 	// sharing it reached anybody.
 	LinkOpens int `json:"link_opens"`
@@ -98,9 +110,25 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		       ST_X(rt.via), ST_Y(rt.via),
 		       rt.group_id::text, rt.vehicle_id::text, rt.luggage, rt.luggage_capacity,
 		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8,
-		       rt.luggage_suitcases, rt.luggage_cabins, rt.luggage_bulky
+		       rt.luggage_suitcases, rt.luggage_cabins, rt.luggage_bulky,
+		       rt.detour_min, nx.next
 		  FROM route_templates rt
 		  JOIN route_schedules rs ON rs.template_id = rt.id
+		  LEFT JOIN LATERAL (
+		      SELECT json_build_object(
+		                 'occurrence_id', o.id,
+		                 'departs_at', o.depart_earliest,
+		                 'seats_free', o.seats_free,
+		                 'passengers', coalesce((
+		                     SELECT json_agg(u.name ORDER BY b.created_at, b.id)
+		                       FROM bookings b JOIN users u ON u.id = b.passenger_id
+		                      WHERE b.occurrence_id = o.id AND b.status = 'confirmed'), '[]')
+		             ) AS next
+		        FROM trip_occurrences o
+		       WHERE o.template_id = rt.id AND o.status = 'scheduled' AND o.depart_latest > $2
+		       ORDER BY o.depart_earliest
+		       LIMIT 1
+		  ) nx ON true
 		 WHERE rt.driver_id = $1 AND rt.active
 		 ORDER BY rs.depart_earliest, rt.created_at`, userID, d.now())
 	if err != nil {
@@ -125,7 +153,8 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 			&viaLon, &viaLat,
 			&m.GroupID, &m.VehicleID, &m.Luggage, &m.LuggageCapacity,
 			&m.ContributionShare, &m.AllowStops, &m.DetourKm,
-			&suitcases, &cabins, &bulky); err != nil {
+			&suitcases, &cabins, &bulky,
+			&m.DetourMin, &m.Next); err != nil {
 			slog.Error("reading a route", "driver", userID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal", "could not read your routes")
 			return

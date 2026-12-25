@@ -68,11 +68,15 @@ void main() {
       isNotEmpty,
     );
 
-    await scrollAndTap(
-      t,
-      find.text('Πρόσφερε θέση'),
-      scrollable: find.byType(Scrollable).last,
-    );
+    // The boot: two suitcases do not close the lid, so the seats go down.
+    await scrollAndTap(t, find.text('Τι χωράει;'), scrollable: find.byType(Scrollable).last);
+    await scrollAndTap(t, find.byType(Switch), scrollable: find.byType(Scrollable).last);
+    await scrollAndTap(t, find.byTooltip('Μία βαλίτσα περισσότερη'),
+        scrollable: find.byType(Scrollable).last);
+    await tapOn(t, find.text('Τόσα χωράνε'));
+    await waitFor(t, find.text('Δύο βαλίτσες, δύο μικρές'));
+
+    await tapOn(t, find.text('Δημοσίευσε'));
     await waitFor(t, find.text('Η διαδρομή σου'));
     await waitFor(t, find.text('Κανείς ακόμα'));
 
@@ -81,7 +85,8 @@ void main() {
     expect(published['origin_label'], 'Αλεξανδρούπολη');
     expect(published['destination_label'], 'Φέρες');
     expect(published['via'], [25.9, 40.95]);
-    expect(published['seats'], 3);
+    expect(published['seats'], 1, reason: 'the back seats are down');
+    expect(published['luggage_items'], {'suitcases': 2, 'cabins': 2, 'bulky': 0});
     expect(published['depart_earliest'], '07:30');
     expect(published['oneoff_date'], isA<String>());
     expect(e.backend.routes, hasLength(1));

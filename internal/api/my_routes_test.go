@@ -198,3 +198,35 @@ func TestAOneOffRouteIsListedWithItsDate(t *testing.T) {
 		t.Fatalf("got %+v", got.Routes)
 	}
 }
+
+// The card says who is in the next car and how many seats are left, and the
+// edit form gets back everything it has to send again.
+func TestMyRoutesSaysTheNextDeparture(t *testing.T) {
+	h := newHarness(t)
+	driver, _, tripID, _ := bookedTrip(t, h, "+306900001301", "+306900001302")
+	var templateID string
+	h.mustQuery(`SELECT template_id::text FROM trip_occurrences WHERE id = $1::uuid`, &templateID, tripID)
+	h.mustExec(`INSERT INTO route_schedules (template_id, kind, weekdays, depart_earliest, depart_latest, effective_from)
+		VALUES ($1::uuid, 'recurring', ARRAY[1,2,3,4,5,6,7], '15:00', '15:30', '2026-07-01')
+		ON CONFLICT DO NOTHING`, templateID)
+
+	var list struct {
+		Routes []struct {
+			DetourMin *int `json:"detour_min"`
+			Next      *struct {
+				OccurrenceID string   `json:"occurrence_id"`
+				SeatsFree    int      `json:"seats_free"`
+				Passengers   []string `json:"passengers"`
+			} `json:"next_departure"`
+		} `json:"routes"`
+	}
+	h.decode(h.do(http.MethodGet, "/v1/me/routes", nil, driver), &list)
+	if len(list.Routes) != 1 || list.Routes[0].Next == nil || list.Routes[0].DetourMin == nil {
+		t.Fatalf("routes = %+v", list.Routes)
+	}
+	next := list.Routes[0].Next
+	if next.OccurrenceID != tripID || next.SeatsFree != 2 ||
+		len(next.Passengers) != 1 || next.Passengers[0] != "Επιβάτης" {
+		t.Errorf("next = %+v", next)
+	}
+}

@@ -3,9 +3,8 @@
 Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
-**Επόμενο βήμα:** τέλος slice 2: `offers` (my_routes_screen), `offer` (publish_screen), `trunk`
-(server χώρου ανά είδος, migration 00051, στο worktree `t3-2a83d392-da18fae547ca13ed` από εργασία Astra·
-αν δεν τελειώσει, γράφεται εδώ). Μετά slice 3. Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
+**Επόμενο βήμα:** slice 3 (κρεμμύδι: server, `onion`, `widen`, `notify`, `prefs`, `groups`), από migration 00053.
+Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
 Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει στο τέλος.
 
 ## Νέες αποφάσεις (Άγγελος, 25/12 βράδυ, μέσω του αρχικού thread). Κερδίζουν όπου διαφέρουν.
@@ -27,7 +26,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 0 | Αυτό το σχέδιο | done |
 | 0b | «Μόνο γυναίκες» σε όλο το αμάξι, `non_binary` (server) | done (`internal/match`, `internal/asks`, `internal/api` women-only tests) |
 | 1 | Tokens ανοιχτό/σκούρο, γραμματοσειρές, κοινά widgets, contrast test, `home`, `request`, `drive` | done (review Astra: όλα διορθώθηκαν) |
-| 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | todo |
+| 2 | `search`, `items`, `pet`, `options`, `waiting`, `seat`, `offer`, `trunk`, `deal`, `offers` | done |
 | 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | todo |
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | todo |
 | 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
@@ -75,7 +74,7 @@ Expo:** δείχνει το ταβάνι αντί για σταθερή τιμή
 επόμενη μέρα εκτός αν υπάρχει αναφορά.
 
 **Migrations** (μόνο προσθήκες, κάθε slice τη δική του, με down): 00049 φύλο/`ride_allowed` ·
-00050 αναζήτηση/κατοικίδιο · 00051 χώρος ανά είδος · 00052 προτάσεις σημείου · από το 00053 και μετά
+00050 αναζήτηση/κατοικίδιο · 00051 χώρος ανά είδος (`luggage_fits`) · 00052 προτάσεις σημείου · από το 00053 και μετά
 κρεμμύδι, ειδοποιήσεις, χρήματα, ταξίδι, επισκέπτες, ραντάρ, με τη σειρά που θα γραφτούν.
 Οι νέες στήλες έχουν default ή `NULL`, άρα χωρίς backfill και χωρίς μακριά κλειδώματα.
 
@@ -100,12 +99,12 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | done: auth_search_test, e2e request_no_driver_retry, Go search_options_test |
 | waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | done: passenger_flow_test, request_status_test, e2e request_no_driver_retry (χωρίς πρόταση ΚΤΕΛ, issue #15) |
 | seat | νέο seat_screen | υπάρχει | — | T,E | done: passenger_flow_test, e2e passenger_request_match (το «πες το σε κάποιον» με το contact, slice 7· «το ποσό πέφτει» με τα χρήματα, slice 4) |
-| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | todo |
-| trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | todo |
+| offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | done: offer_trunk_offers_test, screens_test, journey_fields_test, e2e driver_vehicle_publish (κρεμμύδι: slice 3· τιμή: slice 4· ακτίνα: slice 7) |
+| trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | done: offer_trunk_offers_test, e2e driver_vehicle_publish, Go luggage_split_test, asks TestASplitBootCountsEachSize (χωρίς «?» ως το guide, slice 7· «σήμερα κουβαλάω» ανά ημέρα: με το car, slice 5) |
 | request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | done: screens_test, driver_flow_test |
 | deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | done: deal_test, Go proposal_test |
 | drive | νέο drive_screen | υπάρχει drives, asks/pending | — | T,E | done: drive_screen_test (φωνή στο slice 8) |
-| offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | todo |
+| offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | done: offer_trunk_offers_test, parity_test, deep_links_and_edit_test, Go TestMyRoutesSaysTheNextDeparture |
 | car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | todo |
 | car-add | νέο car_add_screen | νέο `GET /v1/vehicles/plate/{plate}` (opencar, cache, 1 req/s) | plate_lookups | T,G | todo |
 | price | νέο price_screen | routes: `pricing_mode` + `own_price_eur` ≤ προτεινόμενη | route_templates | T,G | todo |

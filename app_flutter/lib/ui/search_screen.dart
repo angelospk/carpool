@@ -7,6 +7,7 @@ import '../data/models.dart';
 import 'items_screen.dart';
 import 'options_screen.dart';
 import 'place_search.dart';
+import 'road/place_field.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
 
@@ -227,16 +228,18 @@ class _SearchScreenState extends State<SearchScreen> {
                     children: [
                       Column(
                         children: [
-                          _Field(
+                          PlaceField(
                             key: const Key('search-from'),
+                            endPadding: 72,
                             icon: 'MapPin',
                             label: 'Από',
                             place: _from,
                             onTap: () => _pickPlace(origin: true),
                           ),
                           const SizedBox(height: 8),
-                          _Field(
+                          PlaceField(
                             key: const Key('search-to'),
+                            endPadding: 72,
                             icon: 'Flag',
                             label: 'Προς',
                             place: _to,
@@ -342,70 +345,6 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Field extends StatelessWidget {
-  const _Field({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.place,
-    required this.onTap,
-  });
-
-  final String icon;
-  final String label;
-  final Place? place;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = Road.of(context);
-    final p = place;
-    return Semantics(
-      button: true,
-      child: Material(
-        color: r.fill,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            // Room on the right for the swap button.
-            padding: const EdgeInsets.fromLTRB(14, 8, 72, 8),
-            child: Row(
-              children: [
-                RoadIcon(icon, color: r.text2),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(label,
-                          style: TextStyle(color: r.text2, fontSize: 14)),
-                      Text(
-                        p == null
-                            ? 'Γράψε μια πόλη ή χωριό'
-                            : p.area.isEmpty
-                                ? p.name
-                                : '${p.name} · ${p.area}',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: p == null ? r.text2 : r.ink,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

@@ -183,7 +183,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 8),
               _menuCard(
                 icon: const Icon(Icons.route_rounded, color: Ink.amberIcon),
-                title: 'Οι προσφορές μου',
+                title: 'Οι αγγελίες μου',
                 onTap: _openMyRoutes,
               ),
               const SizedBox(height: 8),

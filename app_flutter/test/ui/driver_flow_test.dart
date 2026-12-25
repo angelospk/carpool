@@ -84,13 +84,10 @@ void main() {
       onPublished: (r) => published = r,
     )));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Αλλαγή'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.text('ΑΒΗ 1234'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Toyota Yaris · λευκό'), findsOneWidget);
     expect(find.text('ΑΒΗ 1234'), findsOneWidget);
-    expect(find.text('Αλλαγή'), findsOneWidget);
-    final offer = find.text('Πρόσφερε θέση');
-    await tester.scrollUntilVisible(offer, 200, scrollable: find.byType(Scrollable).last);
-    await tester.tap(offer);
+    await tester.tap(find.text('Δημοσίευσε'));
     await tester.pumpAndSettle();
     expect(published?.firstOccurrenceId, 'occ1');
 

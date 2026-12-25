@@ -128,8 +128,7 @@ void main() {
     expect(map, contains('route'));
     expect(map, contains('alternative'));
 
-    final publish = find.text('Πρόσφερε θέση');
-    await tester.scrollUntilVisible(publish, 200, scrollable: find.byType(Scrollable).last);
+    final publish = find.text('Δημοσίευσε');
     await tester.tap(publish);
     await tester.pumpAndSettle();
 

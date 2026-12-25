@@ -198,7 +198,7 @@ void main() {
     });
     await tester.pumpWidget(app(MyRoutesScreen(api: f.api)));
     await tester.pumpAndSettle();
-    expect(find.text('Τρί 10/11'), findsOneWidget);
+    expect(find.text('Τρίτη 10 Νοεμβρίου'), findsOneWidget);
     expect(find.textContaining('2026-11-10'), findsNothing);
   });
 }
