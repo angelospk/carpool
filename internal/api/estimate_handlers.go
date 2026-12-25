@@ -14,15 +14,6 @@ import (
 	"carpool/internal/vehicles"
 )
 
-// typicalSeats is what a route usually offers, and so what an estimate divides
-// by once the driver is added.
-//
-// It is the publication default rather than a measurement, which is the honest
-// limit of it: with a few dozen routes there is no median worth taking, and a
-// figure derived from six of them would look more principled than it is. Worth
-// revisiting against real occurrences when there are enough to have a middle.
-const typicalSeats = 3
-
 // tollDataset is the shipped toll network, read once. Nil when it failed to
 // load, which costs the estimate its toll component and nothing else, as it
 // does for a real ask.
