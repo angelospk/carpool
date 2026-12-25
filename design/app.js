@@ -19,6 +19,7 @@ function open(id) {
   const full = innerWidth <= 600, z = full ? Math.min(innerWidth / 390, innerHeight / 844) : Math.min(1, (innerHeight - 32) / 844);
   solo.style.setProperty('--z', z); solo.style.setProperty('--r', full ? '0px' : '40px'); solo.innerHTML = '<div class="fit"></div>'; const p = build(byId[id]); p.dataset.seen = 1; solo.firstChild.append(p); play(p)
 }
+document.getElementById('dark').onclick = () => look(document.body.classList.contains('dark') ? 1 : 2);
 const route = () => open(location.hash.slice(1)); addEventListener('hashchange', route); route();
 close.onclick = () => { history.replaceState(null, '', '#' + slug(byId[location.hash.slice(1)]?.g || groups[0])); open('') };
 addEventListener('keydown', e => { if (e.key == 'Escape' && !close.hidden) close.click() });

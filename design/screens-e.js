@@ -10,7 +10,7 @@ const STEPS = [
   ['Τι μας επιτρέπεις;', 'Αλλάζουν όποτε θες. Μικρόφωνο ζητάμε μόνο όταν το πατήσεις.', () => `<div style="padding-top:20px">${row('Bell', 'Ειδοποιήσεις', 'Όταν βρεθεί θέση ή αλλάξει η ώρα', tog(1, 'Ειδοποιήσεις'))}${row('MapPin', 'Τοποθεσία', 'Για κοντινές διαδρομές και το σημείο', tog(1, 'Τοποθεσία'))}</div>`]
 ];
 add('tour', 'Είσοδος', 'Ξενάγηση', 'Τέσσερα βήματα. Το αμάξι προχωρά μία στάση κάθε φορά', {
-  html: `${status('17:23')}<div class="body"><div class="f" style="min-height:44px"><svg class="tr" width="238" height="40" style="overflow:visible"><path d="M6 30H232" stroke="#0e1726" stroke-width="12" stroke-linecap="round"/><path d="M12 30H228" stroke="#fff" stroke-width="2" stroke-dasharray="12 9"/><g class="cr"></g></svg><button class="b" data-go="home" style="margin-left:auto;min-height:44px;color:var(--text2)">Παράλειψη</button></div>
+  html: `${status('17:23')}<div class="body"><div class="f" style="min-height:44px"><svg class="tr" width="238" height="40" style="overflow:visible"><path d="M6 30H232" stroke="#25344f" stroke-width="12" stroke-linecap="round"/><path d="M12 30H228" stroke="#fff" stroke-width="2" stroke-dasharray="12 9"/><g class="cr"></g></svg><button class="b" data-go="home" style="margin-left:auto;min-height:44px;color:var(--text2)">Παράλειψη</button></div>
   <div class="pic" style="height:250px;margin-top:32px"></div><h3 class="t1" style="font-size:32px;line-height:36px;margin-top:24px"></h3><p class="t2" style="font-size:19px;line-height:26px;margin-top:8px"></p>
   <div class="push">${btn('Επόμενο', '', 'nx')}<button class="c b bk" style="width:100%;min-height:48px">Πίσω</button></div></div>`,
   run(r) {
@@ -62,7 +62,7 @@ add('pet', 'Επιβάτης', 'Το κατοικίδιό μου', 'Το ζώο 
   run(r) {
     const K = [bag.dog, cat, bag.cage], Z = [...r.querySelectorAll('.sz button')];
     const kind = k => Z.forEach(b => { b.querySelector('.pc').innerHTML = K[k]; if (!still) b.querySelector('.pc').firstChild.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }) });
-    const size = k => Z.forEach((b, n) => { b.setAttribute('aria-checked', n == k); b.style.background = n == k ? '#fff' : 'var(--fill)'; b.style.boxShadow = n == k ? 'inset 0 0 0 2.5px var(--blue)' : 'none' });
+    const size = k => Z.forEach((b, n) => { b.setAttribute('aria-checked', n == k); b.style.background = n == k ? 'var(--bg)' : 'var(--fill)'; b.style.boxShadow = n == k ? 'inset 0 0 0 2.5px var(--blue)' : 'none' });
     kind(1); size(0); Z.forEach((b, k) => b.onclick = () => size(k)); r.querySelectorAll('.kind button').forEach((b, k) => b.addEventListener('click', () => kind(k)))
   }
 });

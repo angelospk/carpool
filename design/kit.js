@@ -37,6 +37,12 @@ const busSide = w => `<svg width="${w}" viewBox="0 0 66 30"><rect x="1" y="2" wi
 const streets = `<path d="M-10 34q90-30 180-10t230-14M-10 150q120-40 220-10t200-20M70-10 104 240M260-10 226 240" stroke="#fff" stroke-width="8" fill="none"/>`;
 const pin = (x, y, f) => `<circle cx="${x}" cy="${y}" r="7" fill="${f ? '#0e1726' : '#fff'}" stroke="#0e1726" stroke-width="4"/>`;
 
+// Theme: automatic, light, dark. Only phones change, the gallery stays as it is.
+let LOOK = 1;
+const night = matchMedia('(prefers-color-scheme:dark)');
+const look = k => { LOOK = k; const on = k == 2 || k == 0 && night.matches; document.body.classList.toggle('dark', on); const b = document.getElementById('dark'); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) } };
+night.onchange = () => look(LOOK);
+
 // Motion helpers
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function tween(root, ms, delay, fn, ease = t => 1 - (1 - t) ** 3) {

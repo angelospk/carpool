@@ -11,7 +11,7 @@ add('onion', 'Κρεμμύδι', 'Το κρεμμύδι μου', 'Διάλεξε
   <div style="padding-top:12px">${btn('Έτοιμο', 'me')}</div></div>`,
   run(r) {
     const v = [1, 1], q = s => r.querySelector(s), T = [...r.querySelectorAll('.tog')]; let side = 0, split = false;
-    const sub = [['Όσους κράτησες μετά από ταξίδι', 'Μαζί με τους αγαπημένους', 'Όποιος έχει επαληθευμένο κινητό', 'Και όποιος ανοίγει τον σύνδεσμό σου'], ['Όσους κράτησες μετά από ταξίδι', 'Μαζί με τους αγαπημένους', 'Όποιος έχει επαληθευμένο κινητό', 'Οδηγοί επισκέπτες, χωρίς έλεγχο']];
+    const sub = [['Όσους κράτησες μετά από ταξίδι', 'Μαζί με τους αγαπημένους', 'Όποιος έχει επαληθευμένο κινητό', 'Και επισκέπτες από QR ή σύνδεσμο'], ['Όσους κράτησες μετά από ταξίδι', 'Μαζί με τους αγαπημένους', 'Όποιος έχει επαληθευμένο κινητό', 'Οδηγοί επισκέπτες, χωρίς έλεγχο']];
     const show = grow => { q('.oz').innerHTML = onion(140, v[side]); q('.ls').innerHTML = LAYER.map((t, k) => `<button class="row" role="radio" aria-checked="${k == v[side]}">${dot(k == v[side])}<span class="t"><b>${t}</b><span>${sub[side][k]}</span></span></button>`).join(''); r.querySelectorAll('.ls .row').forEach((b, k) => b.onclick = () => { const d = k > v[side]; v[side] = k; if (!split) v[1 - side] = k; show(d) }); if (grow && !still) q(`[data-l="${v[side]}"]`).animate([{ transform: 'scale(.8)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.2,.8,.2,1)' }) };
     const flip = t => { const on = t.classList.toggle('on'); t.setAttribute('aria-checked', on); return on };
     T[1].dataset.own = T[3].dataset.own = 1; T[1].onclick = () => q('.nb').hidden = !flip(T[1]);
@@ -45,7 +45,7 @@ add('notify', 'Κρεμμύδι', 'Ποιοι να το μάθουν πρώτο�
 add('car-add', 'Οδηγός', 'Βάλε την πινακίδα', 'Τα στοιχεία συμπληρώνονται ένα ένα από το μητρώο', {
   html: `${status('21:03')}<div class="body">${head('Ποιο είναι το αμάξι;', 'me')}<div class="c" style="margin-top:20px"><span class="plate" style="font-size:52px;line-height:72px;border-width:3px;border-radius:12px"><i style="font-size:18px;padding:44px 7px 6px;line-height:18px">GR</i><span style="padding:0 20px">ΕΒΚ 4821</span></span></div>
   <p class="s c" style="margin-top:12px">Τα βρήκαμε στο opencar.data.gov.gr</p>
-  <div style="margin-top:12px">${[['Car', 'Toyota Yaris', '998 κυβικά, από το 2019'], ['Eye', 'Κόκκινο', ''], ['Shield', 'Ασφαλισμένο', 'Έλεγχος σήμερα'], ['Check', 'ΚΤΕΟ έως 15 Ιουνίου 2027', '']].map((a, k) => `<div class="rise" style="--d:${300 + k * 220}ms;border-bottom:1px solid var(--line)">${row(a[0], a[1], a[2], `<span style="color:var(--blue)">${i('Check')}</span>`)}</div>`).join('')}</div>
+  <div style="margin-top:12px">${[['Car', 'Toyota Yaris', '998 κυβικά, από το 2019'], ['Eye', 'Κόκκινο', ''], ['Shield', 'Ασφαλισμένο', 'Έλεγχος σήμερα'], ['Check', 'ΚΤΕΟ έως 15 Ιουνίου 2027', '']].map((a, k) => `<div class="rise" style="--d:${300 + k * 220}ms;border-bottom:1px solid var(--line)">${row(a[0], a[1], a[2], `<span style="color:var(--link)">${i('Check')}</span>`)}</div>`).join('')}</div>
   <div class="b" style="margin-top:20px;font-size:17px">Τι καύσιμο καίει;</div><div style="margin-top:8px">${seg(['Βενζίνη', 'Ντίζελ', 'Υβριδικό'])}</div>
   <div class="push">${btn('Αυτό είναι', 'car')}<button class="c b" data-go="car" style="width:100%;min-height:48px">Κάτι δεν ταιριάζει</button></div></div>`
 });
