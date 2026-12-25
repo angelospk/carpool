@@ -345,12 +345,13 @@ func (p *pushPayload) upgradeLegacy() {
 	}
 }
 
-// hasContract reports whether the event is one of the four that reach the phone
+// hasContract reports whether the event is one of those that reach the phone
 // as the single booking contract.
 func (p pushPayload) hasContract() bool {
 	switch p.Event {
 	case notices.AskCreated, notices.BookingConfirmed, notices.MeetingProposed,
-		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
+		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver,
+		notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
 		return true
 	}
 	return false
@@ -457,6 +458,13 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 	case notices.Announced:
 		// The body is the sender's message, which only the payload has.
 		return "Από τους δικούς σου", "", true
+	case notices.StopRequested:
+		return "Ο επιβάτης σου θέλει να κατέβει",
+			"Σταμάτα μόλις μπορέσεις με ασφάλεια.", true
+	case notices.DriverComing:
+		return "Ο οδηγός έρχεται σε σένα", "Μείνε εκεί που είσαι.", true
+	case notices.DriverNotComing:
+		return "Πήγαινε στο σημείο", "Ο οδηγός δεν θα έρθει σε σένα τελικά.", true
 	case notices.PassengerHere:
 		return "Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.", true

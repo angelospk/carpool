@@ -24,6 +24,7 @@ import (
 	"carpool/internal/jobs"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
+	"carpool/internal/plates"
 	"carpool/internal/ws"
 )
 
@@ -69,6 +70,9 @@ type Deps struct {
 	Moderation *moderation.Service
 	// Guest handles anonymous requests from stop QR pages.
 	Guest *guest.Service
+
+	// Plates asks the vehicle registry. Nil means plates cannot be looked up.
+	Plates plates.Lookup
 
 	// PhoneChange moves an account to another number, which is a change of
 	// credential rather than of profile: see internal/auth/phone_change.go.
@@ -356,6 +360,7 @@ func NewRouter(deps Deps) http.Handler {
 				r.Post("/meeting-points/{id}/approve", deps.handleDecideMeetingPoint(true))
 				r.Post("/meeting-points/{id}/reject", deps.handleDecideMeetingPoint(false))
 				r.Post("/meeting-points/edit", deps.handleModeratorEdit)
+				r.Delete("/places/points/photo", deps.handleRemovePointPhoto)
 
 				if deps.Moderation != nil {
 					r.Get("/reports", deps.handleOpenReports)
@@ -400,6 +405,7 @@ func NewRouter(deps Deps) http.Handler {
 				r.Delete("/bookings/{id}", deps.handleCancelBooking)
 			}
 
+			deps.tripDayRoutes(r)
 			r.Get("/trips/upcoming", deps.handleUpcomingTrips)
 			// What is on the road now, anonymously. See store.LiveMap.
 			r.Get("/live/map", deps.handleLiveMap)

@@ -94,11 +94,12 @@ func SharedTripByToken(ctx context.Context, pool *pgxpool.Pool, token string) (S
 	var model, color, plate *string
 	err := pool.QueryRow(ctx, `
 		SELECT o.id, ts.passenger_id, t.driver_id, t.origin_label, t.destination_label, o.depart_earliest,
-		       u.name, dp.car_model, dp.car_color, dp.car_plate
+		       u.name, `+shownCar+`
 		FROM trip_shares ts
 		JOIN trip_occurrences o ON o.id = ts.occurrence_id
 		JOIN route_templates t ON t.id = o.template_id
 		JOIN users u ON u.id = t.driver_id
+		JOIN vehicles ov ON ov.id = o.vehicle_id
 		LEFT JOIN driver_profiles dp ON dp.user_id = t.driver_id
 		WHERE ts.token = $1 AND o.status <> 'cancelled'
 		  AND EXISTS (SELECT 1 FROM bookings b WHERE b.occurrence_id = o.id

@@ -164,6 +164,17 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		`DELETE FROM favorites WHERE (user_id = $1 OR favorite_id = $1) AND $2::timestamptz IS NOT NULL`,
 		`DELETE FROM trust_marks WHERE (user_id = $1 OR by_user = $1) AND $2::timestamptz IS NOT NULL`,
 		`DELETE FROM announcements WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		// What they said about a plate, what others said about theirs, what the
+		// registry answered for it, where they asked to get out, and the photos
+		// they took of meeting points. Before the garage is scrubbed, while the
+		// plates are still there to be found.
+		`DELETE FROM plate_confirmations WHERE (passenger_id = $1
+		   OR vehicle_id IN (SELECT id FROM vehicles WHERE owner_id = $1)) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM plate_lookups WHERE plate IN
+		   (SELECT translate(upper(plate), 'ABEZHIKMNOPTYX -', 'ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ') FROM vehicles WHERE owner_id = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM stop_requests WHERE booking_id IN
+		   (SELECT id FROM bookings WHERE passenger_id = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM meeting_point_photos WHERE by_user = $1 AND $2::timestamptz IS NOT NULL`,
 		// What they were looking for, what they told the app to answer for
 		// them, and who should know where they are.
 		`DELETE FROM ride_watches WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
@@ -482,6 +493,14 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		{"reports_made", `
 			SELECT reason, status, created_at FROM reports
 			WHERE reporter_id = $1 ORDER BY created_at`},
+		{"plates_confirmed", `
+			SELECT plate, matches, created_at FROM plate_confirmations
+			WHERE passenger_id = $1 ORDER BY created_at`},
+		{"stops_asked_for", `
+			SELECT s.label, s.lat, s.lon, s.created_at FROM stop_requests s
+			JOIN bookings b ON b.id = s.booking_id WHERE b.passenger_id = $1 ORDER BY s.created_at`},
+		{"meeting_point_photos", `
+			SELECT point_id, created_at FROM meeting_point_photos WHERE by_user = $1 ORDER BY created_at`},
 		{"radar_watches", `
 			SELECT origin_label, destination_label, days, after_min, before_min, max_road_min, active, created_at
 			FROM ride_watches WHERE user_id = $1 ORDER BY created_at`},

@@ -239,6 +239,12 @@ type TripStop struct {
 	LuggageCount *int
 }
 
+// shownCar is the car a passenger looks for at the kerb: the profile's, unless
+// this departure goes out in another one of the driver's cars.
+const shownCar = `CASE WHEN ov.plate = dp.car_plate THEN dp.car_model ELSE ov.make || ' ' || ov.model END,
+			       CASE WHEN ov.plate = dp.car_plate THEN dp.car_color ELSE ov.colour END,
+			       ov.plate`
+
 // CallWindow is how far either side of the trip a phone number is handed to
 // the other party: from two hours before the earliest departure to two hours
 // after the car should have arrived.
@@ -278,7 +284,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = u.id),
 		       u.facebook_handle, u.instagram_handle,
 		       (SELECT round(avg(stars)::numeric, 2) FROM visible_ratings WHERE ratee_id = u.id),
-		       dp.car_model, dp.car_color, dp.car_plate, u.bio,
+		       `+shownCar+`, u.bio,
 		       coalesce((SELECT array_agg(p.tag) FROM user_preferences p WHERE p.user_id = u.id), '{}'),
 		       CASE WHEN t.driver_id = $2
 		            THEN EXISTS (SELECT 1 FROM bookings b WHERE b.occurrence_id = o.id
@@ -313,6 +319,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		FROM trip_occurrences o
 		JOIN route_templates t  ON t.id = o.template_id
 		JOIN driver_profiles dp ON dp.user_id = t.driver_id
+		JOIN vehicles ov        ON ov.id = o.vehicle_id
 		JOIN users u            ON u.id = t.driver_id
 		LEFT JOIN bookings b
 		       ON b.occurrence_id = o.id AND b.passenger_id = $2

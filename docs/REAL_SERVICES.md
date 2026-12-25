@@ -6,10 +6,23 @@
 | Apple sign-in | ίδιο mock | ίδιο | Apple Developer account, Bundle ID με «Sign in with Apple», Services ID, Team ID, Key ID, private key | Ετήσια συνδρομή |
 | SMS (OTP) | HTTP gateway αν υπάρχει `SMS_URL`· αλλιώς μόνο με `DEV_MODE` τυπώνει στο log | `internal/auth/sms.go` | `SMS_URL`, `SMS_TOKEN`, `SMS_SENDER`, `SMS_TEMPLATE` | Ανά SMS |
 | Push | Expo Push (πραγματικό)· mock μόνο στα tests | `internal/push/expo.go` | Expo project και Firebase credentials (`docs/PUSH.md`) | Δωρεάν με όρια |
+| Αναζήτηση πινακίδας | mock (κάθε πινακίδα δίνει το ίδιο Toyota Yaris· `…0000` δεν υπάρχει) | `internal/plates/mock.go`, `cmd/api/main.go` | `OPENCAR_URL=https://opencar.data.gov.gr` | Δωρεάν, 1 αίτημα/δευτ. ανά IP |
 | Routing (OSRM) | δικός μας server· mock μόνο στα tests | `internal/geo/osrm.go` | `OSRM_URL` και δεδομένα χάρτη | Ο server |
 
-Δεν υπάρχει υπηρεσία αναζήτησης πινακίδας: η κατανάλωση βγαίνει από dataset
-μέσα στο binary.
+Η κατανάλωση δεν έρχεται από το μητρώο: βγαίνει από dataset μέσα στο binary.
+
+## Αναζήτηση πινακίδας (opencar)
+
+- `TODO(real-service)`: βάλε `OPENCAR_URL`. Ο client υπάρχει
+  (`internal/plates/opencar.go`, API: <https://opencar.data.gov.gr/docs>).
+- Χωρίς `OPENCAR_URL`, το mock ξεκινά μόνο όπου επιτρέπονται mocks
+  (`ALLOW_MOCK_SERVICES=true`, ή `DEV_MODE=true` χωρίς `DEV_OTP_LOG_ONLY`).
+  Αλλιώς το `GET /v1/vehicles/plate/{plate}` απαντά `503 lookup_unavailable`.
+- 1 αίτημα/δευτ. από τον server, 10/λεπτό ανά άνθρωπο. Οι απαντήσεις μένουν
+  24 ώρες στο `plate_lookups`, χωρίς VIN και χιλιόμετρα.
+- Η υπηρεσία κόβει αναζητήσεις πινακίδων «στη σειρά» (429 → εμείς 503).
+- Πριν την παραγωγή: έλεγξε τους όρους χρήσης του data.gov.gr για χρήση από
+  server εφαρμογής.
 
 ## Mocks και παραγωγή
 

@@ -99,6 +99,11 @@ func (d Deps) handleMeetingPoints(w http.ResponseWriter, r *http.Request) {
 		// something to say about, not a failure.
 		found = []places.MeetingPoint{}
 	}
+	if err := d.addPointPhotos(r, found); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable",
+			"could not read the meeting points for that place")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"points": found})
 }
 

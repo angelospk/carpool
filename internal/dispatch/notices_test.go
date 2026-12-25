@@ -79,6 +79,18 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"Ο κανόνας σου είπε ναι",
 			"Έχεις νέο συνεπιβάτη.",
 		},
+		notices.StopRequested: {
+			"Ο επιβάτης σου θέλει να κατέβει",
+			"Σταμάτα μόλις μπορέσεις με ασφάλεια.",
+		},
+		notices.DriverComing: {
+			"Ο οδηγός έρχεται σε σένα",
+			"Μείνε εκεί που είσαι.",
+		},
+		notices.DriverNotComing: {
+			"Πήγαινε στο σημείο",
+			"Ο οδηγός δεν θα έρθει σε σένα τελικά.",
+		},
 	}
 
 	for _, event := range notices.All() {
@@ -133,7 +145,8 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			var field string
 			switch event {
 			case notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver, notices.DriveRetimed,
-				notices.PassengerHere, notices.BookingConfirmed:
+				notices.PassengerHere, notices.BookingConfirmed,
+				notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
 				field = "booking_id"
 			case notices.DriveNudge:
 				field = "occurrence_id"
@@ -155,7 +168,8 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			// checks exactly.
 			switch event {
 			case notices.BookingConfirmed, notices.AskCreated, notices.MeetingProposed,
-				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
+				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver,
+				notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
 				return
 			}
 			for _, absent := range []string{"booking_id", "ask_id", "occurrence_id"} {
@@ -181,6 +195,8 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 		return notices.Nudge(recipient, resource, 2)
 	case notices.PassengerHere:
 		return notices.Here(recipient, resource)
+	case notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
+		return notices.OnTrip(event, recipient, resource, uuid.New(), string(event)+":"+resource.String())
 	case notices.MeetingProposed:
 		return notices.Proposal(recipient, uuid.New(), resource)
 	case notices.WatchHit:

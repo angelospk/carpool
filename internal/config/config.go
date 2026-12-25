@@ -72,6 +72,10 @@ type Config struct {
 	// sets it; empty serves no web app.
 	WebDir string
 
+	// OpencarURL is the vehicle registry, https://opencar.data.gov.gr. Empty
+	// means the mock where mocks are allowed, and no plate lookup elsewhere.
+	OpencarURL string
+
 	// DevMode enables developer conveniences that must never be reachable in
 	// production — most importantly printing the OTP to the console instead of
 	// sending an SMS. It defaults to false so production is the safe default.
@@ -101,6 +105,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		DevMode:           optional(lookup, "DEV_MODE", "false") == "true",
 		AllowMockServices: optional(lookup, "ALLOW_MOCK_SERVICES", "false") == "true",
 		OTPSignupDisabled: optional(lookup, "OTP_SIGNUP", "true") == "false",
+		OpencarURL:        optional(lookup, "OPENCAR_URL", ""),
 		InviteOnly:        optional(lookup, "INVITE_ONLY", "false") == "true",
 
 		DevOTPLogOnly: optional(lookup, "DEV_OTP_LOG_ONLY", "false") == "true",

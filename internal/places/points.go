@@ -41,6 +41,8 @@ type MeetingPoint struct {
 	NameEn string  `json:"name_en,omitempty"`
 	Lon    float64 `json:"lon"`
 	Lat    float64 `json:"lat"`
+	// PhotoURL is filled by the API when somebody has photographed the point.
+	PhotoURL *string `json:"photo_url"`
 }
 
 var (
