@@ -59,7 +59,7 @@ void main() {
       await waitFor(t, find.text('3 θέσεις προσφέρονται'));
 
       await scrollAndTap(t, buttonWithText('Ζήτησε θέση'));
-      await waitFor(t, find.text('Πού θες να πας;'));
+      await waitFor(t, find.text('Δες επιλογές'));
       await waitFor(t, find.text('Αλεξανδρούπολη · Έβρος'));
       await waitFor(t, find.text('Φέρες · Έβρος'));
       expect(

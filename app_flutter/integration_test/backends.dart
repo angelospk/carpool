@@ -927,6 +927,14 @@ class CarpoolBackend {
       routes.remove(route.id);
       return noContent();
     }
+    if (method == 'POST' && path == '/v1/options') {
+      _user(r);
+      return json({'options': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/me/pet') {
+      _user(r);
+      return json({'pet': null});
+    }
     if (method == 'POST' && path == '/v1/requests') {
       final user = _user(r);
       return _createRequest(user, body);

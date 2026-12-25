@@ -132,17 +132,17 @@ func (s *Service) Alternatives(
 // asking the next driver and listing who could be asked cannot drift apart.
 func (s *Service) grossQuery(req request) match.GrossQuery {
 	return match.GrossQuery{
-		Origin:       match.Point{Lon: req.Origin.Lon, Lat: req.Origin.Lat},
-		Destination:  match.Point{Lon: req.Destination.Lon, Lat: req.Destination.Lat},
-		WindowStart:  req.WindowStart,
-		WindowEnd:    req.WindowEnd,
-		Seats:        req.Seats,
+		Origin:        match.Point{Lon: req.Origin.Lon, Lat: req.Origin.Lat},
+		Destination:   match.Point{Lon: req.Destination.Lon, Lat: req.Destination.Lat},
+		WindowStart:   req.WindowStart,
+		WindowEnd:     req.WindowEnd,
+		Seats:         req.Seats,
 		Luggage:       req.Luggage,
 		Pet:           req.Pet,
 		LatestArrival: req.LatestArrival,
-		LuggageCount: req.LuggageCount,
-		RequestKm:    req.RequestKm,
-		PassengerID:  req.PassengerID,
+		LuggageCount:  req.LuggageCount,
+		RequestKm:     req.RequestKm,
+		PassengerID:   req.PassengerID,
 		// Both of these used to be applied to the results of this call. The
 		// gross stage limits its candidates in SQL, so filtering afterwards
 		// discards rows that had already displaced the ones being looked for.
