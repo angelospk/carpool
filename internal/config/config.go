@@ -78,7 +78,19 @@ type Config struct {
 	DevMode bool
 	// AllowMockServices explicitly permits fake external providers in a deployment.
 	AllowMockServices bool
+	// OTPSignupDisabled is OTP_SIGNUP=false: phone codes sign old accounts in
+	// but create none. Open by default, because the Expo app has no other way.
+	OTPSignupDisabled bool
 }
+
+// MocksAllowed reports whether fake external services may start. A DEV_MODE
+// server somebody else can reach (DEV_OTP_LOG_ONLY) needs the explicit flag.
+func (c Config) MocksAllowed() bool {
+	return c.AllowMockServices || (c.DevMode && !c.DevOTPLogOnly)
+}
+
+// OTPSignupOpen reports whether a phone code may create an account.
+func (c Config) OTPSignupOpen() bool { return c.DevMode || !c.OTPSignupDisabled }
 
 // Load reads configuration via lookup, applying defaults and validating that
 // required variables are present.
@@ -88,6 +100,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		HTTPAddr:          optional(lookup, "HTTP_ADDR", ":8080"),
 		DevMode:           optional(lookup, "DEV_MODE", "false") == "true",
 		AllowMockServices: optional(lookup, "ALLOW_MOCK_SERVICES", "false") == "true",
+		OTPSignupDisabled: optional(lookup, "OTP_SIGNUP", "true") == "false",
 		InviteOnly:        optional(lookup, "INVITE_ONLY", "false") == "true",
 
 		DevOTPLogOnly: optional(lookup, "DEV_OTP_LOG_ONLY", "false") == "true",

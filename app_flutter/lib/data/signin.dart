@@ -34,29 +34,26 @@ class SignInClient {
     );
     final signup = json['signup_token'] as String?;
     if (signup != null && signup.isNotEmpty) {
-      return IdentitySignInResult.signup(signup, json['expires_at'] as String?);
+      return IdentitySignInResult.signup(signup, json['display_name'] as String?);
     }
-    final access = json['access_token'] as String?;
-    final refresh = json['refresh_token'] as String?;
-    if (access == null || refresh == null) {
+    if (json['access_token'] == null) {
       throw const ApiException(
         500,
         'invalid_response',
         'the server returned no session',
       );
     }
-    await api.tokens.write(access, refresh);
-    return IdentitySignInResult.session();
+    return const IdentitySignInResult.session();
   }
 
   Future<void> completeSignup({
-    required String token,
+    required String signupToken,
     required String name,
     required String homePlaceId,
     required String dateOfBirth,
     String? inviteCode,
   }) => api.completeIdentitySignup(
-    token: token,
+    signupToken: signupToken,
     name: name,
     homePlaceId: homePlaceId,
     dateOfBirth: dateOfBirth,
@@ -72,13 +69,11 @@ class SignInClient {
 }
 
 class IdentitySignInResult {
-  const IdentitySignInResult.signup(this.signupToken, this.expiresAt)
-    : hasSession = false;
-  const IdentitySignInResult.session()
-    : signupToken = null,
-      expiresAt = null,
-      hasSession = true;
-  final bool hasSession;
+  const IdentitySignInResult.signup(this.signupToken, this.displayName);
+  const IdentitySignInResult.session() : signupToken = null, displayName = null;
+  bool get hasSession => signupToken == null;
   final String? signupToken;
-  final String? expiresAt;
+
+  /// What the provider calls them, to prefill the name. May be empty.
+  final String? displayName;
 }

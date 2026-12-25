@@ -1,26 +1,38 @@
 # Εξωτερικές υπηρεσίες
 
-Η έκδοση ανάπτυξης χρησιμοποιεί mocks. Κανένα mock δεν επιτρέπεται σε παραγωγή
-χωρίς το ρητό `ALLOW_MOCK_SERVICES=true`. Τα tokens, τα τηλέφωνα και τα κλειδιά
-δεν γράφονται στα logs.
+| Υπηρεσία | Σήμερα | Κώδικας (`TODO(real-service)`) | Τι δίνει ο ιδιοκτήτης | Κόστος |
+|---|---|---|---|---|
+| Google sign-in | `FakeIdentityVerifier` (mock) | `cmd/api/main.go`, `internal/auth/identity.go` | Google Cloud project, OAuth client IDs (Android με SHA-1, iOS, web) | Δωρεάν |
+| Apple sign-in | ίδιο mock | ίδιο | Apple Developer account, Bundle ID με «Sign in with Apple», Services ID, Team ID, Key ID, private key | Ετήσια συνδρομή |
+| SMS (OTP) | HTTP gateway αν υπάρχει `SMS_URL`· αλλιώς μόνο με `DEV_MODE` τυπώνει στο log | `internal/auth/sms.go` | `SMS_URL`, `SMS_TOKEN`, `SMS_SENDER`, `SMS_TEMPLATE` | Ανά SMS |
+| Push | Expo Push (πραγματικό)· mock μόνο στα tests | `internal/push/expo.go` | Expo project και Firebase credentials (`docs/PUSH.md`) | Δωρεάν με όρια |
+| Routing (OSRM) | δικός μας server· mock μόνο στα tests | `internal/geo/osrm.go` | `OSRM_URL` και δεδομένα χάρτη | Ο server |
 
-| Υπηρεσία | Τι είναι mock | Κώδικας | Κλειδί που χρειάζεται ο ιδιοκτήτης | Κόστος | Ενεργοποίηση και έλεγχος |
-|---|---|---|---|---|---|
-| Google identity | `FakeIdentityVerifier` | `internal/auth/identity.go` | Google OAuth client ID και public key/JWKS URL | Η είσοδος είναι δωρεάν. Ενδέχεται να ισχύουν όρια Google Cloud | Θα προστεθεί verifier στο `TODO(real-service)` του `cmd/api/main.go`. Έλεγχος με `POST /v1/auth/identity/google` και έγκυρο token |
-| Apple identity | `FakeIdentityVerifier` | `internal/auth/identity.go` | Apple Services ID, Team ID, Key ID και private key | Η υπηρεσία Apple Developer απαιτεί ετήσια συνδρομή | Θα προστεθεί verifier στο ίδιο `TODO(real-service)`. Έλεγχος με `POST /v1/auth/identity/apple` |
-| SMS | `ConsoleSender` σε DEV και `FakeSMS` στα tests | `internal/auth/sms.go`, `internal/auth/httpsms.go` | URL, token, sender και template του παρόχου | Χρέωση ανά SMS από τον πάροχο | Παραγωγή με `SMS_URL`, `SMS_TOKEN`, `SMS_SENDER`. Το `/v1/auth/otp/request` και ο πραγματικός κωδικός ελέγχουν τη ροή |
-| Push | mock sender στα tests | `internal/push` και `internal/dispatch` | Expo access token ή credentials του νέου push provider | Συνήθως δωρεάν με όρια πλατφόρμας | Υλοποίηση του `push.Sender`, μετά έλεγχος με notification test και outbox |
-| Χάρτες και routing | τοπικό OSRM πίσω από `geo.Router` | `internal/geo`, `internal/live` | URL tile/routing server ή API key του παρόχου | Εξαρτάται από πάροχο και χρήση | Ρύθμιση `OSRM_URL`, έλεγχος με `POST /v1/estimates` |
-| Plate lookup | τοπικό/mock αποτέλεσμα μέχρι να συνδεθεί το API | `internal/drivers` | Κλειδί του επίσημου API, αν ζητηθεί | Το δημόσιο endpoint μπορεί να είναι δωρεάν. Επιβεβαίωση με τους όρους του παρόχου | Σύνδεση στο σημείο `TODO(real-service)` του garage και έλεγχος από το vehicle endpoint |
+Δεν υπάρχει υπηρεσία αναζήτησης πινακίδας: η κατανάλωση βγαίνει από dataset
+μέσα στο binary.
 
-## Ρυθμίσεις mock
+## Mocks και παραγωγή
 
-Για τοπική ανάπτυξη χρησιμοποιήστε `DEV_MODE=true`. Για ελεγχόμενο περιβάλλον
-χρησιμοποιήστε `ALLOW_MOCK_SERVICES=true` μαζί με ξεχωριστό secret. Σε παραγωγή
-λείπει το flag και ο fake identity verifier αρνείται να επαληθεύσει token. Πριν
-από release ελέγξτε `/v1/readyz`, τα migrations 00065–00069 και τα targeted Go
-και Flutter tests.
+- Το mock ταυτότητας ξεκινά μόνο με `ALLOW_MOCK_SERVICES=true`, ή με
+  `DEV_MODE=true` χωρίς `DEV_OTP_LOG_ONLY`. Αλλιώς οι διαδρομές Google/Apple
+  δεν υπάρχουν (`404`) και η εκκίνηση γράφει warning. Το υπόλοιπο API ξεκινά.
+- Δέχεται `mock:<οτιδήποτε>`: όποιος φτάνει τον server μπαίνει σε όποιον
+  mock λογαριασμό θέλει. Όχι σε server με πραγματικούς χρήστες.
+- Χωρίς `SMS_URL` και χωρίς `DEV_MODE` ο server δεν ξεκινά.
+- `OTP_SIGNUP=false`: ο κωδικός SMS μπάζει μόνο παλιούς λογαριασμούς.
+  Προεπιλογή `true`, γιατί η Expo εφαρμογή δεν έχει άλλο τρόπο εγγραφής.
 
-Το OTP παραμένει η συμβατή είσοδος για παλιούς λογαριασμούς. Η προεπιλογή δεν
-αλλάζει τη σημερινή OTP ροή. Σε ανάπτυξη το `DEV_MODE` επιτρέπει τον mock SMS
-sender. Η παραγωγή χρειάζεται τις ρυθμίσεις SMS και δεν χρησιμοποιεί τον mock.
+## Πριν μπει ο πραγματικός verifier
+
+Υλοποίηση του `auth.IdentityTokenVerifier`: υπογραφή με τα JWKS του παρόχου,
+`iss`, `aud`, `exp`, και πρόσφατο `iat` ή nonce (το ίδιο token εγκρίνει και
+διαγραφή λογαριασμού). Επιστρέφει μόνο `sub` και όνομα, ποτέ email· το SDK να
+μη ζητά scope email. Στο Flutter λείπουν τα SDK adapters του `IdentityProvider`.
+
+Οι λογαριασμοί που φτιάχτηκαν με το mock δεν ανοίγουν με πραγματικό token.
+
+## Rollback
+
+Το down των 00065–00068 κρατά όλους τους χρήστες. Όσοι δεν έχουν αριθμό
+παίρνουν προσωρινό `+999…` (δεν στέλνεται SMS εκεί) και το ξαναχάνουν στο up.
+Οι ταυτότητες Google/Apple και οι αριθμοί επαφής χάνονται.

@@ -26,28 +26,40 @@ func identityProvider(name string) (auth.IdentityProvider, bool) {
 	}
 }
 
-func (d Deps) handleIdentitySignIn(w http.ResponseWriter, r *http.Request) {
-	if d.Identity == nil || d.IdentityVerifier == nil {
+// verifyIdentity turns a provider name and token into claims, or answers why not.
+func (d Deps) verifyIdentity(w http.ResponseWriter, r *http.Request, name, token string) (auth.IdentityClaims, bool) {
+	provider, ok := identityProvider(name)
+	switch {
+	case d.IdentityVerifier == nil:
 		writeError(w, http.StatusNotFound, "not_found", "identity sign-in is unavailable")
-		return
-	}
-	provider, ok := identityProvider(chiURLParam(r, "provider"))
-	if !ok {
+	case !ok:
 		writeError(w, http.StatusBadRequest, "invalid_provider", "provider must be google or apple")
-		return
+	case strings.TrimSpace(token) == "":
+		writeError(w, http.StatusBadRequest, "invalid_request", "identity_token is required")
+	default:
+		claims, err := d.IdentityVerifier.Verify(r.Context(), provider, token)
+		if err == nil {
+			return claims, true
+		}
+		writeError(w, http.StatusUnauthorized, "invalid_identity", "the identity token is not valid")
 	}
+	return auth.IdentityClaims{}, false
+}
+
+// identityClaims reads {"identity_token"} and verifies it for the path's provider.
+func (d Deps) identityClaims(w http.ResponseWriter, r *http.Request) (auth.IdentityClaims, bool) {
 	var body struct {
 		IdentityToken string `json:"identity_token"`
 	}
-	if !decodeJSON(w, r, &body) || strings.TrimSpace(body.IdentityToken) == "" {
-		if body.IdentityToken == "" {
-			writeError(w, http.StatusBadRequest, "invalid_request", "identity_token is required")
-		}
-		return
+	if !decodeJSON(w, r, &body) {
+		return auth.IdentityClaims{}, false
 	}
-	claims, err := d.IdentityVerifier.Verify(r.Context(), provider, body.IdentityToken)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid_identity", "the identity token is not valid")
+	return d.verifyIdentity(w, r, chiURLParam(r, "provider"), body.IdentityToken)
+}
+
+func (d Deps) handleIdentitySignIn(w http.ResponseWriter, r *http.Request) {
+	claims, ok := d.identityClaims(w, r)
+	if !ok {
 		return
 	}
 	result, err := d.Identity.SignIn(r.Context(), claims)
@@ -56,7 +68,11 @@ func (d Deps) handleIdentitySignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if result.SignupToken != "" {
-		writeJSON(w, http.StatusOK, map[string]any{"signup_token": result.SignupToken, "expires_at": result.ExpiresAt})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"signup_token": result.SignupToken,
+			"expires_at":   result.ExpiresAt,
+			"display_name": result.DisplayName,
+		})
 		return
 	}
 	if result.Status != "active" {
@@ -72,11 +88,13 @@ func (d Deps) handleIdentitySignIn(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) handleIdentitySignup(w http.ResponseWriter, r *http.Request) {
-	if d.Identity == nil {
-		writeError(w, http.StatusNotFound, "not_found", "identity sign-in is unavailable")
-		return
+	var body struct {
+		SignupToken string `json:"signup_token"`
+		Name        string `json:"name"`
+		HomePlaceID string `json:"home_place_id"`
+		DateOfBirth string `json:"date_of_birth"`
+		Invite      string `json:"invite_code"`
 	}
-	var body struct{ SignupToken, Name, HomePlaceID, DateOfBirth, Invite string }
 	if !decodeJSON(w, r, &body) {
 		return
 	}
@@ -135,6 +153,10 @@ func (d Deps) handleIdentitySignup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_token", "that signup has expired; start again")
 		return
 	}
+	if errors.Is(err, auth.ErrIdentityConflict) {
+		writeError(w, http.StatusConflict, "identity_in_use", "that identity is linked to another account")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "could not create the account")
 		return
@@ -148,32 +170,16 @@ func (d Deps) handleIdentitySignup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) handleIdentityLink(w http.ResponseWriter, r *http.Request) {
-	if d.Identity == nil || d.IdentityVerifier == nil {
-		writeError(w, http.StatusNotFound, "not_found", "identity sign-in is unavailable")
-		return
-	}
 	id, ok := callerID(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "a bearer token is required")
 		return
 	}
-	provider, ok := identityProvider(chiURLParam(r, "provider"))
+	claims, ok := d.identityClaims(w, r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_provider", "provider must be google or apple")
 		return
 	}
-	var body struct {
-		IdentityToken string `json:"identity_token"`
-	}
-	if !decodeJSON(w, r, &body) {
-		return
-	}
-	claims, err := d.IdentityVerifier.Verify(r.Context(), provider, body.IdentityToken)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid_identity", "the identity token is not valid")
-		return
-	}
-	if err = d.Identity.Link(r.Context(), id, claims); errors.Is(err, auth.ErrIdentityConflict) {
+	if err := d.Identity.Link(r.Context(), id, claims); errors.Is(err, auth.ErrIdentityConflict) {
 		writeError(w, http.StatusConflict, "identity_in_use", "that identity is linked to another account")
 		return
 	} else if err != nil {
@@ -204,7 +210,7 @@ func (d Deps) handleSetContactPhone(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := d.Pool.Exec(r.Context(), `UPDATE users SET contact_phone=NULLIF($2,''), updated_at=now() WHERE id=$1`, id, phone); err != nil {
+	if _, err := d.Pool.Exec(r.Context(), `UPDATE users SET contact_phone=NULLIF($2,''), updated_at=now() WHERE id=$1 AND status='active'`, id, phone); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "could not save contact phone")
 		return
 	}

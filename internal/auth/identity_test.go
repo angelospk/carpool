@@ -6,20 +6,21 @@ import (
 	"testing"
 )
 
-func TestFakeIdentityVerifierRequiresExplicitOptIn(t *testing.T) {
-	claims := IdentityClaims{Provider: ProviderGoogle, Subject: "subject-1"}
-	disabled := NewFakeIdentityVerifier(false)
-	disabled.Add("token", claims)
-	if _, err := disabled.Verify(context.Background(), ProviderGoogle, "token"); err == nil {
-		t.Fatal("disabled fake verifier accepted a token")
+func TestTheMockVerifierRefusesToStartUnlessAllowed(t *testing.T) {
+	if v, err := NewFakeIdentityVerifier(false); err == nil || v != nil {
+		t.Fatal("the mock started without the flag")
 	}
-	enabled := NewFakeIdentityVerifier(true)
-	enabled.Add("token", claims)
-	got, err := enabled.Verify(context.Background(), ProviderGoogle, "token")
-	if err != nil || got.Subject != claims.Subject {
+	v, err := NewFakeIdentityVerifier(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.Verify(context.Background(), ProviderApple, "mock:subject-1")
+	if err != nil || got.Subject != "subject-1" || got.Provider != ProviderApple {
 		t.Fatalf("Verify = %#v, %v", got, err)
 	}
-	if _, err := enabled.Verify(context.Background(), ProviderApple, "token"); !errors.Is(err, ErrIdentityInvalid) {
-		t.Fatalf("wrong provider error = %v", err)
+	for _, bad := range []string{"", "mock:", "mock:  ", "real-token"} {
+		if _, err := v.Verify(context.Background(), ProviderGoogle, bad); !errors.Is(err, ErrIdentityInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
 	}
 }

@@ -281,6 +281,7 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 	if _, err := tx.Exec(ctx, `
 		UPDATE users SET
 			phone      = 'deleted:' || id::text,
+			contact_phone = NULL,
 			name       = 'Διαγραμμένος χρήστης',
 			photo_url  = NULL,
 			-- Five hundred characters somebody wrote about themselves, shown to
@@ -342,6 +343,14 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		return fmt.Errorf("account: clearing the vehicle: %w", err)
 	}
 
+	// Identity credentials go too, so a deleted account cannot be signed in to
+	// again. The tickets first: they are found through the identities.
+	if _, err := tx.Exec(ctx, `DELETE FROM identity_signup_tickets t USING user_identities i WHERE i.user_id = $1 AND t.provider = i.provider AND t.subject = i.subject`, userID); err != nil {
+		return fmt.Errorf("account: clearing identity tickets: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("account: clearing identities: %w", err)
+	}
 	// And the garage, which is where the car has actually lived since a driver
 	// could have more than one of them. The scrubbing above was written when
 	// driver_profiles held the only copy, and the plate stayed readable here.
@@ -355,19 +364,6 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 	// The consumption figures stay too — they are what a past trip's suggested
 	// contribution was worked out from, and a receipt that no longer adds up is
 	// a worse thing to leave behind than an anonymous engine size.
-	// Identity credentials and contact agreements are account-owned data.
-	// Remove them before anonymising the user so a deleted account cannot be
-	// signed in again or leave a pending contact request behind.
-	if _, err := tx.Exec(ctx, `DELETE FROM identity_signup_tickets t USING user_identities i WHERE i.user_id = $1 AND t.provider = i.provider AND t.subject = i.subject`, userID); err != nil {
-		return fmt.Errorf("account: clearing identity tickets: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, userID); err != nil {
-		return fmt.Errorf("account: clearing identities: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET contact_phone = NULL WHERE id = $1`, userID); err != nil {
-		return fmt.Errorf("account: clearing contact phone: %w", err)
-	}
-
 	if _, err := tx.Exec(ctx, `
 		UPDATE vehicles
 		SET make = '—', model = '—', plate = '—', colour = NULL, label = NULL, updated_at = now()

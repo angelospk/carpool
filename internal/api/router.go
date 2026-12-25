@@ -74,6 +74,9 @@ type Deps struct {
 	DeleteCode       *auth.DeleteCodeService
 	Identity         *auth.IdentityService
 	IdentityVerifier auth.IdentityTokenVerifier
+	// OTPSignupClosed stops a phone code from creating a new account. Existing
+	// accounts still sign in with one.
+	OTPSignupClosed bool
 
 	// Router snaps published routes to the road network.
 	Router *geo.OSRM

@@ -134,6 +134,9 @@ func rules() []rule {
 		{"spent and expired signup tickets", batch("signup_tickets",
 			`t.expires_at < $1::timestamptz - interval '1 day'`)},
 
+		{"spent and expired identity tickets", batch("identity_signup_tickets",
+			`t.expires_at < $1::timestamptz - interval '1 day'`)},
+
 		{"expired refresh tokens", batch("refresh_tokens",
 			`t.expires_at < $1::timestamptz - interval '30 days'`)},
 		{"revoked refresh tokens", batch("refresh_tokens",

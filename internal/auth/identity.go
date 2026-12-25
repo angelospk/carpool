@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/clock"
@@ -20,6 +19,10 @@ import (
 var ErrIdentityInvalid = errors.New("auth: identity token is invalid")
 var ErrIdentityConflict = errors.New("auth: identity is linked to another account")
 var ErrIdentityTicket = errors.New("auth: identity signup ticket is invalid")
+
+// ErrNoLoginPhone refuses the SMS flows to an account made with Google or
+// Apple, which has no number to send to.
+var ErrNoLoginPhone = errors.New("auth: the account has no login phone")
 
 type IdentityProvider string
 
@@ -40,26 +43,26 @@ type IdentityTokenVerifier interface {
 	Verify(context.Context, IdentityProvider, string) (IdentityClaims, error)
 }
 
-// FakeIdentityVerifier is for tests and local development. It refuses to verify
-// when allow is false, which prevents accidental use in production.
-type FakeIdentityVerifier struct {
-	allow  bool
-	tokens map[string]IdentityClaims
+// FakeIdentityVerifier is the mock of Google and Apple, for tests and local
+// development: the token "mock:<subject>" is that subject. It cannot be built
+// unless the deployment allows mocks (config.MocksAllowed).
+type FakeIdentityVerifier struct{}
+
+// NewFakeIdentityVerifier refuses when allow is false, so production cannot
+// start the mock by accident.
+func NewFakeIdentityVerifier(allow bool) (*FakeIdentityVerifier, error) {
+	if !allow {
+		return nil, errors.New("auth: the mock identity verifier needs ALLOW_MOCK_SERVICES=true or DEV_MODE")
+	}
+	return &FakeIdentityVerifier{}, nil
 }
 
-func NewFakeIdentityVerifier(allow bool) *FakeIdentityVerifier {
-	return &FakeIdentityVerifier{allow: allow, tokens: make(map[string]IdentityClaims)}
-}
-func (f *FakeIdentityVerifier) Add(token string, claims IdentityClaims) { f.tokens[token] = claims }
-func (f *FakeIdentityVerifier) Verify(_ context.Context, provider IdentityProvider, token string) (IdentityClaims, error) {
-	if !f.allow {
-		return IdentityClaims{}, errors.New("auth: fake identity verifier disabled")
-	}
-	c, ok := f.tokens[token]
-	if !ok || c.Provider != provider || strings.TrimSpace(c.Subject) == "" {
+func (*FakeIdentityVerifier) Verify(_ context.Context, provider IdentityProvider, token string) (IdentityClaims, error) {
+	subject, ok := strings.CutPrefix(token, "mock:")
+	if !ok || strings.TrimSpace(subject) == "" {
 		return IdentityClaims{}, ErrIdentityInvalid
 	}
-	return c, nil
+	return IdentityClaims{Provider: provider, Subject: subject}, nil
 }
 
 type IdentityService struct {
@@ -103,24 +106,31 @@ func (s *IdentityService) SignIn(ctx context.Context, claims IdentityClaims) (Id
 	return IdentityResult{SignupToken: token, ExpiresAt: expires, DisplayName: claims.DisplayName}, nil
 }
 
+// Link gives an existing account a Google or Apple identity. One identity
+// belongs to one account, and an account holds one per provider.
 func (s *IdentityService) Link(ctx context.Context, userID uuid.UUID, claims IdentityClaims) error {
 	if err := validClaims(claims); err != nil {
 		return err
 	}
-	var owner uuid.UUID
-	err := s.pool.QueryRow(ctx, `SELECT user_id FROM user_identities WHERE provider=$1 AND subject=$2`, claims.Provider, claims.Subject).Scan(&owner)
-	if err == nil {
-		if owner == userID {
-			return nil
-		}
-		return ErrIdentityConflict
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("auth: identity lookup: %w", err)
-	}
-	_, err = s.pool.Exec(ctx, `INSERT INTO user_identities(user_id,provider,subject) VALUES($1,$2,$3)`, userID, claims.Provider, claims.Subject)
+	// FOR SHARE waits for a deletion of the account in progress, so a deleted
+	// account is never left holding an identity.
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO user_identities(user_id,provider,subject)
+		SELECT id,$2,$3 FROM users WHERE id=$1 AND status='active' FOR SHARE
+		ON CONFLICT DO NOTHING`, userID, claims.Provider, claims.Subject)
 	if err != nil {
 		return fmt.Errorf("auth: linking identity: %w", err)
+	}
+	if tag.RowsAffected() == 1 {
+		return nil
+	}
+	var owner uuid.UUID
+	err = s.pool.QueryRow(ctx, `SELECT user_id FROM user_identities WHERE provider=$1 AND subject=$2`, claims.Provider, claims.Subject).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != userID) {
+		return ErrIdentityConflict
+	}
+	if err != nil {
+		return fmt.Errorf("auth: identity lookup: %w", err)
 	}
 	return nil
 }
@@ -136,8 +146,7 @@ func (s *IdentityService) Complete(ctx context.Context, token, name string, regi
 	defer func() { _ = tx.Rollback(ctx) }()
 	var provider IdentityProvider
 	var subject string
-	var display *string
-	err = tx.QueryRow(ctx, `SELECT provider,subject,display_name FROM identity_signup_tickets WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2 FOR UPDATE`, hashTicket(token), s.clock.Now()).Scan(&provider, &subject, &display)
+	err = tx.QueryRow(ctx, `SELECT provider,subject FROM identity_signup_tickets WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2 FOR UPDATE`, hashTicket(token), s.clock.Now()).Scan(&provider, &subject)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, ErrIdentityTicket
 	}
@@ -150,6 +159,11 @@ func (s *IdentityService) Complete(ctx context.Context, token, name string, regi
 		return uuid.Nil, fmt.Errorf("auth: creating identity account: %w", err)
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO user_identities(user_id,provider,subject) VALUES($1,$2,$3)`, id, provider, subject)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		// Linked to another account since the ticket was issued.
+		return uuid.Nil, ErrIdentityConflict
+	}
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -182,13 +196,4 @@ func nullString(v string) any {
 		return nil
 	}
 	return v
-}
-
-// NewIdentityToken returns a high-entropy opaque token for test providers.
-func NewIdentityToken() string {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return ""
-	}
-	return base64.RawURLEncoding.EncodeToString(raw)
 }

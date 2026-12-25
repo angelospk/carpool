@@ -132,8 +132,15 @@ func run() error {
 	issuer := auth.NewTokenIssuer(cfg.JWTSecret, clk)
 	router := geo.NewOSRM(cfg.OSRMURL, nil)
 	// TODO(real-service): replace the fake verifier with Google/Apple SDK verification.
-	// The fake is enabled only by DEV_MODE or the explicit ALLOW_MOCK_SERVICES flag.
-	identityVerifier := auth.NewFakeIdentityVerifier(cfg.DevMode || cfg.AllowMockServices)
+	// Until then there is only the mock; without permission for mocks the
+	// Google and Apple routes do not exist.
+	var identityVerifier auth.IdentityTokenVerifier
+	if mock, err := auth.NewFakeIdentityVerifier(cfg.MocksAllowed()); err != nil {
+		slog.Warn("google and apple sign-in are off", "reason", err)
+	} else {
+		slog.Warn("google and apple sign-in use the mock verifier: anybody can claim any identity")
+		identityVerifier = mock
+	}
 
 	askSvc := asks.NewService(pool, clk, nil).WithRouter(router)
 
@@ -244,6 +251,7 @@ func run() error {
 		DeleteCode:       auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
 		Identity:         auth.NewIdentityService(pool, clk),
 		IdentityVerifier: identityVerifier,
+		OTPSignupClosed:  !cfg.OTPSignupOpen(),
 
 		Router:          router,
 		Materializer:    materializer,
