@@ -9,6 +9,16 @@ import '../data/api.dart';
 String failureText(Object error) {
   if (error is ApiException) {
     switch (error.code) {
+      case 'allies_only_needs_ally':
+        return 'Πρώτα πες ότι είσαι σύμμαχος, στο «Ταξιδεύω έτσι».';
+      case 'gender_conflicts_with_booking':
+        return 'Έχεις θέση σε αμάξι μόνο για γυναίκες. Ακύρωσέ την πρώτα.';
+      case 'code_not_usable':
+        return 'Αυτός ο κωδικός δεν ανοίγει καμία ομάδα.';
+      case 'too_many_attempts':
+        return 'Πολλοί λάθος κωδικοί. Δοκίμασε αύριο.';
+      case 'too_many_groups':
+        return 'Είσαι ήδη σε όσες ομάδες χωράει ένας άνθρωπος.';
       case 'invalid_code':
         return 'Λάθος ή ληγμένος κωδικός';
       case 'bad_code':

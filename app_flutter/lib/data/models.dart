@@ -1,6 +1,9 @@
 import '../core/athens_time.dart';
 import '../core/geo.dart';
 import '../core/polyline.dart';
+import 'circle.dart';
+
+export 'circle.dart';
 
 double _d(Object? value) => (value as num).toDouble();
 
@@ -34,6 +37,9 @@ class Me {
     this.homeRegionId,
     this.bio,
     this.rating,
+    this.gender,
+    this.womenOnly = false,
+    this.womenOnlyNB = false,
   });
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
@@ -44,6 +50,9 @@ class Me {
     homeRegionId: _s(json['home_region_id']),
     bio: _s(json['bio']),
     rating: _dn(json['rating']),
+    gender: _s(json['gender']),
+    womenOnly: json['women_only'] as bool? ?? false,
+    womenOnlyNB: json['women_only_nb'] as bool? ?? false,
   );
 
   final String id;
@@ -53,6 +62,11 @@ class Me {
   final String? homeRegionId;
   final String? bio;
   final double? rating;
+
+  /// female, male, non_binary or other; asked only for women-only cars.
+  final String? gender;
+  final bool womenOnly;
+  final bool womenOnlyNB;
 }
 
 /// A settlement, with the municipality that tells two of the same name apart.
@@ -898,6 +912,7 @@ class MyRoute {
   static const _termKeys = [
     'pricing_mode',
     'group_id',
+    'visibility',
     'vehicle_id',
     'luggage',
     'luggage_capacity',
@@ -1262,6 +1277,7 @@ class JourneyQuery {
     required this.seats,
     this.things = const Things(),
     this.latestArrival,
+    this.visibility = const RideVisibility(),
   });
 
   final Place origin;
@@ -1271,6 +1287,20 @@ class JourneyQuery {
   final int seats;
   final Things things;
   final DateTime? latestArrival;
+
+  /// Who this one search looks among, when not as the profile says.
+  final RideVisibility visibility;
+
+  JourneyQuery copyWith({Things? things, RideVisibility? visibility}) => JourneyQuery(
+        origin: origin,
+        destination: destination,
+        windowStart: windowStart,
+        windowEnd: windowEnd,
+        seats: seats,
+        latestArrival: latestArrival,
+        things: things ?? this.things,
+        visibility: visibility ?? this.visibility,
+      );
 
   Map<String, dynamic> toJson() => {
         'origin_lon': origin.lon,
@@ -1285,6 +1315,7 @@ class JourneyQuery {
         if (things.bootCount > 0) 'luggage': things.luggage,
         if (things.bootCount > 0) 'luggage_count': things.bootCount.clamp(1, 4),
         if (things.pet) 'pet': true,
+        if (!visibility.isEmpty) 'visibility': visibility.toJson(),
         if (latestArrival != null) 'latest_arrival': latestArrival!.toUtc().toIso8601String(),
       };
 }

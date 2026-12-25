@@ -19,6 +19,7 @@ import 'messages.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
 import 'user_profile_screen.dart';
+import 'circle/onion.dart' show SwitchRow;
 
 /// A trip as the person on it sees it: whether it is settled, when, where to
 /// meet, with whom, and what to do. The map opens only from «Δες το σημείο».
@@ -77,6 +78,9 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
   bool _confirmed = false;
   bool _ratingBusy = false;
   final Map<String, int> _stars = {};
+
+  /// Who is already kept; null until read, and then no switch is shown.
+  Set<String>? _favorites;
   Timer? _timer;
 
   @override
@@ -138,6 +142,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         _loading = false;
       });
       _startPolling();
+      unawaited(_loadFavorites(trip));
       if (trip.role == TripRole.driver && trip.driveSetAt != null && trip.driveEndedAt == null) {
         await widget.onStartDrive?.call(trip);
       }
@@ -159,6 +164,36 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       });
     }
   }
+
+  Future<void> _loadFavorites(TripDetail trip) async {
+    if (_ratingSection(trip).isEmpty) return;
+    try {
+      final ids = await widget.api.favoriteIds();
+      if (mounted) setState(() => _favorites = ids);
+    } catch (_) {
+      // Rating works without the switch.
+    }
+  }
+
+  Future<void> _setFavorite(String id, bool on) async {
+    final favorites = _favorites!;
+    setState(() => on ? favorites.add(id) : favorites.remove(id));
+    try {
+      await widget.api.setFavorite(id, on: on);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => on ? favorites.remove(id) : favorites.add(id));
+      _say(failureText(e));
+    }
+  }
+
+  Widget _favoriteRow(Participant person) => SwitchRow(
+        key: Key('favorite-${person.id}'),
+        icon: 'Heart',
+        title: 'Κράτα στους αγαπημένους',
+        value: _favorites!.contains(person.id),
+        onChanged: (on) => _setFavorite(person.id, on),
+      );
 
   void _startPolling() {
     _timer?.cancel();
@@ -739,15 +774,20 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     if (person.rated) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
+        child: Column(
           children: [
-            Expanded(
-              child: Text(
-                person.name,
-                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    person.name,
+                    style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const Text('Βαθμολογήθηκε', style: TextStyle(color: Ink.muted, fontSize: 13)),
+              ],
             ),
-            const Text('Βαθμολογήθηκε', style: TextStyle(color: Ink.muted, fontSize: 13)),
+            if (_favorites != null) _favoriteRow(person),
           ],
         ),
       );
@@ -778,6 +818,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
             onPressed: chosen == 0 || _ratingBusy ? null : () => _rate(trip, person.id),
             child: const Text('Στείλε βαθμολογία'),
           ),
+          if (_favorites != null) _favoriteRow(person),
         ],
       ),
     );

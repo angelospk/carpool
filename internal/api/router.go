@@ -184,6 +184,8 @@ func NewRouter(deps Deps) http.Handler {
 		// A route link, as tapped in a chat. Outside /v1 because it is a page
 		// for a person, not an API for the app.
 		r.With(public.middleware).Get("/r/{token}", deps.handleRoutePage)
+		// A group's join link and QR.
+		r.With(public.middleware).Get("/j/{code}", deps.handleGroupPage)
 		// A passenger's trip link, opened by their family.
 		r.With(public.middleware).Get("/t/{token}", deps.handleTripPage)
 		// Some chat apps ask with HEAD before they fetch a preview.

@@ -10,6 +10,7 @@ import 'platform/drive_tracker.dart';
 import 'platform/deep_links.dart';
 import 'platform/notification_router.dart';
 import 'platform/push.dart';
+import 'ui/circle/groups_screen.dart';
 import 'ui/app_scope.dart';
 import 'ui/ask_screen.dart';
 import 'ui/auth_screens.dart';
@@ -122,6 +123,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
   late final TapRouter _taps;
 
   String? _pendingSharedRouteToken;
+  String? _pendingGroupCode;
 
   /// Between «Αποσύνδεση» and the tokens being gone: a notification tapped
   /// now belongs to the account leaving, and opens nothing.
@@ -146,6 +148,11 @@ class _CarpoolAppState extends State<CarpoolApp> {
   }
 
   void _handleDeepLink(Uri uri) {
+    final code = parseGroupCode(uri);
+    if (code != null && !_signingOut) {
+      _openGroups(code);
+      return;
+    }
     final token = parseSharedRouteToken(uri);
     if (token == null || token.isEmpty) return;
     if (_signingOut) return;
@@ -170,9 +177,25 @@ class _CarpoolAppState extends State<CarpoolApp> {
     );
   }
 
+  /// A group's link fills in the code; joining is still a tap.
+  void _openGroups(String code) {
+    if (_signedIn != true) {
+      _pendingGroupCode = code;
+      return;
+    }
+    _pendingGroupCode = null;
+    carpoolNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupsScreen(api: _api, joinCode: code),
+      ),
+    );
+  }
+
   void _openPendingSharedRoute() {
     final token = _pendingSharedRouteToken;
     if (token != null) _openSharedRoute(token);
+    final code = _pendingGroupCode;
+    if (code != null) _openGroups(code);
   }
 
   Future<void> _restoreSession() async {
@@ -205,6 +228,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
   /// work left is to forget the pushed screens and ask for a number.
   void _onSessionEnded() {
     _pendingSharedRouteToken = null;
+    _pendingGroupCode = null;
     // No session, so no position goes anywhere; the service must not run on.
     DriveTracker.stop(_api, null);
     _taps.sessionEnded();
@@ -228,6 +252,7 @@ class _CarpoolAppState extends State<CarpoolApp> {
   Future<void> _onSignedOut() async {
     _signingOut = true;
     _pendingSharedRouteToken = null;
+    _pendingGroupCode = null;
     _taps.sessionEnded();
     final navigator = carpoolNavigatorKey.currentState;
     navigator?.popUntil((route) => route.isFirst);

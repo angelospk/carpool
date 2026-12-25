@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/athens_time.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'circle/notify_screen.dart';
+import 'circle/onion.dart';
 import 'messages.dart';
 import 'request_screen.dart';
 import 'road/drawings.dart';
@@ -43,6 +45,11 @@ String _ratingLine(CarOption o) {
 
 class _OptionsScreenState extends State<OptionsScreen> {
   List<CarOption>? _cars;
+  Wider? _wider;
+
+  /// The search as it stands: opening one more circle changes it, for this
+  /// search only.
+  late JourneyQuery _journey = widget.journey;
   int _picked = 0;
   bool _busy = false;
   String? _error;
@@ -57,8 +64,13 @@ class _OptionsScreenState extends State<OptionsScreen> {
   Future<void> _load() async {
     setState(() => _failed = false);
     try {
-      final cars = await widget.api.options(widget.journey);
-      if (mounted) setState(() => _cars = cars);
+      final found = await widget.api.options(_journey);
+      if (mounted) {
+        setState(() {
+          _cars = found.cars;
+          _wider = found.wider;
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -69,7 +81,21 @@ class _OptionsScreenState extends State<OptionsScreen> {
     }
   }
 
-  Future<void> _ask(CarOption? car) async {
+  Future<void> _widen(Wider wider) {
+    final now = _journey.visibility;
+    _journey = _journey.copyWith(
+      visibility: RideVisibility(
+        layer: wider.layer,
+        verifiedOnly: wider.verifiedOnly,
+        womenOnly: now.womenOnly,
+        alliesOnly: now.alliesOnly,
+      ),
+    );
+    setState(() => _cars = null);
+    return _load();
+  }
+
+  Future<void> _ask(CarOption? car, {bool tellOwn = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -78,22 +104,20 @@ class _OptionsScreenState extends State<OptionsScreen> {
     try {
       // A car that cannot take the luggage is asked without it.
       final journey = car != null && !car.fits
-          ? JourneyQuery(
-              origin: widget.journey.origin,
-              destination: widget.journey.destination,
-              windowStart: widget.journey.windowStart,
-              windowEnd: widget.journey.windowEnd,
-              seats: widget.journey.seats,
-              latestArrival: widget.journey.latestArrival,
+          ? _journey.copyWith(
               things: Things(
-                pet: widget.journey.things.pet,
-                wheelchair: widget.journey.things.wheelchair,
+                pet: _journey.things.pet,
+                wheelchair: _journey.things.wheelchair,
               ),
             )
-          : widget.journey;
+          : _journey;
       final result = await widget.api
           .createRequest(journey, preferOccurrenceId: car?.occurrenceId);
       if (!mounted) return;
+      if (tellOwn) {
+        await offerNotify(context, widget.api, 'requests/${result.requestId}');
+        if (!mounted) return;
+      }
       final onRequested = widget.onRequested;
       if (onRequested != null) {
         onRequested(result.requestId);
@@ -129,6 +153,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
     final car = cars == null || cars.isEmpty
         ? null
         : cars[_picked.clamp(0, cars.length - 1)];
+    final wider = car == null && cars != null && !_failed ? _wider : null;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -162,7 +187,9 @@ class _OptionsScreenState extends State<OptionsScreen> {
                       : ListView(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                           children: [
-                            if (cars.isEmpty)
+                            if (wider != null)
+                              ..._widening(r, wider)
+                            else if (cars.isEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: 24),
                                 child: Text(
@@ -191,7 +218,18 @@ class _OptionsScreenState extends State<OptionsScreen> {
                           ],
                         ),
             ),
-            if (cars != null && !_failed)
+            if (wider != null)
+              RoadFooter(children: [
+                RoadButton('Άνοιξέ το για τώρα', onPressed: () => _widen(wider)),
+                const SizedBox(height: 8),
+                RoadButton(
+                  'Μείνε στους δικούς μου',
+                  kind: RoadButtonKind.quiet,
+                  onPressed: () => _ask(null, tellOwn: true),
+                  busy: _busy,
+                ),
+              ])
+            else if (cars != null && !_failed)
               RoadFooter(children: [
                 RoadButton(
                   car == null
@@ -208,6 +246,32 @@ class _OptionsScreenState extends State<OptionsScreen> {
       ),
     );
   }
+
+  /// Nobody inside the circle, and the next one out has a car.
+  List<Widget> _widening(Road r, Wider wider) => [
+        const SizedBox(height: 8),
+        Semantics(
+          header: true,
+          child: const Text('Στους δικούς σου δεν βρήκα',
+              style: TextStyle(fontSize: 28, height: 1.15, fontWeight: FontWeight.w700)),
+        ),
+        const SizedBox(height: 16),
+        Center(child: Onion(wider.layer, height: 200)),
+        const SizedBox(height: 16),
+        Text('Αν ανοίξεις ένα στρώμα ακόμα, υπάρχουν διαδρομές για $_when.',
+            style: const TextStyle(fontSize: 19, height: 1.35)),
+        const SizedBox(height: 8),
+        RoadRow(
+          icon: 'Users',
+          title: layerNames[wider.layer - 1],
+          sub: wider.verifiedOnly ? 'Μόνο με ελεγμένη ταυτότητα' : null,
+        ),
+        const RoadRow(
+          icon: 'Clock',
+          title: 'Για αυτή την αναζήτηση',
+          sub: 'Μετά κλείνει μόνο του',
+        ),
+      ];
 
   /// The half hour the axis starts at: before the window and every car.
   DateTime _axisStart(List<CarOption> cars) {

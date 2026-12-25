@@ -47,6 +47,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="carpool" android:host="r" />
+                <data android:scheme="carpool" android:host="j" />
             </intent-filter>
             <!-- https route links open the app directly when Android verifies
                  the host against /.well-known/assetlinks.json. Without the app,
@@ -57,6 +58,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/r/" />
                 <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/app/r/" />
+                <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/j/" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

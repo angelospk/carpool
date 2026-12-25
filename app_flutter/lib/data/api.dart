@@ -855,9 +855,78 @@ class Api {
   }
 
   /// The cars that could take [journey], asking nobody.
-  Future<List<CarOption>> options(JourneyQuery journey) async {
+  Future<({List<CarOption> cars, Wider? wider})> options(JourneyQuery journey) async {
     final body = await _call('POST', '/v1/options', body: journey.toJson());
-    return [for (final o in _list(body, 'options')) CarOption.fromJson(o)];
+    final wider = body is Map ? body['wider'] : null;
+    return (
+      cars: [for (final o in _list(body, 'options')) CarOption.fromJson(o)],
+      wider: wider is Map ? Wider.fromJson(wider.cast<String, dynamic>()) : null,
+    );
+  }
+
+  // ------------------------------------------------------------ the circle
+
+  /// The page a group's link and QR open.
+  String groupLink(String code) => '$_base/j/$code';
+
+  Future<Privacy> privacy() async =>
+      Privacy.fromJson(_map(await _call('GET', '/v1/me/privacy')));
+
+  /// Only the fields named change.
+  Future<Privacy> setPrivacy(Map<String, dynamic> change) async =>
+      Privacy.fromJson(_map(await _call('PUT', '/v1/me/privacy', body: change)));
+
+  /// Gender and women-only live on the profile.
+  Future<Me> updateProfile(Map<String, dynamic> change) async =>
+      Me.fromJson(_map(await _call('PATCH', '/v1/me', body: change)));
+
+  Future<void> setFavorite(String userId, {required bool on}) async {
+    await _call(on ? 'PUT' : 'DELETE', '/v1/me/favorites/$userId');
+  }
+
+  Future<Set<String>> favoriteIds() async => {
+    for (final f in _list(await _call('GET', '/v1/me/favorites'), 'favorites'))
+      f['id'] as String,
+  };
+
+  Future<List<TravelPref>> travelPrefs() async => [
+    for (final p in _list(await _call('GET', '/v1/me/travel-prefs'), 'prefs'))
+      TravelPref.fromJson(p),
+  ];
+
+  /// The whole list: a topic left out is forgotten.
+  Future<void> setTravelPrefs(List<TravelPref> prefs) async {
+    await _call('PUT', '/v1/me/travel-prefs',
+        body: {'prefs': [for (final p in prefs) p.toJson()]});
+  }
+
+  /// [path] is `routes/{id}` or `requests/{id}`.
+  Future<Audience> audience(String path) async =>
+      Audience.fromJson(_map(await _call('GET', '/v1/$path/announce')));
+
+  Future<void> announce(String path,
+      {required bool favorites, required List<String> groupIds}) async {
+    await _call('POST', '/v1/$path/announce',
+        body: {'favorites': favorites, 'group_ids': groupIds});
+  }
+
+  Future<List<Group>> myGroups() async => [
+    for (final g in _list(await _call('GET', '/v1/groups/mine'), 'groups'))
+      Group.fromJson(g),
+  ];
+
+  Future<Group> createGroup(String name) async => Group.fromJson(
+      _map(await _call('POST', '/v1/groups', body: {'name': name})));
+
+  Future<Group> joinGroup(String code) async => Group.fromJson(
+      _map(await _call('POST', '/v1/groups/join', body: {'code': code})));
+
+  Future<void> leaveGroup(String id) async {
+    await _call('DELETE', '/v1/groups/$id/membership');
+  }
+
+  Future<void> muteGroup(String id, {required bool muted}) async {
+    await _call('PUT', '/v1/groups/$id/mute', body: {'muted': muted});
   }
 
   /// Asks for a seat. [preferOccurrenceId] is the car picked from the options:

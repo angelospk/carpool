@@ -4,6 +4,8 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/athens_time.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'circle/onion.dart';
+import 'circle/onion_screen.dart';
 import 'items_screen.dart';
 import 'options_screen.dart';
 import 'place_search.dart';
@@ -69,6 +71,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Things _things = const Things();
   String? _error;
 
+  /// The profile's circle, for the row; no row when it cannot be read.
+  Privacy? _privacy;
+  RideVisibility _visibility = const RideVisibility();
+
   @override
   void initState() {
     super.initState();
@@ -94,6 +100,25 @@ class _SearchScreenState extends State<SearchScreen> {
       _start = window.$1;
       _end = window.$2;
     }
+    _loadPrivacy();
+  }
+
+  Future<void> _loadPrivacy() async {
+    try {
+      final privacy = await widget.api.privacy();
+      if (mounted) setState(() => _privacy = privacy);
+    } catch (_) {
+      // The search works without the row.
+    }
+  }
+
+  Future<void> _pickCircle() async {
+    final picked = await Navigator.of(context).push<RideVisibility>(MaterialPageRoute(
+      builder: (_) => OnionScreen(api: widget.api, ride: _visibility),
+    ));
+    if (picked == null || !mounted) return;
+    setState(() => _visibility = picked);
+    await _loadPrivacy();
   }
 
   tz.TZDateTime _athensOn(DateTime day, TimeOfDay time) => tz.TZDateTime(
@@ -199,6 +224,7 @@ class _SearchScreenState extends State<SearchScreen> {
           seats: _seats,
           things: _things,
           latestArrival: latest,
+          visibility: _visibility,
         ),
       ),
     ));
@@ -327,6 +353,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       onChanged: (seats) => setState(() => _seats = seats),
                     ),
                   ),
+                  if (_privacy != null)
+                    RoadRow(
+                      icon: 'Eye',
+                      title: findLine(_visibility.layer ?? _privacy!.findLayer),
+                      onTap: _pickCircle,
+                    ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(_error!, style: TextStyle(color: r.bad)),

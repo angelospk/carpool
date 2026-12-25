@@ -19,6 +19,22 @@ String? parseSharedRouteToken(Uri uri) {
   return null;
 }
 
+/// The join code in a group's link: `carpool://j/{code}` or `/j/{code}`.
+String? parseGroupCode(Uri uri) {
+  final segments = uri.pathSegments
+      .where((segment) => segment.isNotEmpty)
+      .toList();
+  if (uri.scheme == 'carpool' && uri.host == 'j' && segments.length == 1) {
+    return segments.single;
+  }
+  if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+      segments.length == 2 &&
+      segments[0] == 'j') {
+    return segments.last;
+  }
+  return null;
+}
+
 /// The small platform bridge for deep links. Android and iOS send later links
 /// as method calls and return the launch link from the same channel.
 class DeepLinks {

@@ -4,6 +4,10 @@ import '../data/api.dart';
 import '../data/models.dart';
 import 'app_scope.dart';
 import 'blocked_screen.dart';
+import 'circle/groups_screen.dart';
+import 'circle/onion.dart';
+import 'circle/onion_screen.dart';
+import 'circle/prefs_screen.dart';
 import 'delete_account_screen.dart';
 import 'driver_setup_screen.dart';
 import 'glyphs.dart';
@@ -35,6 +39,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   Me? _me;
+  Privacy? _privacy;
   String? _error;
 
   @override
@@ -57,7 +62,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = 'Δεν φόρτωσε το προφίλ σου.');
+      return;
     }
+    await _loadPrivacy();
+  }
+
+  Future<void> _loadPrivacy() async {
+    try {
+      final privacy = await widget.api.privacy();
+      if (mounted) setState(() => _privacy = privacy);
+    } catch (_) {
+      // The card says nothing about who finds you rather than guess.
+    }
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) await _loadPrivacy();
   }
 
   Future<void> _openDriverSetup() async {
@@ -173,6 +195,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _profileHeader(me),
               const SizedBox(height: 22),
               const _SectionLabel('ΡΥΘΜΙΣΕΙΣ'),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const Icon(Icons.visibility_outlined, color: Ink.muted),
+                title: 'Το κρεμμύδι μου',
+                subtitle: _privacy == null
+                    ? null
+                    : 'Σε βρίσκουν ${layerPeople(_privacy!.seenLayer)}',
+                onTap: () => _open(OnionScreen(api: widget.api)),
+              ),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const Icon(Icons.tune_rounded, color: Ink.muted),
+                title: 'Ταξιδεύω έτσι',
+                onTap: () => _open(PrefsScreen(api: widget.api)),
+              ),
+              const SizedBox(height: 8),
+              _menuCard(
+                icon: const Icon(Icons.group_outlined, color: Ink.muted),
+                title: 'Ομάδες',
+                onTap: () => _open(GroupsScreen(api: widget.api)),
+              ),
               const SizedBox(height: 8),
               _menuCard(
                 icon: const WheelGlyph(size: 22),

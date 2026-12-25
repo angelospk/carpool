@@ -4,6 +4,9 @@ import '../core/format.dart';
 import '../core/geo.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'circle/notify_screen.dart';
+import 'circle/onion.dart';
+import 'circle/onion_screen.dart';
 import 'driver_setup_screen.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
@@ -87,6 +90,7 @@ class _PublishScreenState extends State<PublishScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPrivacy();
     _origin = widget.initialOrigin;
     _destination = widget.initialDestination;
     final today = widget.today ?? DateTime.now();
@@ -275,7 +279,9 @@ class _PublishScreenState extends State<PublishScreen> {
       departEarliest: _hm(_from),
       departLatest: _hm(_to),
       luggage: _luggage,
-      keep: widget.keep,
+      keep: _circle == null
+          ? widget.keep
+          : {...widget.keep, 'visibility': _circle!.toJson()},
     );
 
     setState(() {
@@ -297,6 +303,10 @@ class _PublishScreenState extends State<PublishScreen> {
           ),
         ),
       );
+      if (widget.editingRouteId == null) {
+        await offerNotify(context, widget.api, 'routes/${result.templateId}');
+        if (!mounted) return;
+      }
       widget.onPublished?.call(result);
       if (widget.editingRouteId != null && mounted) {
         Navigator.of(context).maybePop();
@@ -320,6 +330,39 @@ class _PublishScreenState extends State<PublishScreen> {
         _errorMessage = 'Κάτι πήγε στραβά';
       });
     }
+  }
+
+  /// The profile's circle, for the row; no row when it cannot be read.
+  Privacy? _privacy;
+
+  /// This route's own circle, once touched; else what an edit came with.
+  RideVisibility? _circle;
+
+  RideVisibility get _circleNow {
+    final kept = widget.keep['visibility'];
+    return _circle ??
+        (kept is Map
+            ? RideVisibility.fromJson(kept.cast<String, dynamic>())
+            : const RideVisibility());
+  }
+
+  Future<void> _loadPrivacy() async {
+    try {
+      final privacy = await widget.api.privacy();
+      if (mounted) setState(() => _privacy = privacy);
+    } catch (_) {
+      // Publishing works without the row.
+    }
+  }
+
+  Future<void> _pickCircle() async {
+    final picked = await Navigator.of(context).push<RideVisibility>(MaterialPageRoute(
+      builder: (_) => OnionScreen(
+          api: widget.api, ride: _circleNow, role: CircleRole.driver),
+    ));
+    if (picked == null || !mounted) return;
+    setState(() => _circle = picked);
+    await _loadPrivacy();
   }
 
   Future<void> _askForCar() async {
@@ -553,6 +596,12 @@ class _PublishScreenState extends State<PublishScreen> {
                   ),
                   RoadRow(icon: 'Briefcase', title: trunkSummary(_luggage), onTap: _openTrunk),
                   if (_vehicles != null) _carRow(),
+                  if (_privacy != null)
+                    RoadRow(
+                      icon: 'Eye',
+                      title: seenLine(_circleNow.layer ?? _privacy!.seenLayer),
+                      onTap: _busy ? null : _pickCircle,
+                    ),
                 ],
               ),
             ),
