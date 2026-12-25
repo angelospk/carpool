@@ -25,8 +25,9 @@ const (
 )
 
 // PopularPlaces lists up to three destinations of public routes that start
-// near (lat, lon), the busiest first. Group routes are never counted or named:
-// a sign is shown to anybody.
+// near (lat, lon), the busiest first. A sign is shown to anybody, so a place
+// needs routes from three different drivers (a label may be one person's
+// address), and group routes are never counted or named.
 func PopularPlaces(ctx context.Context, pool *pgxpool.Pool, lat, lon float64, now time.Time) ([]PopularPlace, error) {
 	rows, err := pool.Query(ctx, `
 WITH here AS (SELECT ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography AS g),
@@ -43,6 +44,7 @@ dest AS (
 	         SELECT 1 FROM trip_occurrences o JOIN bookings b ON b.occurrence_id = o.id
 	          WHERE o.template_id = t.id AND b.status = 'completed'))
 	 GROUP BY t.destination_label
+	HAVING count(DISTINCT t.driver_id) >= $5
 ),
 done AS (
 	SELECT d.label, o.id AS occurrence_id, t.driver_id, b.passenger_id

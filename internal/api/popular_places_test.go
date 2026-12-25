@@ -34,6 +34,12 @@ func TestPopularPlacesCountNeedsThreePeople(t *testing.T) {
 	_, passenger, occ := h.bookedTrip(t)
 	near := "lat=40.85&lon=25.80"
 
+	// One driver's destination is that driver's business: no sign.
+	if got := h.popular(passenger, near); len(got) != 0 {
+		t.Fatalf("a single driver made a public sign: %+v", got)
+	}
+	h.otherDriversTo(occ, 2)
+
 	got := h.popular(passenger, near)
 	if len(got) != 1 || got[0].Label != "B" || got[0].Km != 17 {
 		t.Fatalf("places = %+v, want one sign for B at 17 km", got)
@@ -72,5 +78,40 @@ func TestPopularPlacesHideGroupRoutesAndNeedAPosition(t *testing.T) {
 	rec := h.do(http.MethodGet, "/v1/places/popular?lat=999&lon=1", nil, passenger)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad position = %d", rec.Code)
+	}
+}
+
+// otherDriversTo copies the route of an occurrence to n more drivers.
+func (h *harness) otherDriversTo(occurrence any, n int) {
+	h.t.Helper()
+	for i := range n {
+		h.mustExec(`
+WITH u AS (
+	INSERT INTO users SELECT (jsonb_populate_record(u, jsonb_build_object(
+	       'id', gen_random_uuid(), 'phone', '+30690000010' || ($2::int)::text))).*
+	  FROM users u
+	  JOIN route_templates t ON t.driver_id = u.id
+	  JOIN trip_occurrences o ON o.template_id = t.id
+	 WHERE o.id = $1
+	RETURNING id),
+p AS (
+	INSERT INTO driver_profiles SELECT (jsonb_populate_record(d, jsonb_build_object('user_id', u.id))).*
+	  FROM u, driver_profiles d
+	  JOIN route_templates t ON t.driver_id = d.user_id
+	  JOIN trip_occurrences o ON o.template_id = t.id
+	 WHERE o.id = $1
+	RETURNING user_id),
+v AS (
+	INSERT INTO vehicles SELECT (jsonb_populate_record(v, jsonb_build_object(
+	       'id', gen_random_uuid(), 'owner_id', p.user_id, 'plate', 'TST' || ($2::int)::text))).*
+	  FROM p, vehicles v
+	  JOIN route_templates t ON t.vehicle_id = v.id
+	  JOIN trip_occurrences o ON o.template_id = t.id
+	 WHERE o.id = $1
+	RETURNING id, owner_id)
+INSERT INTO route_templates SELECT (jsonb_populate_record(t, jsonb_build_object(
+       'id', gen_random_uuid(), 'driver_id', v.owner_id, 'vehicle_id', v.id))).*
+  FROM v, route_templates t JOIN trip_occurrences o ON o.template_id = t.id
+ WHERE o.id = $1`, occurrence, i)
 	}
 }
