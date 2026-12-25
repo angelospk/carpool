@@ -27,6 +27,7 @@ import 'trip/trip_extras.dart';
 import 'trip/when.dart';
 import 'trip_ticket.dart';
 import 'user_profile_screen.dart';
+import 'appearance.dart';
 
 /// A trip as the person on it sees it: whether it is settled, when, where to
 /// meet, with whom, and what to do. The map opens only from «Δες το σημείο».
@@ -561,7 +562,9 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     final trip = _trip;
     final driver = trip?.role == TripRole.driver;
     final offline = _offline;

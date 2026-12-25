@@ -9,6 +9,7 @@ import 'map/map_spec.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trip/point_photo.dart';
+import 'appearance.dart';
 
 /// Opens a link outside the app; true when something took it.
 typedef LinkLauncher = Future<bool> Function(Uri uri);
@@ -97,7 +98,9 @@ class _MeetingPointScreenState extends State<MeetingPointScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     final trip = _trip;
     final stop = trip?.meetingStop(passengerId: widget.passengerId);
     return Scaffold(

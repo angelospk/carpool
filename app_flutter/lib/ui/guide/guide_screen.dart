@@ -5,28 +5,47 @@ import '../../data/circle.dart';
 import '../circle/groups_screen.dart';
 import '../circle/notify_screen.dart';
 import '../circle/onion_screen.dart';
+import '../home_screen.dart';
+import '../radar/radar_screen.dart';
 import '../road/tokens.dart';
 import '../road/widgets.dart';
 import '../tour/tour_screen.dart';
+import '../trip/board_screen.dart';
 import '../trunk_screen.dart';
+import '../voice/voice_screen.dart';
+import '../voice/voice_service.dart';
 import 'sample_api.dart';
 
 /// One chapter for each feature that has a real screen to show.
 enum GuideChapter {
   circle('Eye', 'Ποιος σε βρίσκει',
       'Διάλεξε πόσο ανοιχτό είναι το κρεμμύδι σου. Αν δεν βρεθεί κανείς, σε ρωτάμε πριν το ανοίξεις.'),
+  safety('Shield', 'Ασφάλεια',
+      'Δύο λέξεις και η πινακίδα πριν μπεις. Μέσα στο ταξίδι, η ασπίδα έχει 112 και αποστολή θέσης.'),
+  leaving('Clock', 'Πριν φύγεις',
+      'Βλέπεις πότε ξεκινάς, πού στέκεσαι και αν αργεί. Δουλεύει και χωρίς σήμα.'),
+  radar('Radar', 'Ραντάρ',
+      'Πες μία φορά τι ψάχνεις και πότε μπορείς. Σε ειδοποιούμε όταν βγει.'),
   friends('Heart', 'Με φίλους',
       'Κράτα όσους σου άρεσαν στους αγαπημένους. Σε κάθε ταξίδι το μαθαίνουν πρώτοι.'),
   colleagues('Users', 'Με συναδέλφους',
       'Φτιάξε ομάδα και στείλε σύνδεσμο ή QR. Βλέπετε ποιος οδηγεί κάθε μέρα.'),
   trunk('Briefcase', 'Τι χωράει',
-      'Βάλε μία φορά τι παίρνει το αμάξι. Μετά λες μόνο τι κουβαλάς σήμερα.');
+      'Βάλε μία φορά τι παίρνει το αμάξι. Μετά λες μόνο τι κουβαλάς σήμερα.'),
+  voice('Mic', 'Μίλα της',
+      'Πες το όπως θα το έλεγες σε φίλο. Πριν κλείσει κάτι, σε ρωτάει.');
 
   const GuideChapter(this.icon, this.title, this.text);
 
   final String icon;
   final String title;
   final String text;
+
+  /// The chapters this phone can show: no voice, no chapter about it.
+  static List<GuideChapter> shown(BuildContext context) => [
+        for (final chapter in values)
+          if (chapter != voice || VoiceScope.of(context) != null) chapter,
+      ];
 }
 
 /// The «?» of a screen: opens its chapter.
@@ -73,7 +92,7 @@ class GuideScreen extends StatelessWidget {
                   children: [
                     const RoadHead('Τι μπορώ να κάνω'),
                     const SizedBox(height: 8),
-                    for (final chapter in GuideChapter.values)
+                    for (final chapter in GuideChapter.shown(context))
                       RoadRow(
                         icon: chapter.icon,
                         title: chapter.title,
@@ -133,6 +152,10 @@ class _ChapterScreenState extends State<ChapterScreen> {
           ),
         GuideChapter.colleagues => GroupsScreen(api: _sample),
         GuideChapter.trunk => const TrunkScreen(),
+        GuideChapter.safety => BoardScreen(api: _sample, trip: sampleTrip()),
+        GuideChapter.leaving => HomeScreen(api: _sample, locate: () async => null),
+        GuideChapter.radar => RadarScreen(api: _sample),
+        GuideChapter.voice => VoiceScreen(api: _sample),
       };
 
   /// «Πήγαινέ με εκεί», where there is somewhere to go: back to the screen
@@ -144,8 +167,13 @@ class _ChapterScreenState extends State<ChapterScreen> {
     final Widget? to = switch (_chapter) {
       GuideChapter.circle => OnionScreen(api: api),
       GuideChapter.colleagues => GroupsScreen(api: api),
-      // These two belong to a ride being published or asked for.
-      GuideChapter.friends || GuideChapter.trunk => null,
+      GuideChapter.radar => RadarScreen(api: api, back: true),
+      GuideChapter.voice => VoiceScreen(api: api),
+      // These belong to a ride, or are the screen behind this one.
+      GuideChapter.friends ||
+      GuideChapter.trunk ||
+      GuideChapter.safety ||
+      GuideChapter.leaving => null,
     };
     if (to == null) return null;
     return () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => to));
@@ -154,7 +182,8 @@ class _ChapterScreenState extends State<ChapterScreen> {
   @override
   Widget build(BuildContext context) {
     final r = Road.of(context);
-    final next = GuideChapter.values[(_chapter.index + 1) % GuideChapter.values.length];
+    final shown = GuideChapter.shown(context);
+    final next = shown[(shown.indexOf(_chapter) + 1) % shown.length];
     final go = _go;
     return Scaffold(
       body: SafeArea(

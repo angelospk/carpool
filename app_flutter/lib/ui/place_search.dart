@@ -6,6 +6,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'appearance.dart';
 
 /// Asks for a settlement by typing its name, and returns the one picked.
 ///
@@ -92,7 +93,9 @@ class _PlaceSearchDialogState extends State<PlaceSearchDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(

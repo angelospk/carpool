@@ -5,6 +5,7 @@ import '../data/models.dart';
 import 'trip/chat_extras.dart';
 import 'trip/common.dart';
 import 'trip_chat.dart';
+import 'appearance.dart';
 
 /// «Μήνυμα»: the chat of one trip, on its own screen.
 class ChatScreen extends StatefulWidget {
@@ -46,7 +47,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     final other = _other;
     final phone = other?.phone;
     return Scaffold(

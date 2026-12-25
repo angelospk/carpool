@@ -1,4 +1,5 @@
 import Flutter
+import Speech
 import UIKit
 import UserNotifications
 
@@ -21,6 +22,19 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    // Whether this phone recognises Greek by itself; asks for nothing.
+    FlutterMethodChannel(
+      name: "gr.carpool.app/voice",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    ).setMethodCallHandler { call, result in
+      guard call.method == "greek" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let greek = SFSpeechRecognizer(locale: Locale(identifier: "el-GR"))
+      result(greek?.supportsOnDeviceRecognition ?? false)
+    }
 
     let channel = FlutterMethodChannel(
       name: Self.linksChannelName,

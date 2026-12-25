@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Ink;
+import 'package:flutter/material.dart';
 
 import '../data/trip_api.dart';
 import '../data/api.dart';
@@ -23,9 +23,12 @@ import 'delete_account_screen.dart';
 import 'money/payment_screen.dart';
 import 'my_routes_screen.dart';
 import 'trip_ticket.dart';
-import 'theme.dart';
+import 'appearance.dart';
+import 'road/tokens.dart';
 import 'trip/car_screen.dart';
 import 'trip/trust_screen.dart';
+import 'voice/voice_bar.dart';
+import 'voice/voice_service.dart';
 
 /// Somebody signed in: who they are, and the two things they can do from here.
 class ProfileScreen extends StatefulWidget {
@@ -220,7 +223,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             if (_error != null)
-              _messageCard(_error!, color: Ink.redSoft, textColor: Ink.red)
+              _messageCard(_error!)
             else if (me == null)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -241,10 +244,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _row('Phone', 'Επικοινωνία και επαφή ασφαλείας', _safety,
                   () => _open(ChannelsScreen(api: widget.api))),
               _row('Users', 'Ομάδες', null, () => _open(GroupsScreen(api: widget.api))),
+              if (VoiceScope.of(context) != null)
+                _row('Volume2', 'Φωνή', null, () async => openVoice(context, widget.api)),
               _row('Route', 'Οι αγγελίες μου', null, _openMyRoutes),
               _row('Coins', 'Πώς με πληρώνουν', null, () => _open(PaymentScreen(api: widget.api))),
               _row('Heart', 'Στήριξε το έργο', null, () => _open(SupportScreen(api: widget.api))),
               _row('Ban', 'Αποκλεισμένοι', null, _openBlocked),
+              const AppearancePicker(),
               const SizedBox(height: 22),
               const _SectionLabel('ΛΟΓΑΡΙΑΣΜΟΣ'),
               const SizedBox(height: 8),
@@ -263,7 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       TextButton(
                         onPressed: _deleteAccount,
                         style: TextButton.styleFrom(
-                          foregroundColor: Ink.danger,
+                          foregroundColor: Road.of(context).bad,
                         ),
                         child: const Text('Διαγραφή λογαριασμού'),
                       ),
@@ -310,7 +316,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 3),
                   Text(
                     me.phone,
-                    style: const TextStyle(color: Ink.muted, fontSize: 13),
+                    style: TextStyle(color: Road.of(context).text2, fontSize: 13),
                   ),
                   if (me.rating != null) ...[
                     const SizedBox(height: 10),
@@ -328,17 +334,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _ratingBadge(double rating) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     decoration: BoxDecoration(
-      color: Ink.amberSoft,
+      color: Road.of(context).blueSoft,
       borderRadius: BorderRadius.circular(999),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.star_rounded, size: 16, color: Ink.amberIcon),
+        Icon(Icons.star_rounded, size: 16, color: Road.of(context).link),
         const SizedBox(width: 4),
         Text(
           rating.toStringAsFixed(1),
-          style: monoStyle(size: 12, color: Ink.amberInk),
+          style: TextStyle(
+            fontFamily: Road.condensed,
+            fontSize: 12,
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: Road.of(context).link,
+          ),
         ),
       ],
     ),
@@ -347,21 +359,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _row(String icon, String title, String? sub, VoidCallback onTap) =>
       RoadRow(icon: icon, title: title, sub: sub, onTap: onTap);
 
-  Widget _messageCard(
-    String message, {
-    required Color color,
-    required Color textColor,
-  }) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(Ink.radiusCard),
-    ),
-    child: Text(
-      message,
-      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
-    ),
-  );
+  Widget _messageCard(String message) {
+    final r = Road.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: r.fill,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        message,
+        style: TextStyle(color: r.bad, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
 }
 
 class _SectionLabel extends StatelessWidget {
@@ -372,8 +383,8 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     label,
-    style: const TextStyle(
-      color: Ink.muted,
+    style: TextStyle(
+      color: Road.of(context).text2,
       fontSize: 11.5,
       fontWeight: FontWeight.w800,
       letterSpacing: 0.6,

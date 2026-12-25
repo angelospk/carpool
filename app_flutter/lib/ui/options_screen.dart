@@ -14,6 +14,8 @@ import 'request_screen.dart';
 import 'road/drawings.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
+import '../data/voice_commands.dart';
+import 'voice/voice_bar.dart';
 
 /// The cars that could take the journey, on one time axis, and the question
 /// put to the one picked. Looking asks nobody.
@@ -232,6 +234,13 @@ class _OptionsScreenState extends State<OptionsScreen> {
       );
     }
     return Scaffold(
+      bottomNavigationBar: wider == null
+          ? null
+          : voiceBar(context, widget.api, left: 'Άνοιξέ το', local: {
+              VoiceKind.widen: () {
+                if (!_busy) _widen(wider);
+              },
+            }),
       body: SafeArea(
         child: Column(
           children: [

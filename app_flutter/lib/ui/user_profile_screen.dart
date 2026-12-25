@@ -4,6 +4,7 @@ import '../data/api.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
+import 'appearance.dart';
 
 /// The reasons a report offers, as the server calls them.
 const List<({String id, String label})> reportReasons = [
@@ -120,7 +121,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     final name = widget.name.isEmpty ? 'Χρήστης' : widget.name;
     final initials = name
         .trim()

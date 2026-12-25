@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 
@@ -29,6 +30,10 @@ import 'ui/theme.dart';
 import 'ui/tour/tour_screen.dart';
 import 'ui/tour/tour_store.dart';
 import 'ui/trip_screen.dart';
+import 'platform/device_voice.dart';
+import 'platform/settings_store.dart';
+import 'ui/appearance.dart';
+import 'ui/voice/voice_service.dart';
 
 /// The one navigator that pushes and pops go through, including the ones a
 /// tapped notification starts.
@@ -59,7 +64,10 @@ void main() {
     runApp(_MissingApiUrl(error.message));
     return;
   }
-  runApp(CarpoolApp(baseUrl: baseUrl));
+  runApp(CarpoolApp(
+    baseUrl: baseUrl,
+    voice: VoiceService(DeviceRecognizer(), DeviceSpeaker()),
+  ));
 }
 
 /// What a build without `API_URL` shows in place of the app.
@@ -101,6 +109,8 @@ class CarpoolApp extends StatefulWidget {
     this.shareText,
     this.tourStore,
     this.tourPermissions,
+    this.voice,
+    this.settings,
   });
 
   /// The server this build talks to; see `requireApiUrl`.
@@ -118,6 +128,10 @@ class CarpoolApp extends StatefulWidget {
   final TourStore? tourStore;
   final TourPermissions? tourPermissions;
 
+  /// Null shows no voice anywhere.
+  final VoiceService? voice;
+  final SettingsStore? settings;
+
   @override
   State<CarpoolApp> createState() => _CarpoolAppState();
 }
@@ -126,6 +140,9 @@ class _CarpoolAppState extends State<CarpoolApp> {
   late final Api _api;
 
   late final TourStore _tour = widget.tourStore ?? SecureTourStore();
+
+  late final Appearance _look =
+      Appearance(widget.settings ?? SecureSettingsStore());
 
   /// Null until the stored tokens have been read; then whether a session is on.
   bool? _signedIn;
@@ -152,6 +169,9 @@ class _CarpoolAppState extends State<CarpoolApp> {
       onSessionEnded: _onSessionEnded,
     );
     unawaited(TripCache.shared.purge());
+    unawaited(_look.load());
+    // Asks the phone whether it has Greek; no permission, no prompt.
+    unawaited(widget.voice?.start() ?? Future<void>.value());
     _taps = TapRouter(readRequest: _api.requestStatus, open: _openRoute);
     // Registered before the session is read: the callback is what a tap needs,
     // and the tap may have launched the app.
@@ -425,15 +445,26 @@ class _CarpoolAppState extends State<CarpoolApp> {
   @override
   Widget build(BuildContext context) {
     final signedIn = _signedIn;
-    return AppScope(
+    final app = AppScope(
       api: _api,
       signedIn: signedIn,
       onSignedIn: _onSignedIn,
       onSignedOut: _onSignedOut,
       openRoute: _openRoute,
-      child: MaterialApp(
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: _look,
+        builder: (context, mode, _) => MaterialApp(
         title: 'Carpool',
         theme: carpoolTheme(),
+        darkTheme: carpoolDarkTheme(),
+        themeMode: mode,
+        // Screens with no app bar need the status icons to follow too.
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: child!,
+        ),
         navigatorKey: carpoolNavigatorKey,
         navigatorObservers: [carpoolRouteObserver],
         locale: const Locale('el', 'GR'),
@@ -459,7 +490,13 @@ class _CarpoolAppState extends State<CarpoolApp> {
                 onSignOut: _onSignedOut,
               )
             : WelcomeScreen(api: _api),
+        ),
       ),
+    );
+    final voice = widget.voice;
+    return AppearanceScope(
+      look: _look,
+      child: voice == null ? app : VoiceScope(voice: voice, child: app),
     );
   }
 }

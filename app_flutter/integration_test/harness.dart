@@ -8,6 +8,8 @@ import 'dart:convert';
 
 import 'package:carpool/data/api.dart';
 import 'package:carpool/main.dart';
+import 'package:carpool/platform/settings_store.dart';
+import 'package:carpool/ui/voice/voice_service.dart';
 import 'package:carpool/ui/map/map_spec.dart';
 import 'package:carpool/ui/map/schematic_map.dart';
 import 'package:carpool/ui/place_search.dart';
@@ -321,6 +323,8 @@ Future<void> pumpCarpoolApp(
   required LinkController links,
   Future<void> Function(String text)? shareText,
   TourStore? tourStore,
+  VoiceService? voice,
+  SettingsStore? settings,
 }) async {
   await t.pumpWidget(
     CarpoolApp(
@@ -334,6 +338,8 @@ Future<void> pumpCarpoolApp(
       shareText: shareText,
       // Seen already, unless a scenario is about the first run.
       tourStore: tourStore ?? MemoryTourStore(wasSeen: true),
+      voice: voice,
+      settings: settings ?? MemorySettingsStore(),
     ),
   );
   await t.pump(const Duration(milliseconds: 200));
