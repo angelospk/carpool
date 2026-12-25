@@ -24,8 +24,13 @@ void main() {
     expect((me.name, me.phone), ('Ελένη', phone));
 
     // Out, and in again on another phone.
+    final kept = (await first.tokens.read())!;
     await first.api.signOut();
     await expectLater(first.api.me(), refused(401));
+    // Out on the server too: a kept copy of the session does not renew.
+    final copy = stranger('a1-copy');
+    await copy.tokens.write('not-a-token', kept.refresh);
+    await expectLater(copy.api.me(), refused(401));
     final second = stranger('a1-phone-again');
     final again = await second.api.verifyOtp(
       phone,
@@ -78,6 +83,8 @@ void main() {
         (status.status, status.bookingId, status.occurrenceId),
         ('matched', bookingId, tripId),
       );
+      // The wish is met: it is no longer listed as one still looking.
+      expect(await passenger.api.myRequests(), isEmpty);
       expect((await passenger.api.home()).nextTrip!.id, tripId);
       expect((await passenger.api.upcomingTrips()).single.id, tripId);
       final seen = await passenger.api.trip(tripId);
