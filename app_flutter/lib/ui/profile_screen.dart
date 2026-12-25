@@ -6,6 +6,8 @@ import '../data/contact.dart';
 import '../data/models.dart';
 import '../data/rules.dart';
 import 'app_scope.dart';
+import 'auth/identity.dart';
+import 'auth/link_identity.dart';
 import 'blocked_screen.dart';
 import 'circle/groups_screen.dart';
 import 'circle/onion.dart';
@@ -32,7 +34,10 @@ class ProfileScreen extends StatefulWidget {
     required this.api,
     this.onSignOut,
     this.refreshTick = 0,
+    this.identity = appIdentity,
   });
+
+  final IdentitySource identity;
 
   final Api api;
 
@@ -249,6 +254,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      LinkIdentity(api: widget.api, identity: widget.identity),
                       OutlinedButton(
                         onPressed: _signOut,
                         child: const Text('Αποσύνδεση'),

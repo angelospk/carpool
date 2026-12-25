@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/clock"
+	"carpool/internal/guest"
 	"carpool/internal/match"
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
@@ -87,6 +88,7 @@ type pushPayload struct {
 	DetourMin   float64    `json:"detour_min"`
 
 	OccurrenceID *uuid.UUID `json:"occurrence_id"`
+	GuestID      *uuid.UUID `json:"guest_id"`
 	Count        int        `json:"count"`
 	// Drive marks an offer on a drive, which is answered from the
 	// notification itself.
@@ -162,6 +164,18 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 		}
 		if !still {
 			slog.Info("dropping a nudge that is no longer true", p.logArgs(m.IdempotencyKey)...)
+			return nil
+		}
+	}
+
+	// Somebody at a stop may have gone, or been taken, while this waited.
+	if p.Event == notices.GuestWaiting {
+		still, err := guest.Waiting(ctx, r.pool, *p.GuestID, recipient, r.clock.Now())
+		if err != nil {
+			return fmt.Errorf("dispatch: checking a guest still waits: %w", err)
+		}
+		if !still {
+			slog.Info("dropping a guest notice that is no longer true", p.logArgs(m.IdempotencyKey)...)
 			return nil
 		}
 	}
@@ -322,7 +336,8 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	if err := (notices.Payload{
 		Event: p.Event, RecipientID: p.RecipientID,
 		RequestID: p.RequestID, BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
-		Text: p.Text,
+		GuestID: p.GuestID,
+		Text:    p.Text,
 	}).Validate(); err != nil {
 		return uuid.Nil, "", "", err
 	}
@@ -351,7 +366,8 @@ func (p pushPayload) hasContract() bool {
 	switch p.Event {
 	case notices.AskCreated, notices.BookingConfirmed, notices.MeetingProposed,
 		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver,
-		notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
+		notices.StopRequested, notices.DriverComing, notices.DriverNotComing,
+		notices.GuestWaiting, notices.GuestCancelled:
 		return true
 	}
 	return false
@@ -465,6 +481,11 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 		return "Ο οδηγός έρχεται σε σένα", "Μείνε εκεί που είσαι.", true
 	case notices.DriverNotComing:
 		return "Πήγαινε στο σημείο", "Ο οδηγός δεν θα έρθει σε σένα τελικά.", true
+	case notices.GuestWaiting:
+		// No name and no place: this is read on a lock screen.
+		return "Επισκέπτης περιμένει σε στάση", "Άνοιξε να δεις πού πάει και αν τον παίρνεις.", true
+	case notices.GuestCancelled:
+		return "Ο επισκέπτης δεν θα έρθει", "Η θέση είναι πάλι ελεύθερη.", true
 	case notices.PassengerHere:
 		return "Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.", true

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"carpool/internal/notices"
 	"carpool/internal/outbox"
 )
 
@@ -70,16 +71,26 @@ func (s *Service) View(ctx context.Context, token string) (View, error) {
 
 // Widen gives up on the departure the guest named and asks whoever passes.
 func (s *Service) Widen(ctx context.Context, token string) error {
-	tag, err := s.Pool.Exec(ctx, `
-		UPDATE guest_requests SET ride_id = NULL
-		 WHERE token_hash = $1 AND status = 'open' AND expires_at > $2`, digest(token), s.Clock.Now())
+	now := s.Clock.Now()
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id uuid.UUID
+	err = tx.QueryRow(ctx, `
+		UPDATE guest_requests SET ride_id = NULL
+		 WHERE token_hash = $1 AND status = 'open' AND expires_at > $2 RETURNING id`, digest(token), now).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if err := notify(ctx, tx, id, now); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Cancel withdraws a request. A seat already given goes back to the departure.
@@ -111,9 +122,9 @@ func (s *Service) Cancel(ctx context.Context, token string) error {
 	}
 	var status string
 	var seats int
-	var bookedNow *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT status, seats, booked_id FROM guest_requests WHERE id = $1 FOR UPDATE`,
-		id).Scan(&status, &seats, &bookedNow); err != nil {
+	var bookedNow, driver *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT status, seats, booked_id, driver_id FROM guest_requests WHERE id = $1 FOR UPDATE`,
+		id).Scan(&status, &seats, &bookedNow, &driver); err != nil {
 		return err
 	}
 	// Accepted between the two reads: the departure is not locked, so say no
@@ -134,6 +145,15 @@ func (s *Service) Cancel(ctx context.Context, token string) error {
 			}
 			if err := outbox.WakeAll(ctx, tx, []uuid.UUID{*booked}, "seat_returned", now); err != nil {
 				return err
+			}
+			if driver != nil {
+				m, err := notices.GuestGone(*driver, id, *booked)
+				if err != nil {
+					return err
+				}
+				if err := outbox.Enqueue(ctx, tx, m, now); err != nil {
+					return err
+				}
 			}
 		} else if rideStatus != "cancelled" {
 			return ErrDeparted

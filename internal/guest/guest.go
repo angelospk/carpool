@@ -286,12 +286,16 @@ func (s *Service) Create(ctx context.Context, in Input) error {
 	case byPhone >= perPhoneDay, byDevice >= perDeviceDay, byIP >= perIPDay, byStop >= perStopDay:
 		return ErrLimit
 	}
-	if _, err := tx.Exec(ctx, `
+	var id uuid.UUID
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO guest_requests (token_hash, code_hash, stop_id, phone, phone_hash, device_hash, ip,
 		                            guest_name, destination, seats, ride_id, created_at, expires_at)
-		VALUES ($1, $13, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		VALUES ($1, $13, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
 		digest(in.Token), stop.ID, phone, ph, dh, ip.String(), in.Name, in.Destination, in.Seats,
-		in.Ride, now, expires, codeDigest(digest(in.Token), Code(in.Token))); err != nil {
+		in.Ride, now, expires, codeDigest(digest(in.Token), Code(in.Token))).Scan(&id); err != nil {
+		return err
+	}
+	if err := notify(ctx, tx, id, now); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

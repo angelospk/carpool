@@ -146,6 +146,15 @@ void main() {
     expect(rig.calls, isEmpty);
   });
 
+  test('aGuestNoticeOpensItsScreen', () async {
+    final rig = Rig({});
+    rig.router.sessionReady();
+    rig.router.handle(payload('guest_waiting', requestId: '', bookingId: '', key: 'gw'));
+    rig.router.handle(payload('guest_cancelled', requestId: '', bookingId: '', key: 'gc'));
+    await pumpEventQueue();
+    expect(rig.opened, ['/guest', '/trip/$occurrence']);
+  });
+
   test('legacyPayloadStillRoutes', () async {
     final rig = Rig({});
     rig.router.sessionReady();

@@ -76,6 +76,10 @@ const (
 	// are, and DriverNotComing takes that back.
 	DriverComing    Event = "driver_coming"
 	DriverNotComing Event = "driver_not_coming"
+	// GuestWaiting reaches a driver who could take somebody waiting at a stop,
+	// and GuestCancelled the one who had taken them.
+	GuestWaiting   Event = "guest_waiting"
+	GuestCancelled Event = "guest_cancelled"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -96,6 +100,8 @@ func All() []Event {
 		StopRequested,
 		DriverComing,
 		DriverNotComing,
+		GuestWaiting,
+		GuestCancelled,
 	}
 }
 
@@ -122,6 +128,8 @@ type Payload struct {
 	BookingID    *uuid.UUID `json:"booking_id,omitempty"`
 	OccurrenceID *uuid.UUID `json:"occurrence_id,omitempty"`
 	AskID        *uuid.UUID `json:"ask_id,omitempty"`
+	// GuestID is the request from a stop a guest notice is about.
+	GuestID *uuid.UUID `json:"guest_id,omitempty"`
 	// Count is how many people a nudge is about.
 	Count int `json:"count,omitempty"`
 	// DetourMin is the minutes an ask costs the driver, and Drive marks an ask
@@ -166,6 +174,10 @@ func (p Payload) Validate() error {
 	case WatchHit:
 		if p.OccurrenceID == nil || *p.OccurrenceID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no departure", p.Event)
+		}
+	case GuestWaiting, GuestCancelled:
+		if p.GuestID == nil || *p.GuestID == uuid.Nil || p.OccurrenceID == nil || *p.OccurrenceID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no guest or departure", p.Event)
 		}
 	case AskCreated, RuleAccepted:
 		if p.AskID == nil || *p.AskID == uuid.Nil {
@@ -295,6 +307,19 @@ func OnTrip(event Event, recipient, booking, occurrence uuid.UUID, key string) (
 	}
 	return message(Payload{Event: event, RecipientID: recipient, BookingID: &booking,
 		OccurrenceID: &occurrence}, key)
+}
+
+// Waiting builds the notice that somebody at a stop could get in this
+// departure. One per request and driver.
+func Waiting(driver, guest, occurrence uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: GuestWaiting, RecipientID: driver, GuestID: &guest, OccurrenceID: &occurrence},
+		"guest_waiting:"+guest.String()+":"+driver.String())
+}
+
+// GuestGone builds the notice that a guest the driver took on is not coming.
+func GuestGone(driver, guest, occurrence uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: GuestCancelled, RecipientID: driver, GuestID: &guest, OccurrenceID: &occurrence},
+		"guest_cancelled:"+guest.String())
 }
 
 func message(p Payload, key string) (outbox.Message, error) {

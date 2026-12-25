@@ -250,6 +250,10 @@ func TestAnOldAccountLinksAnIdentityOnce(t *testing.T) {
 	if got := link(old, "b"); got != http.StatusConflict {
 		t.Errorf("second google identity on one account: %d, want 409", got)
 	}
+	// A token the provider refuses must not look like a dead session.
+	if rec := h.do(http.MethodPost, "/v1/me/identities/google", map[string]any{"identity_token": "forged"}, old); rec.Code != http.StatusForbidden || h.errorCode(rec) != "invalid_identity" {
+		t.Errorf("forged: %d %s", rec.Code, rec.Body.String())
+	}
 	var me, viaGoogle map[string]any
 	h.decode(h.do(http.MethodGet, "/v1/me", nil, old), &me)
 	h.decode(h.do(http.MethodGet, "/v1/me", nil, h.identitySignIn(t, "a").AccessToken), &viaGoogle)
