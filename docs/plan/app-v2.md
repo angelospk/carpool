@@ -188,3 +188,8 @@ Expo και `non_binary`: η παλιά εφαρμογή δεν το δείχν�
 - Αλλαγή φύλου ταυτόχρονα με αποδοχή: ο έλεγχος `gender_conflicts_with_booking` δεν είναι στην ίδια συναλλαγή (nit, follow-up).
 - Πινακίδα στην αρχική: θέλει διαδρομές από 3 διαφορετικούς οδηγούς. Στην αρχή του pilot μπορεί να
   μη φαίνεται καμία. Ο Άγγελος μπορεί να κατεβάσει το όριο.
+
+## Lanes σε εξέλιξη (25/12)
+
+Task ids (`delegate_task`, clientRequestId): `carpool-lane-a-1`, `carpool-lane-b-1` (Astra), `carpool-lane-c-1`, `carpool-lane-d-1` (Sonnet).
+Μετά: Ε (slice 5 server, `docs/plan/trip-contract.md`) όταν τελειώσει Α ή Β· slice 5 Flutter και `offline` όταν τελειώσει C ή D· οθόνες εισόδου πάνω στο `docs/plan/signin-contract.md` του Β.
