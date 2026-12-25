@@ -70,16 +70,19 @@ type Config struct {
 	// production — most importantly printing the OTP to the console instead of
 	// sending an SMS. It defaults to false so production is the safe default.
 	DevMode bool
+	// AllowMockServices explicitly permits fake external providers in a deployment.
+	AllowMockServices bool
 }
 
 // Load reads configuration via lookup, applying defaults and validating that
 // required variables are present.
 func Load(lookup LookupFunc) (Config, error) {
 	cfg := Config{
-		OSRMURL:    optional(lookup, "OSRM_URL", "http://localhost:5000"),
-		HTTPAddr:   optional(lookup, "HTTP_ADDR", ":8080"),
-		DevMode:    optional(lookup, "DEV_MODE", "false") == "true",
-		InviteOnly: optional(lookup, "INVITE_ONLY", "false") == "true",
+		OSRMURL:           optional(lookup, "OSRM_URL", "http://localhost:5000"),
+		HTTPAddr:          optional(lookup, "HTTP_ADDR", ":8080"),
+		DevMode:           optional(lookup, "DEV_MODE", "false") == "true",
+		AllowMockServices: optional(lookup, "ALLOW_MOCK_SERVICES", "false") == "true",
+		InviteOnly:        optional(lookup, "INVITE_ONLY", "false") == "true",
 
 		DevOTPLogOnly: optional(lookup, "DEV_OTP_LOG_ONLY", "false") == "true",
 

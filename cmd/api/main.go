@@ -131,6 +131,9 @@ func run() error {
 	clk := clock.Real{}
 	issuer := auth.NewTokenIssuer(cfg.JWTSecret, clk)
 	router := geo.NewOSRM(cfg.OSRMURL, nil)
+	// TODO(real-service): replace the fake verifier with Google/Apple SDK verification.
+	// The fake is enabled only by DEV_MODE or the explicit ALLOW_MOCK_SERVICES flag.
+	identityVerifier := auth.NewFakeIdentityVerifier(cfg.DevMode || cfg.AllowMockServices)
 
 	askSvc := asks.NewService(pool, clk, nil).WithRouter(router)
 
@@ -227,8 +230,10 @@ func run() error {
 		// Keyed on the JWT secret: the phone-change codes are stored as an HMAC
 		// rather than a bare hash, and this is the key that makes a leaked
 		// table useless without it.
-		PhoneChange: auth.NewPhoneChangeService(pool, clk, sms, sessions, []byte(cfg.JWTSecret)).WithAsyncSMS(),
-		DeleteCode:  auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		PhoneChange:      auth.NewPhoneChangeService(pool, clk, sms, sessions, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		DeleteCode:       auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		Identity:         auth.NewIdentityService(pool, clk),
+		IdentityVerifier: identityVerifier,
 
 		Router:          router,
 		Materializer:    materializer,

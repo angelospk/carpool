@@ -1,3 +1,4 @@
+// TODO(real-service): replace or configure the production routing provider behind a Router interface.
 // Package geo holds geographic primitives, the OSRM client and PostGIS helpers.
 package geo
 

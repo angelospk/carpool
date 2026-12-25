@@ -78,7 +78,7 @@ func EnsureUserTx(ctx context.Context, q querier, phone, name string, regionID u
 		INSERT INTO users (phone, name, home_region_id, date_of_birth)
 		VALUES ($1, $2, $3, make_date($4, $5, $6))
 		ON CONFLICT (phone) DO UPDATE SET updated_at = now()
-		RETURNING id, phone, name, photo_url,
+		RETURNING id, COALESCE(phone, ''), name, photo_url,
 		          (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
 		          gender, home_region_id, women_only, women_only_nb, status,
 		          facebook_handle, instagram_handle`,
@@ -95,7 +95,7 @@ func EnsureUserTx(ctx context.Context, q querier, phone, name string, regionID u
 func GetUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (User, error) {
 	var u User
 	err := pool.QueryRow(ctx, `
-		SELECT id, phone, name, photo_url,
+		SELECT id, COALESCE(phone, ''), name, photo_url,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
 		       gender, home_region_id, women_only, women_only_nb, status,
 		       facebook_handle, instagram_handle, bio
@@ -153,7 +153,7 @@ func preferencesOf(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) ([]str
 func UserByPhone(ctx context.Context, pool *pgxpool.Pool, phone string) (User, error) {
 	var u User
 	err := pool.QueryRow(ctx, `
-		SELECT id, phone, name, photo_url,
+		SELECT id, COALESCE(phone, ''), name, photo_url,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
 		       gender, home_region_id, women_only, women_only_nb, status,
 		       facebook_handle, instagram_handle, bio
@@ -234,7 +234,7 @@ func UpdateUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, up UserUp
 			bio              = CASE WHEN $9::text IS NULL THEN bio              ELSE NULLIF($9, '') END,
 			updated_at       = now()
 		WHERE id = $1
-		RETURNING id, phone, name, photo_url,
+		RETURNING id, COALESCE(phone, ''), name, photo_url,
 		          (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
 		          gender, home_region_id, women_only, women_only_nb, status,
 		          facebook_handle, instagram_handle, bio`,

@@ -607,8 +607,12 @@ class Api {
   /// The home signs for a position. Two decimals, about a kilometre: the
   /// radius is 15 km, and a query string ends up in logs.
   Future<List<PopularPlace>> popularPlaces(double lat, double lon) async {
-    final body = _map(await _call('GET',
-        '/v1/places/popular?lat=${lat.toStringAsFixed(2)}&lon=${lon.toStringAsFixed(2)}'));
+    final body = _map(
+      await _call(
+        'GET',
+        '/v1/places/popular?lat=${lat.toStringAsFixed(2)}&lon=${lon.toStringAsFixed(2)}',
+      ),
+    );
     return [
       for (final p in body['places'] as List? ?? const [])
         PopularPlace.fromJson((p as Map).cast<String, dynamic>()),
@@ -682,7 +686,11 @@ class Api {
     await _call(
       'POST',
       '/v1/trips/$tripId/rate',
-      body: {'stars': stars, 'ratee_id': rateeId, if (tags.isNotEmpty) 'tags': tags},
+      body: {
+        'stars': stars,
+        'ratee_id': rateeId,
+        if (tags.isNotEmpty) 'tags': tags,
+      },
     );
   }
 
@@ -690,13 +698,19 @@ class Api {
 
   /// What the caller's own car spends between two places, before sharing.
   Future<TripCost> myTripCost(Place origin, Place destination) async {
-    final body = _map(await _call('POST', '/v1/estimates', body: {
-      'origin_lon': origin.lon,
-      'origin_lat': origin.lat,
-      'destination_lon': destination.lon,
-      'destination_lat': destination.lat,
-      'my_car': true,
-    }));
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/estimates',
+        body: {
+          'origin_lon': origin.lon,
+          'origin_lat': origin.lat,
+          'destination_lon': destination.lon,
+          'destination_lat': destination.lat,
+          'my_car': true,
+        },
+      ),
+    );
     return TripCost(
       fuelCents: (body['fuel_total_cents'] as num).toInt(),
       tollCents: (body['toll_total_cents'] as num).toInt(),
@@ -706,9 +720,15 @@ class Api {
   Future<PaymentHandles> payment() async =>
       PaymentHandles.fromJson(_map(await _call('GET', '/v1/me/payment')));
 
-  Future<void> setPayment({required String revolutTag, required String irisPhone}) async {
-    await _call('PUT', '/v1/me/payment',
-        body: {'revolut_tag': revolutTag, 'iris_phone': irisPhone});
+  Future<void> setPayment({
+    required String revolutTag,
+    required String irisPhone,
+  }) async {
+    await _call(
+      'PUT',
+      '/v1/me/payment',
+      body: {'revolut_tag': revolutTag, 'iris_phone': irisPhone},
+    );
   }
 
   Future<void> cancelBooking(String bookingId) async {
@@ -852,20 +872,35 @@ class Api {
   }
 
   /// The known stops of the settlement a point is in.
-  Future<List<MeetingSpot>> meetingSpotsNear({required double lon, required double lat}) async {
-    final near = _map(await _call('POST', '/v1/places/near', body: {'lon': lon, 'lat': lat}));
+  Future<List<MeetingSpot>> meetingSpotsNear({
+    required double lon,
+    required double lat,
+  }) async {
+    final near = _map(
+      await _call('POST', '/v1/places/near', body: {'lon': lon, 'lat': lat}),
+    );
     final place = Place.fromJson(_map(near['place']));
-    final body = await _call('GET', '/v1/places/points?place=${Uri.encodeQueryComponent(place.id)}');
+    final body = await _call(
+      'GET',
+      '/v1/places/points?place=${Uri.encodeQueryComponent(place.id)}',
+    );
     return [for (final p in _list(body, 'points')) MeetingSpot.fromJson(p)];
   }
 
   Future<void> proposePoint(String askId, MeetingSpot spot) async {
-    await _call('POST', '/v1/asks/$askId/proposal',
-        body: {'lon': spot.lon, 'lat': spot.lat, 'label': spot.name});
+    await _call(
+      'POST',
+      '/v1/asks/$askId/proposal',
+      body: {'lon': spot.lon, 'lat': spot.lat, 'label': spot.name},
+    );
   }
 
   Future<void> acceptPoint(String requestId, String proposalId) async {
-    await _call('POST', '/v1/requests/$requestId/proposal/accept', body: {'proposal_id': proposalId});
+    await _call(
+      'POST',
+      '/v1/requests/$requestId/proposal/accept',
+      body: {'proposal_id': proposalId},
+    );
   }
 
   Future<void> rejectPoint(String requestId) async {
@@ -884,12 +919,16 @@ class Api {
   }
 
   /// The cars that could take [journey], asking nobody.
-  Future<({List<CarOption> cars, Wider? wider})> options(JourneyQuery journey) async {
+  Future<({List<CarOption> cars, Wider? wider})> options(
+    JourneyQuery journey,
+  ) async {
     final body = await _call('POST', '/v1/options', body: journey.toJson());
     final wider = body is Map ? body['wider'] : null;
     return (
       cars: [for (final o in _list(body, 'options')) CarOption.fromJson(o)],
-      wider: wider is Map ? Wider.fromJson(wider.cast<String, dynamic>()) : null,
+      wider: wider is Map
+          ? Wider.fromJson(wider.cast<String, dynamic>())
+          : null,
     );
   }
 
@@ -903,7 +942,9 @@ class Api {
 
   /// Only the fields named change.
   Future<Privacy> setPrivacy(Map<String, dynamic> change) async =>
-      Privacy.fromJson(_map(await _call('PUT', '/v1/me/privacy', body: change)));
+      Privacy.fromJson(
+        _map(await _call('PUT', '/v1/me/privacy', body: change)),
+      );
 
   /// Gender and women-only live on the profile.
   Future<Me> updateProfile(Map<String, dynamic> change) async =>
@@ -925,18 +966,29 @@ class Api {
 
   /// The whole list: a topic left out is forgotten.
   Future<void> setTravelPrefs(List<TravelPref> prefs) async {
-    await _call('PUT', '/v1/me/travel-prefs',
-        body: {'prefs': [for (final p in prefs) p.toJson()]});
+    await _call(
+      'PUT',
+      '/v1/me/travel-prefs',
+      body: {
+        'prefs': [for (final p in prefs) p.toJson()],
+      },
+    );
   }
 
   /// [path] is `routes/{id}` or `requests/{id}`.
   Future<Audience> audience(String path) async =>
       Audience.fromJson(_map(await _call('GET', '/v1/$path/announce')));
 
-  Future<void> announce(String path,
-      {required bool favorites, required List<String> groupIds}) async {
-    await _call('POST', '/v1/$path/announce',
-        body: {'favorites': favorites, 'group_ids': groupIds});
+  Future<void> announce(
+    String path, {
+    required bool favorites,
+    required List<String> groupIds,
+  }) async {
+    await _call(
+      'POST',
+      '/v1/$path/announce',
+      body: {'favorites': favorites, 'group_ids': groupIds},
+    );
   }
 
   Future<List<Group>> myGroups() async => [
@@ -945,10 +997,12 @@ class Api {
   ];
 
   Future<Group> createGroup(String name) async => Group.fromJson(
-      _map(await _call('POST', '/v1/groups', body: {'name': name})));
+    _map(await _call('POST', '/v1/groups', body: {'name': name})),
+  );
 
   Future<Group> joinGroup(String code) async => Group.fromJson(
-      _map(await _call('POST', '/v1/groups/join', body: {'code': code})));
+    _map(await _call('POST', '/v1/groups/join', body: {'code': code})),
+  );
 
   Future<void> leaveGroup(String id) async {
     await _call('DELETE', '/v1/groups/$id/membership');
@@ -1108,6 +1162,59 @@ class Api {
         'colour': colour,
         'engine_cc': ?engineCc,
       },
+    );
+  }
+}
+
+extension IdentityApi on Api {
+  Future<Map<String, dynamic>> signInWithIdentity(
+    String provider,
+    String identityToken,
+  ) async => _map(
+    await _call(
+      'POST',
+      '/v1/auth/$provider',
+      body: {'identity_token': identityToken},
+      anonymous: true,
+    ),
+  );
+
+  Future<void> completeIdentitySignup({
+    required String token,
+    required String name,
+    required String homePlaceId,
+    required String dateOfBirth,
+  }) async {
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/identity/signup/complete',
+        body: {
+          'signup_token': token,
+          'name': name,
+          'home_place_id': homePlaceId,
+          'date_of_birth': dateOfBirth,
+        },
+        anonymous: true,
+      ),
+    );
+    final access = body['access_token'] as String?;
+    final refresh = body['refresh_token'] as String?;
+    if (access == null || refresh == null) {
+      throw const ApiException(
+        500,
+        'invalid_response',
+        'the server returned no session',
+      );
+    }
+    await tokens.write(access, refresh);
+  }
+
+  Future<void> linkIdentity(String provider, String identityToken) async {
+    await _call(
+      'POST',
+      '/v1/me/identities/$provider',
+      body: {'identity_token': identityToken},
     );
   }
 }
