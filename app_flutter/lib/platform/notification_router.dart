@@ -149,6 +149,11 @@ class TapRouter {
     switch (tap.event) {
       case 'ask_created':
         return (route: _ask(tap.askId), settled: true);
+      case 'watch_hit':
+      case 'rule_accepted':
+        // Neither names a screen of its own here: the home screen, whose bell
+        // lists both.
+        return (route: '', settled: true);
       case 'meeting_proposed':
         return (
           route: tap.requestId.isEmpty ? '' : '/request/${tap.requestId}',

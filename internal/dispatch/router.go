@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -21,6 +22,7 @@ import (
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
 	"carpool/internal/push"
+	"carpool/internal/radar"
 )
 
 // Router dispatches an outbox message to the right effect based on its kind.
@@ -161,6 +163,14 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 		if !still {
 			slog.Info("dropping a nudge that is no longer true", p.logArgs(m.IdempotencyKey)...)
 			return nil
+		}
+	}
+
+	// A question the driver's own rules have answered is not asked.
+	if p.Event == notices.AskCreated && p.AskID != nil {
+		drop, err := r.answeredByRule(ctx, *p.AskID)
+		if drop || err != nil {
+			return err
 		}
 	}
 
@@ -440,6 +450,10 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 	case notices.MeetingProposed:
 		return "Ο οδηγός πρότεινε άλλο σημείο",
 			"Πες ναι ή όχι για να κλείσει η θέση.", true
+	case notices.WatchHit:
+		return "Το ραντάρ σου βρήκε διαδρομή", "Άνοιξέ το για να δεις πότε.", true
+	case notices.RuleAccepted:
+		return "Ο κανόνας σου είπε ναι", "Έχεις νέο συνεπιβάτη.", true
 	case notices.Announced:
 		// The body is the sender's message, which only the payload has.
 		return "Από τους δικούς σου", "", true
@@ -559,6 +573,11 @@ func (r *Router) handleWake(ctx context.Context, m outbox.Message) error {
 	}
 	if p.OccurrenceID == uuid.Nil {
 		return fmt.Errorf("%w: wake_waiting payload names no occurrence", outbox.ErrPermanent)
+	}
+
+	// Whoever's radar was looking for this is told as well.
+	if err := radar.Notify(ctx, r.pool, p.OccurrenceID, r.clock.Now()); err != nil {
+		return err
 	}
 
 	waiting, err := match.Waiting(ctx, r.pool, match.WaitingQuery{
@@ -739,4 +758,29 @@ func (r *Router) handleReopen(ctx context.Context, m outbox.Message) error {
 		return fmt.Errorf("dispatch: commit reopen: %w", err)
 	}
 	return nil
+}
+
+// answering is how long a rule's answer may take before a marker with the ask
+// still pending is taken for the leftover of a crash.
+const answering = time.Minute
+
+// answeredByRule says whether the ask's push is to be dropped. The marker is
+// written before the answer, so a pending ask may yet be refused to the rule and
+// need its question: an error keeps the message for a retry.
+func (r *Router) answeredByRule(ctx context.Context, askID uuid.UUID) (bool, error) {
+	var status string
+	var at time.Time
+	err := r.pool.QueryRow(ctx, `SELECT a.status, m.answered_at FROM ask_rule_answers m
+		JOIN asks a ON a.id = m.ask_id WHERE m.ask_id = $1`, askID).Scan(&status, &at)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("dispatch: checking the rules: %w", err)
+	case status != "pending":
+		return true, nil
+	case r.clock.Now().Sub(at) < answering:
+		return false, fmt.Errorf("dispatch: ask %s is being answered by a rule", askID)
+	}
+	return false, nil
 }

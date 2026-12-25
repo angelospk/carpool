@@ -32,6 +32,8 @@ services:
       # Route links. Empty means a share is the sentence alone.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       INSTALL_URL: ${INSTALL_URL:-}
+      SUPPORT_COSTS: ${SUPPORT_COSTS:-}
+      SUPPORT_DONATE_URL: ${SUPPORT_DONATE_URL:-}
       # Must stay false: DEV_MODE prints OTP codes instead of sending them.
       DEV_MODE: "false"
     expose:

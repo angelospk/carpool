@@ -71,6 +71,14 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"Από τους δικούς σου",
 			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;",
 		},
+		notices.WatchHit: {
+			"Το ραντάρ σου βρήκε διαδρομή",
+			"Άνοιξέ το για να δεις πότε.",
+		},
+		notices.RuleAccepted: {
+			"Ο κανόνας σου είπε ναι",
+			"Έχεις νέο συνεπιβάτη.",
+		},
 	}
 
 	for _, event := range notices.All() {
@@ -129,8 +137,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 				field = "booking_id"
 			case notices.DriveNudge:
 				field = "occurrence_id"
-			case notices.AskCreated:
+			case notices.AskCreated, notices.RuleAccepted:
 				field = "ask_id"
+			case notices.WatchHit:
+				field = "occurrence_id"
 			case notices.MeetingProposed:
 				field = "request_id"
 			}
@@ -173,6 +183,10 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 		return notices.Here(recipient, resource)
 	case notices.MeetingProposed:
 		return notices.Proposal(recipient, uuid.New(), resource)
+	case notices.WatchHit:
+		return notices.Watch(recipient, uuid.New(), resource)
+	case notices.RuleAccepted:
+		return notices.RuleSaidYes(recipient, resource)
 	case notices.Announced:
 		return notices.Announce(recipient, resource,
 			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;")

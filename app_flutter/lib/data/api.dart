@@ -323,6 +323,10 @@ class Api {
     return _decode(response);
   }
 
+  /// The same call, for the reads and writes kept in their own files.
+  Future<Object?> request(String method, String path, {Object? body}) =>
+      _call(method, path, body: body);
+
   static const _over = ApiException(401, 'unauthorized', 'the session is over');
 
   /// A map body, or an empty map when the server sent nothing.

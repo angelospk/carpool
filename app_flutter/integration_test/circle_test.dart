@@ -38,6 +38,34 @@ void main() {
     ]);
     await tapOn(t, find.byTooltip('Πίσω'));
 
+    await scrollAndTap(t, find.text('Μουσική'));
+    await waitFor(t, find.byKey(const Key('music-new')));
+    await typeInto(t, find.byKey(const Key('music-new')), 'Ρεμπέτικα');
+    await dismissKeyboard(t);
+    await scrollAndTap(t, find.byTooltip('Πρόσθεσε'));
+    await waitFor(t, find.byType(InputChip));
+    expect(e.backend.music, ['Ρεμπέτικα']);
+    await tapOn(t, find.byTooltip('Πίσω'));
+
+    await scrollAndTap(t, find.text('Οι κανόνες μου'));
+    await waitFor(t, find.byType(Switch));
+    await tapOn(t, find.byType(Switch).first);
+    await idle(t, const Duration(milliseconds: 500));
+    expect(e.backend.answerRules, hasLength(1));
+    await tapOn(t, find.byTooltip('Πίσω'));
+
+    await scrollAndTap(t, find.text('Επικοινωνία και επαφή ασφαλείας'));
+    await scrollAndTap(t, find.text('Επαφή ασφαλείας'));
+    await waitFor(t, find.byKey(const Key('contact-name')));
+    await typeInto(t, find.byKey(const Key('contact-name')), 'Ελένη');
+    await typeInto(t, find.byKey(const Key('contact-phone')), '6900000000');
+    await dismissKeyboard(t);
+    await tapOn(t, find.text('Έτοιμο'));
+    await waitFor(t, find.text('Στείλε δοκιμαστικό'));
+    expect(e.backend.safetyContact?['name'], 'Ελένη');
+    await tapOn(t, find.byTooltip('Πίσω'));
+    await tapOn(t, find.byTooltip('Πίσω'));
+
     await scrollAndTap(t, find.text('Ομάδες'));
     await bringIntoView(t, find.byKey(const Key('group-code')));
     await typeInto(t, find.byKey(const Key('group-code')), 'ACDE3467');
@@ -46,7 +74,17 @@ void main() {
     await waitFor(t, find.text('18 άτομα, 6 διαδρομές αυτή την εβδομάδα'));
     await tapOn(t, find.byTooltip('Πίσω'));
 
+    await scrollAndTap(t, find.text('Στήριξε το έργο'));
+    await waitFor(t, find.text('Όλα τα άλλα μένουν δωρεάν για όλους.'));
+    await tapOn(t, find.byTooltip('Πίσω'));
+
+    await openTab(t, 'Ραντάρ');
+    await waitFor(t, find.text('Τι ψάχνω'));
+
     await openTab(t, 'Αρχική');
+    await tapOn(t, find.byKey(const Key('bell')));
+    await waitFor(t, find.text('Ειδοποιήσεις'));
+    await tapOn(t, find.byTooltip('Πίσω'));
     await tapOn(t, find.text('Πού πας;'));
     await waitFor(t, find.text('Δες επιλογές'));
     await pickBothPlaces(t);

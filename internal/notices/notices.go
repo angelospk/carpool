@@ -66,6 +66,10 @@ const (
 	// Announced reaches somebody a person chose to tell about their route or
 	// their search, before anybody is matched.
 	Announced Event = "announced"
+	// WatchHit reaches somebody whose radar found a ride.
+	WatchHit Event = "watch_hit"
+	// RuleAccepted reaches a driver whose own rule said yes for them.
+	RuleAccepted Event = "rule_accepted"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -81,6 +85,8 @@ func All() []Event {
 		PassengerHere,
 		MeetingProposed,
 		Announced,
+		WatchHit,
+		RuleAccepted,
 	}
 }
 
@@ -147,7 +153,11 @@ func (p Payload) Validate() error {
 		if p.RequestID == nil || *p.RequestID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no request", p.Event)
 		}
-	case AskCreated:
+	case WatchHit:
+		if p.OccurrenceID == nil || *p.OccurrenceID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no departure", p.Event)
+		}
+	case AskCreated, RuleAccepted:
 		if p.AskID == nil || *p.AskID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no ask", p.Event)
 		}
@@ -254,6 +264,18 @@ func Nudge(driver, occurrence uuid.UUID, count int) (outbox.Message, error) {
 func Here(driver, booking uuid.UUID) (outbox.Message, error) {
 	return message(Payload{Event: PassengerHere, RecipientID: driver, BookingID: &booking},
 		"passenger_here:"+booking.String())
+}
+
+// Watch builds the notice that a radar watch found a ride.
+func Watch(recipient, watch, occurrence uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: WatchHit, RecipientID: recipient, OccurrenceID: &occurrence},
+		"watch_hit:"+watch.String()+":"+occurrence.String())
+}
+
+// RuleSaidYes builds the notice that a driver's rule said yes. One per ask.
+func RuleSaidYes(driver, ask uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: RuleAccepted, RecipientID: driver, AskID: &ask},
+		"rule_accepted:"+ask.String())
 }
 
 func message(p Payload, key string) (outbox.Message, error) {

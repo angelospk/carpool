@@ -124,6 +124,7 @@ func (s *Service) AskNext(ctx context.Context, requestID uuid.UUID) (uuid.UUID, 
 			return uuid.Nil, err
 		}
 		s.recordMiss(ctx, req.ID, nil)
+		s.answerByRules(ctx, askID, c.DriverID)
 		return askID, nil
 	}
 

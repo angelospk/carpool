@@ -98,6 +98,9 @@ type Deps struct {
 	// Only an https address is ever shown.
 	InstallURL string
 
+	// Support is what running the app costs, from the deployment's settings.
+	Support Support
+
 	// WebDir holds the Expo web build, served under /app. Empty means there is
 	// none, and neither the landing page nor a route link offers it.
 	WebDir string
@@ -384,6 +387,22 @@ func NewRouter(deps Deps) http.Handler {
 			r.Delete("/me/favorites/{id}", deps.handleSetFavorite)
 			r.Get("/me/payment", deps.handleGetPayment)
 			r.Put("/me/payment", deps.handlePutPayment)
+			r.Get("/me/news", deps.handleNews)
+			r.Get("/me/watches", deps.handleWatches)
+			r.Post("/me/watches", deps.handleCreateWatch)
+			r.Patch("/me/watches/{id}", deps.handleSetWatch)
+			r.Delete("/me/watches/{id}", deps.handleDeleteWatch)
+			r.Post("/me/watches/{id}/dismiss", deps.handleDismissHit)
+			r.Get("/me/rules", deps.handleRules)
+			r.Put("/me/rules", deps.handleSetRules)
+			r.Get("/me/music", deps.handleMusic)
+			r.Put("/me/music", deps.handleSetMusic)
+			r.Get("/me/channels", deps.handleGetChannels)
+			r.Put("/me/channels", deps.handlePutChannels)
+			r.Get("/me/safety-contact", deps.handleSafetyContact)
+			r.Put("/me/safety-contact", deps.handleSetSafetyContact)
+			r.Delete("/me/safety-contact", deps.handleDeleteSafetyContact)
+			r.Get("/support", deps.handleSupport)
 			r.Get("/me/travel-prefs", deps.handleTravel)
 			r.Put("/me/travel-prefs", deps.handleSetTravel)
 			r.Get("/routes/{id}/announce", deps.handleAnnounce(true))
