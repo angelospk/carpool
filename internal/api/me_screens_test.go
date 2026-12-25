@@ -136,6 +136,14 @@ func TestARuleAnswersANewAsk(t *testing.T) {
 			if !strings.Contains(news, `"auto_`+c.action+`"`) {
 				t.Fatalf("news does not say what was answered: %s", news)
 			}
+			// The question waits for the rule, so no push can leave between the
+			// ask and its automatic answer.
+			var early int
+			h.mustQuery(`SELECT count(*) FROM outbox WHERE payload->>'event' = 'ask_created'
+				AND run_after <= '`+h.clock.Now().UTC().Format(time.RFC3339Nano)+`'`, &early)
+			if early != 0 {
+				t.Fatalf("the question is due at once")
+			}
 			if c.push != "" {
 				var n int
 				h.mustQuery(`SELECT count(*) FROM outbox WHERE idempotency_key LIKE '`+c.push+`'`, &n)

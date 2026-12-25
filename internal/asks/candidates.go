@@ -19,6 +19,7 @@ import (
 	"carpool/internal/match"
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
+	"carpool/internal/rules"
 	"carpool/internal/store"
 	"carpool/internal/tolls"
 	"carpool/internal/vehicles"
@@ -553,6 +554,13 @@ func (s *Service) createAsk(
 		return uuid.Nil, fmt.Errorf("asks: encoding the pricing basis: %w", err)
 	}
 
+	// A driver with answer rules is asked a moment later: the rule answers
+	// right after the commit, and the push must not overtake it.
+	var ruled time.Duration
+	if all, err := rules.Load(ctx, s.pool, c.DriverID); err != nil || len(all) > 0 {
+		ruled = ruleGrace
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: begin: %w", err)
@@ -781,7 +789,7 @@ func (s *Service) createAsk(
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := outbox.Enqueue(ctx, tx, msg, s.clock.Now()); err != nil {
+	if err := outbox.EnqueueAt(ctx, tx, msg, s.clock.Now().Add(ruled)); err != nil {
 		return uuid.Nil, err
 	}
 

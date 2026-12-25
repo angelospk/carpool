@@ -45,6 +45,9 @@ func (s *Service) ComeToYou(ctx context.Context, userID, booking uuid.UUID) (int
 		if !now.held() {
 			return ErrNotFound
 		}
+		if now.tripStatus == "cancelled" || now.ended {
+			return ErrNotNow
+		}
 		if now.comeToYou != nil {
 			walk = *now.comeToYou
 			return nil

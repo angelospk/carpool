@@ -3,6 +3,7 @@ package asks
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -10,6 +11,9 @@ import (
 	"carpool/internal/outbox"
 	"carpool/internal/rules"
 )
+
+// ruleGrace is how long the question of a driver with rules is held back.
+const ruleGrace = 5 * time.Second
 
 // answerByRules says what the driver said in advance about an ask that has just
 // been written. Anything that goes wrong leaves the question with the driver,
