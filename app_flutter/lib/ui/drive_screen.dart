@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import 'messages.dart';
+import 'guest/guest_req_screen.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
 
@@ -144,6 +145,15 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
                       color: Colors.white,
                       onPressed: () => Navigator.maybePop(context),
                       icon: const RoadIcon('ArrowLeft', size: 26, color: Colors.white),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Επισκέπτες από QR',
+                      color: Colors.white,
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => GuestReqScreen(api: widget.api),
+                      )),
+                      icon: const RoadIcon('QrCode', size: 24, color: Colors.white),
                     ),
                   ],
                 ),

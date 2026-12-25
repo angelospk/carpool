@@ -97,6 +97,8 @@ func rules() []rule {
 	}
 
 	return []rule{
+		// Anonymous phone numbers are removed the next local day unless a report keeps the request as evidence.
+		{"guest phone requests", batch("guest_requests", `t.created_at < ((($1::timestamptz AT TIME ZONE 'Europe/Athens')::date::timestamp) AT TIME ZONE 'Europe/Athens') AND NOT EXISTS (SELECT 1 FROM guest_reports r WHERE r.request_id = t.id)`)},
 		// Live positions are meant to be gone when the sharing stops. The app
 		// deletes its own row when it stops, and a trip that ends does too; this
 		// is for the phone that died on the way. An hour is past any update the
