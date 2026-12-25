@@ -28,6 +28,9 @@ func (d Deps) handleRequestPhoneChange(w http.ResponseWriter, r *http.Request) {
 
 	challengeID, code, err := d.PhoneChange.Request(r.Context(), userID, body.Phone)
 	switch {
+	case errors.Is(err, auth.ErrNoLoginPhone):
+		writeError(w, http.StatusConflict, "no_login_phone", "this account signs in with Google or Apple")
+		return
 	case errors.Is(err, auth.ErrSameNumber):
 		writeError(w, http.StatusBadRequest, "same_number", "that is already your number")
 		return

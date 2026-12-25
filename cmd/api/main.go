@@ -131,6 +131,16 @@ func run() error {
 	clk := clock.Real{}
 	issuer := auth.NewTokenIssuer(cfg.JWTSecret, clk)
 	router := geo.NewOSRM(cfg.OSRMURL, nil)
+	// TODO(real-service): replace the fake verifier with Google/Apple SDK verification.
+	// Until then there is only the mock; without permission for mocks the
+	// Google and Apple routes do not exist.
+	var identityVerifier auth.IdentityTokenVerifier
+	if mock, err := auth.NewFakeIdentityVerifier(cfg.MocksAllowed()); err != nil {
+		slog.Warn("google and apple sign-in are off", "reason", err)
+	} else {
+		slog.Warn("google and apple sign-in use the mock verifier: anybody can claim any identity")
+		identityVerifier = mock
+	}
 
 	askSvc := asks.NewService(pool, clk, nil).WithRouter(router)
 
@@ -237,8 +247,11 @@ func run() error {
 		// Keyed on the JWT secret: the phone-change codes are stored as an HMAC
 		// rather than a bare hash, and this is the key that makes a leaked
 		// table useless without it.
-		PhoneChange: auth.NewPhoneChangeService(pool, clk, sms, sessions, []byte(cfg.JWTSecret)).WithAsyncSMS(),
-		DeleteCode:  auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		PhoneChange:      auth.NewPhoneChangeService(pool, clk, sms, sessions, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		DeleteCode:       auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		Identity:         auth.NewIdentityService(pool, clk),
+		IdentityVerifier: identityVerifier,
+		OTPSignupClosed:  !cfg.OTPSignupOpen(),
 
 		Router:          router,
 		Materializer:    materializer,

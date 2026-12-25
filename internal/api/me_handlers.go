@@ -291,6 +291,7 @@ func userResponse(u store.User) map[string]any {
 	return map[string]any{
 		"id":             u.ID,
 		"phone":          u.Phone,
+		"contact_phone":  u.ContactPhone,
 		"name":           u.Name,
 		"photo_url":      avatarURL(u.ID, u.PhotoVersion),
 		"gender":         u.Gender,

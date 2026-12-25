@@ -33,6 +33,7 @@ class Me {
     required this.id,
     required this.phone,
     required this.name,
+    this.contactPhone,
     this.photoUrl,
     this.homeRegionId,
     this.bio,
@@ -45,6 +46,7 @@ class Me {
   factory Me.fromJson(Map<String, dynamic> json) => Me(
     id: json['id'] as String,
     phone: json['phone'] as String? ?? '',
+    contactPhone: _s(json['contact_phone']),
     name: json['name'] as String? ?? '',
     photoUrl: _s(json['photo_url']),
     homeRegionId: _s(json['home_region_id']),
@@ -57,6 +59,10 @@ class Me {
 
   final String id;
   final String phone;
+
+  /// The number chosen to be called on. [phone] is empty for an account made
+  /// with Google or Apple.
+  final String? contactPhone;
   final String name;
   final String? photoUrl;
   final String? homeRegionId;

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,17 @@ var (
 // constraints, so the database can never hold something this rejects.
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
 
+// NormalizePhone applies the same strict E.164 rule used by login phones.
+// Contact numbers are stored in this canonical form so trip responses never
+// expose a second spelling of the same number.
+func NormalizePhone(phone string) (string, error) {
+	phone = strings.TrimSpace(phone)
+	if !e164.MatchString(phone) || strings.HasPrefix(phone, "+999") {
+		return "", fmt.Errorf("auth: phone must be E.164, got %q", phone)
+	}
+	return phone, nil
+}
+
 // OTPService issues and verifies phone one-time codes.
 type OTPService struct {
 	pool  *pgxpool.Pool
@@ -63,7 +75,7 @@ func NewOTPService(pool *pgxpool.Pool, c clock.Clock, sms SMSSender) *OTPService
 // running in DEV_MODE can show it to whoever is testing; every other caller
 // must discard it, and the HTTP layer is where that rule is enforced.
 func (s *OTPService) Request(ctx context.Context, phone string) (string, error) {
-	if !e164.MatchString(phone) {
+	if !e164.MatchString(phone) || strings.HasPrefix(phone, "+999") {
 		return "", fmt.Errorf("auth: phone must be E.164, got %q", phone)
 	}
 	now := s.clock.Now()

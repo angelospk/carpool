@@ -90,7 +90,7 @@ func set(ctx context.Context, pool *pgxpool.Pool, raw string, granted bool, note
 	}
 
 	var name, phone string
-	if err := pool.QueryRow(ctx, `SELECT name, phone FROM users WHERE id = $1`, id).Scan(&name, &phone); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT name, COALESCE(phone, '—') FROM users WHERE id = $1`, id).Scan(&name, &phone); err != nil {
 		return fmt.Errorf("reading the user back: %w", err)
 	}
 	verb := "is now a moderator"
@@ -103,7 +103,7 @@ func set(ctx context.Context, pool *pgxpool.Pool, raw string, granted bool, note
 
 func listModerators(ctx context.Context, pool *pgxpool.Pool) error {
 	rows, err := pool.Query(ctx,
-		`SELECT id, name, phone FROM users WHERE is_moderator ORDER BY name`)
+		`SELECT id, name, COALESCE(phone, '—') FROM users WHERE is_moderator ORDER BY name`)
 	if err != nil {
 		return fmt.Errorf("listing: %w", err)
 	}

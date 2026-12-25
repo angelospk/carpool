@@ -281,6 +281,7 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 	if _, err := tx.Exec(ctx, `
 		UPDATE users SET
 			phone      = 'deleted:' || id::text,
+			contact_phone = NULL,
 			name       = 'Διαγραμμένος χρήστης',
 			photo_url  = NULL,
 			-- Five hundred characters somebody wrote about themselves, shown to
@@ -342,6 +343,14 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		return fmt.Errorf("account: clearing the vehicle: %w", err)
 	}
 
+	// Identity credentials go too, so a deleted account cannot be signed in to
+	// again. The tickets first: they are found through the identities.
+	if _, err := tx.Exec(ctx, `DELETE FROM identity_signup_tickets t USING user_identities i WHERE i.user_id = $1 AND t.provider = i.provider AND t.subject = i.subject`, userID); err != nil {
+		return fmt.Errorf("account: clearing identity tickets: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("account: clearing identities: %w", err)
+	}
 	// And the garage, which is where the car has actually lived since a driver
 	// could have more than one of them. The scrubbing above was written when
 	// driver_profiles held the only copy, and the plate stayed readable here.
@@ -384,6 +393,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 	profile := map[string]any{}
 	var (
 		phone, name         string
+		contactPhone        *string
 		photo, gender       *string
 		facebook, instagram *string
 		womenOnly           bool
@@ -392,10 +402,10 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		createdAt           time.Time
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT phone, name, photo_url, facebook_handle, instagram_handle,
+		SELECT COALESCE(phone, ''), name, contact_phone, photo_url, facebook_handle, instagram_handle,
 		       gender, women_only, women_only_nb, status, created_at
 		FROM users WHERE id = $1`, userID).
-		Scan(&phone, &name, &photo, &facebook, &instagram, &gender, &womenOnly, &womenOnlyNB, &status, &createdAt)
+		Scan(&phone, &name, &contactPhone, &photo, &facebook, &instagram, &gender, &womenOnly, &womenOnlyNB, &status, &createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -403,6 +413,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		return nil, fmt.Errorf("account: loading the profile: %w", err)
 	}
 	profile["phone"] = phone
+	profile["contact_phone"] = contactPhone
 	profile["name"] = name
 	profile["photo_url"] = photo
 	if err := s.addTheProfileTheyWrote(ctx, userID, profile); err != nil {
@@ -421,6 +432,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		name string
 		sql  string
 	}{
+		{"identities", `SELECT provider, created_at FROM user_identities WHERE user_id = $1 ORDER BY created_at`},
 		{"routes_published", `
 			SELECT origin_label, destination_label, route_km, seats, active, created_at
 			FROM route_templates WHERE driver_id = $1 ORDER BY created_at`},

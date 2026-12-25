@@ -629,6 +629,84 @@ class Api {
     await _call('DELETE', '/v1/me', body: {'code': code});
   }
 
+  // ------------------------------------------------------- google and apple
+
+  /// A session (`access_token`, stored here) or, for somebody new, a
+  /// `signup_token`. See docs/plan/signin-contract.md.
+  Future<Map<String, dynamic>> signInWithIdentity(
+    String provider,
+    String identityToken,
+  ) async {
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/identity/$provider',
+        body: {'identity_token': identityToken},
+        anonymous: true,
+      ),
+    );
+    await _startSession(body);
+    return body;
+  }
+
+  Future<void> completeIdentitySignup({
+    required String signupToken,
+    required String name,
+    required String homePlaceId,
+    required String dateOfBirth,
+    String? inviteCode,
+  }) async {
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/identity/signup/complete',
+        body: {
+          'signup_token': signupToken,
+          'name': name,
+          'home_place_id': homePlaceId,
+          'date_of_birth': dateOfBirth,
+          'invite_code': ?inviteCode,
+        },
+        anonymous: true,
+      ),
+    );
+    await _startSession(body);
+  }
+
+  Future<void> _startSession(Map<String, dynamic> body) async {
+    final access = body['access_token'] as String?;
+    final refresh = body['refresh_token'] as String?;
+    if (access == null || refresh == null) return;
+    await _settled();
+    _session++;
+    await tokens.write(access, refresh);
+  }
+
+  Future<void> linkIdentity(String provider, String identityToken) async {
+    await _call(
+      'POST',
+      '/v1/me/identities/$provider',
+      body: {'identity_token': identityToken},
+    );
+  }
+
+  /// The number to be called on; null removes it.
+  Future<void> setContactPhone(String? phone) async {
+    await _call('PUT', '/v1/me/contact-phone', body: {'phone': phone});
+  }
+
+  /// Erasure for an account with no login phone.
+  Future<void> deleteAccountWithIdentity(
+    String provider,
+    String identityToken,
+  ) async {
+    await _call(
+      'DELETE',
+      '/v1/me',
+      body: {'provider': provider, 'identity_token': identityToken},
+    );
+  }
+
   // --------------------------------------------------------------- blocking
 
   Future<void> block(String id) async {

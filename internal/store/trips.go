@@ -264,7 +264,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 	d.Role = role
 	d.OccurrenceID = occurrenceID
 	var destination []float64
-	var driverPhone string
+	var driverPhone *string
 	var inCallWindow, confirmedSeat bool
 	var callUntil time.Time
 
@@ -302,7 +302,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       b.seats,
 		       EXISTS (SELECT 1 FROM route_schedules rs
 		               WHERE rs.template_id = o.template_id AND rs.kind = 'recurring'),
-		       u.phone,
+		       COALESCE(u.contact_phone, u.phone),
 		       -- Not on a called-off trip: there is nothing left to meet for.
 		       o.status <> 'cancelled' AND
 		       $3::timestamptz BETWEEN o.depart_earliest - $4::interval
@@ -339,8 +339,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 	}
 	// A passenger whose booking is still confirmed, inside the window; nobody
 	// else is handed it. A completed booking is a trip that is over.
-	if role == RolePassenger && confirmedSeat && inCallWindow {
-		d.Driver.Phone = &driverPhone
+	if role == RolePassenger && confirmedSeat && inCallWindow && driverPhone != nil {
+		d.Driver.Phone = driverPhone
 		d.Driver.CallUntil = &callUntil
 	}
 	if len(destination) == 2 {
@@ -356,7 +356,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       coalesce((SELECT array_agg(p.tag) FROM user_preferences p WHERE p.user_id = u.id), '{}'),
 		       EXISTS (SELECT 1 FROM ratings r WHERE r.booking_id = b.id AND r.rater_id = $2),
 		       b.arrived_at, ST_X(b.pickup_point), ST_Y(b.pickup_point), b.id,
-		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point), u.phone,
+		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point), COALESCE(u.contact_phone, u.phone),
 		       b.final_price_eur::float8, b.final_breakdown
 		FROM bookings b JOIN users u ON u.id = b.passenger_id
 		WHERE b.occurrence_id = $1 AND b.status IN ('confirmed','completed')
@@ -372,7 +372,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		var completed bool
 		var lon, lat, offLon, offLat float64
 		var bookingID uuid.UUID
-		var phone string
+		var phone *string
 		if err := rows.Scan(&p.UserID, &p.Name, &p.PhotoVersion, &p.FacebookHandle, &p.InstagramHandle, &p.Rating,
 			&p.PriceEUR, &p.Seats, &raw, &p.Bio, &completed, &p.Preferences, &p.Rated,
 			&p.ArrivedAt, &lon, &lat, &bookingID, &offLon, &offLat, &phone,
@@ -388,8 +388,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		}
 		if role == RoleDriver {
 			p.BookingID = &bookingID
-			if inCallWindow && !completed {
-				p.Phone = &phone
+			if inCallWindow && !completed && phone != nil {
+				p.Phone = phone
 				p.CallUntil = &callUntil
 			}
 		}

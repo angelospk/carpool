@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -98,20 +99,23 @@ func NewPhoneChangeService(pool *pgxpool.Pool, c clock.Clock, sms SMSSender, ses
 // back. The code is returned too, for a DEV_MODE caller to display; every other
 // caller must discard it, and the HTTP layer is where that is enforced.
 func (s *PhoneChangeService) Request(ctx context.Context, userID uuid.UUID, newPhone string) (uuid.UUID, string, error) {
-	if !e164.MatchString(newPhone) {
+	if !e164.MatchString(newPhone) || strings.HasPrefix(newPhone, "+999") {
 		return uuid.Nil, "", ErrInvalidOTP
 	}
 	now := s.clock.Now()
 
 	var currentPhone string
 	err := s.pool.QueryRow(ctx,
-		`SELECT phone FROM users WHERE id = $1 AND status = 'active'`, userID).Scan(&currentPhone)
+		`SELECT COALESCE(phone, '') FROM users WHERE id = $1 AND status = 'active'`, userID).Scan(&currentPhone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Deleted or suspended between issuing the token and using it.
 		return uuid.Nil, "", ErrChallengeFailed
 	}
 	if err != nil {
 		return uuid.Nil, "", fmt.Errorf("auth: reading the account: %w", err)
+	}
+	if currentPhone == "" {
+		return uuid.Nil, "", ErrNoLoginPhone
 	}
 	if currentPhone == newPhone {
 		return uuid.Nil, "", ErrSameNumber
@@ -226,7 +230,7 @@ func (s *PhoneChangeService) Confirm(ctx context.Context, userID, challengeID uu
 	// on fire.
 	var currentPhone string
 	err = tx.QueryRow(ctx,
-		`SELECT phone FROM users WHERE id = $1 AND status = 'active' FOR UPDATE`, userID).
+		`SELECT COALESCE(phone, '') FROM users WHERE id = $1 AND status = 'active' FOR UPDATE`, userID).
 		Scan(&currentPhone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TokenPair{}, ErrChallengeFailed
