@@ -374,7 +374,7 @@ Future<void> openTab(WidgetTester t, String label) async {
 /// On a screen with the bottom navigation, leaves and returns to Αρχική so
 /// the home screen reads again from the server.
 Future<void> refreshHome(WidgetTester t) async {
-  await openTab(t, 'Διαδρομές μου');
+  await openTab(t, 'Διαδρομές');
   await idle(t, const Duration(seconds: 1));
   await openTab(t, 'Αρχική');
   await idle(t, const Duration(milliseconds: 500));

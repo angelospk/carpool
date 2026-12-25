@@ -1130,3 +1130,33 @@ class Vehicle {
   final String? plate;
   final bool isDefault;
 }
+
+/// A home sign: a place real routes reach from where the phone is.
+class PopularPlace {
+  const PopularPlace({
+    required this.label,
+    required this.lat,
+    required this.lon,
+    required this.km,
+    this.ridesLastMonth,
+  });
+
+  factory PopularPlace.fromJson(Map<String, dynamic> json) => PopularPlace(
+        label: json['label'] as String,
+        lat: (json['lat'] as num).toDouble(),
+        lon: (json['lon'] as num).toDouble(),
+        km: (json['km'] as num).toInt(),
+        ridesLastMonth: (json['rides_last_month'] as num?)?.toInt(),
+      );
+
+  final String label;
+  final double lat;
+  final double lon;
+  final int km;
+
+  /// Null under three different people: then no number is shown.
+  final int? ridesLastMonth;
+
+  Place get place =>
+      Place(id: 'popular-$label', name: label, area: '', lat: lat, lon: lon);
+}

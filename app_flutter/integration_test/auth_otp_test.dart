@@ -58,7 +58,7 @@ void main() {
     expect(e.backend.usersByPhone['+306900000001']?.homePlaceId, 'pl-feres');
 
     // Sign out through the profile, then sign in again: wrong code first.
-    await openTab(t, 'Προφίλ');
+    await openTab(t, 'Εγώ');
     await waitFor(t, find.text('Το προφίλ σου'));
     await scrollAndTap(t, find.text('Αποσύνδεση'));
     await waitFor(t, find.byType(AlertDialog));

@@ -45,8 +45,8 @@ void main() {
     );
     await e.startSignedIn('+306900000022', name: 'Γιώργος');
 
-    await waitFor(t, find.text('Πού πάμε αύριο;'));
-    await openTab(t, 'Διαδρομές μου');
+    await waitFor(t, find.text('Πού πας;'));
+    await openTab(t, 'Διαδρομές');
     await waitFor(t, find.text('ΙΣΤΟΡΙΚΟ'));
     await waitFor(t, find.text('Ολοκληρώσαμε'));
     await scrollAndTap(t, find.text('Ολοκληρώσαμε'));

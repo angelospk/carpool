@@ -42,7 +42,7 @@ void main() {
     await tester.pumpWidget(scaledApp(HomeScreen(api: server.api, mapBuilder: fakeMap)));
     await tester.pumpAndSettle();
 
-    expect(find.text('ΣΥΧΝΕΣ ΔΙΑΔΡΟΜΕΣ'), findsOneWidget);
+    expect(find.textContaining(' → '), findsWidgets);
     expect(find.text('Αλεξανδρούπολη → Φέρες'), findsOneWidget);
     expect(find.text('Νίκος'), findsOneWidget);
 

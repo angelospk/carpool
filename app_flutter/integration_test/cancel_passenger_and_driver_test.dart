@@ -45,11 +45,11 @@ void main() {
     await waitFor(t, find.text('Η κράτηση ακυρώθηκε'));
     await waitGone(t, find.text('Έχεις θέση'));
     expect(booking.cancelled, isTrue);
-    expect(find.text('Πού πάμε αύριο;'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsOneWidget);
 
     await e.switchTo('+306900000021', name: 'Νίκος');
     await waitFor(t, find.text('Η διαδρομή δημοσιεύτηκε'));
-    await openTab(t, 'Διαδρομές μου');
+    await openTab(t, 'Διαδρομές');
     await waitFor(t, find.text('ΕΠΟΜΕΝΕΣ'));
     await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
     await waitFor(t, find.text('Η διαδρομή σου'));

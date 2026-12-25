@@ -1,5 +1,7 @@
 // Generated from design/icons.js (Lucide, ISC licence). Do not edit by hand.
 const Map<String, String> lucide = {
+  // Not in the prototype's set, needed by the failure states.
+  'WifiOff': '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>',
   'ArrowLeft': '<path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path>',
   'ArrowRight': '<path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>',
   'ArrowUp': '<path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path>',

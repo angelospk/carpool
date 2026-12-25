@@ -97,7 +97,7 @@ void main() {
       scaledApp(HomeScreen(api: f.api, mapBuilder: fakeMap)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Πού πάμε αύριο;'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsOneWidget);
     expect(find.text('Αλεξανδρούπολη → Φέρες'), findsOneWidget);
 
     await tester.tap(find.text('Αλεξανδρούπολη → Φέρες'));

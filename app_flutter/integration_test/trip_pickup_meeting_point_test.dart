@@ -57,7 +57,7 @@ void main() {
     await pressBack(t);
     await e.switchTo('+306900000021', name: 'Νίκος');
     await waitFor(t, find.text('Έχεις επιβάτη'));
-    await openTab(t, 'Διαδρομές μου');
+    await openTab(t, 'Διαδρομές');
     await waitFor(t, find.text('ΕΠΟΜΕΝΕΣ'));
     await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
     await waitFor(t, find.text('Η διαδρομή σου'));

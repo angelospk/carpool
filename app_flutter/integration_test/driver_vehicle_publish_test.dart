@@ -23,7 +23,7 @@ void main() {
     final e = E2E(t);
     await e.startSignedIn('+306900000011', name: 'Νίκος');
 
-    await waitFor(t, find.text('Πού πάμε αύριο;'));
+    await waitFor(t, find.text('Πού πας;'));
     await tapOn(t, find.text('Έχω θέση').first);
     await waitFor(t, find.text('Γράψε μια πόλη ή χωριό').first);
 

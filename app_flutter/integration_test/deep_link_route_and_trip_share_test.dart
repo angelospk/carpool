@@ -72,7 +72,7 @@ void main() {
       await pressBack(t);
       await pressBack(t);
       await waitFor(t, find.text('Έχεις θέση'));
-      await openTab(t, 'Διαδρομές μου');
+      await openTab(t, 'Διαδρομές');
       await waitFor(t, find.text('ΕΠΟΜΕΝΕΣ'));
       await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
       await waitFor(t, find.text('Η θέση σου'));

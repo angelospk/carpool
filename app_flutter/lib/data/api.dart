@@ -601,6 +601,15 @@ class Api {
     }
   }
 
+  /// The home signs for a position.
+  Future<List<PopularPlace>> popularPlaces(double lat, double lon) async {
+    final body = _map(await _call('GET', '/v1/places/popular?lat=$lat&lon=$lon'));
+    return [
+      for (final p in body['places'] as List? ?? const [])
+        PopularPlace.fromJson((p as Map).cast<String, dynamic>()),
+    ];
+  }
+
   /// The SMS code that deletes the account, when the server is in dev mode.
   Future<String?> requestDeleteCode() async {
     final body = _map(await _call('POST', '/v1/me/delete-code'));
