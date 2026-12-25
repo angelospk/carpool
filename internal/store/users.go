@@ -218,14 +218,15 @@ func UpdateUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, up UserUp
 		UPDATE users SET
 			name             = COALESCE($2, name),
 			gender           = COALESCE($3, gender),
-			-- The modifier is meaningful for non-binary profiles. A gender change
-			-- away from the setting's vocabulary clears both switches.
+			-- A gender change away from the settings' vocabulary clears both
+			-- switches. A non-binary profile needs the modifier to have the
+			-- first one.
 			women_only       = CASE
 				WHEN COALESCE($3, gender) = 'female' THEN COALESCE($4, women_only)
 				WHEN COALESCE($3, gender) = 'non_binary' THEN
 					CASE WHEN COALESCE($4, women_only) THEN COALESCE($5, women_only_nb) ELSE false END
 				ELSE false END,
-			women_only_nb    = CASE WHEN COALESCE($3, gender) = 'non_binary'
+			women_only_nb    = CASE WHEN COALESCE($3, gender) IN ('female', 'non_binary')
 				THEN COALESCE($5, women_only_nb) ELSE false END,
 			home_region_id   = COALESCE($6, home_region_id),
 			facebook_handle  = CASE WHEN $7::text IS NULL THEN facebook_handle  ELSE NULLIF($7, '') END,

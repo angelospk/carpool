@@ -68,7 +68,14 @@ func TestAWomanMayAcceptNonBinaryPeopleToo(t *testing.T) {
 	h := newHarness(t)
 	token, _ := h.signUp("+306900000823", "Νίκη")
 	rec := h.do(http.MethodPatch, "/v1/me", map[string]any{"gender": "female", "women_only": true, "women_only_nb": true}, token)
+	var me struct {
+		NB bool `json:"women_only_nb"`
+	}
 	if rec.Code != 200 {
 		t.Fatalf("a woman accepting non-binary people: %d %s", rec.Code, rec.Body.String())
+	}
+	h.decode(rec, &me)
+	if !me.NB {
+		t.Fatalf("the choice was not kept: %s", rec.Body.String())
 	}
 }
