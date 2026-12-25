@@ -321,7 +321,11 @@ func mutablePredicate(nowParam string) string {
 	AND NOT EXISTS (
 	      SELECT 1 FROM asks a
 	      WHERE a.occurrence_id = trip_occurrences.id
-	        AND a.status = 'pending')`
+	        AND a.status = 'pending')
+	AND NOT EXISTS (
+	      SELECT 1 FROM guest_requests g
+	      WHERE g.booked_id = trip_occurrences.id
+	        AND g.status = 'accepted')`
 }
 
 // cancelUnwanted cancels mutable occurrences inside the horizon that the

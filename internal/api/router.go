@@ -187,9 +187,9 @@ func NewRouter(deps Deps) http.Handler {
 		// A route link, as tapped in a chat. Outside /v1 because it is a page
 		// for a person, not an API for the app.
 		r.With(public.middleware).Get("/r/{token}", deps.handleRoutePage)
-		r.With(public.middleware).Get("/s/{stop}", deps.handleGuestStop)
-		r.With(public.middleware).Post("/s/{stop}", deps.handleGuestStopPost)
-		r.With(public.middleware).Get("/g/{token}", deps.handleGuestPage)
+		if deps.Guest != nil {
+			deps.guestPageRoutes(r.With(public.middleware))
+		}
 		// A group's join link and QR.
 		r.With(public.middleware).Get("/j/{code}", deps.handleGroupPage)
 		// A passenger's trip link, opened by their family.
@@ -228,14 +228,6 @@ func NewRouter(deps Deps) http.Handler {
 		r.With(public.middleware).Get("/shared-routes/{token}", deps.handleSharedRoute)
 		r.With(public.middleware).Get("/shared-trips/{token}", deps.handleSharedTrip)
 
-		if deps.Guest != nil {
-			r.With(public.middleware).Get("/guest/stops/{stop}", deps.handleGuestStopJSON)
-			r.With(public.middleware).Post("/guest/requests", deps.handleCreateGuest)
-			r.With(public.middleware).Get("/guest/requests/{token}", deps.handleGuestStatus)
-			r.With(public.middleware).Delete("/guest/requests/{token}", deps.handleGuestCancel)
-			r.With(public.middleware).Post("/guest/requests/{token}/report", deps.handleGuestReport)
-		}
-
 		r.Route("/auth", func(r chi.Router) {
 			// Guarded on their collaborator like every other group here: these
 			// three dereference deps.Signup, and a half-wired process should
@@ -257,10 +249,10 @@ func NewRouter(deps Deps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(requireAuth(deps.Issuer, deps.Pool))
 			if deps.Guest != nil {
-				r.Post("/guest/stops", deps.handleCreateGuestStop)
 				r.Get("/guest/requests", deps.handleGuestPending)
 				r.Post("/guest/requests/{id}/reveal", deps.handleGuestReveal)
-				r.Post("/guest/requests/{id}/answer", deps.handleGuestAnswer)
+				r.Post("/guest/requests/{id}/accept", deps.handleGuestAccept)
+				r.Post("/guest/requests/{id}/decline", deps.handleGuestDecline)
 			}
 
 			r.Get("/me", deps.handleGetMe)

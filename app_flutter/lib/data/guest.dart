@@ -1,59 +1,55 @@
-class GuestOption {
-  const GuestOption({
-    required this.destination,
-    required this.depart,
-    required this.seats,
-    this.amount,
-  });
-  factory GuestOption.fromJson(Map<String, dynamic> j) => GuestOption(
-    destination: j['destination'] as String? ?? '',
-    depart: j['depart'] as String? ?? '',
-    seats: (j['seats'] as num?)?.toInt() ?? 0,
-    amount: (j['amount_eur'] as num?)?.toDouble(),
-  );
-  final String destination, depart;
-  final int seats;
-  final double? amount;
-}
+part of 'api.dart';
 
-class GuestStop {
-  const GuestStop({
-    required this.slug,
-    required this.label,
-    required this.options,
-  });
-  factory GuestStop.fromJson(Map<String, dynamic> j) => GuestStop(
-    slug: j['slug'] as String? ?? '',
-    label: j['label'] as String? ?? '',
-    options: [
-      for (final x in (j['options'] as List? ?? const []))
-        GuestOption.fromJson((x as Map).cast<String, dynamic>()),
-    ],
-  );
-  final String slug, label;
-  final List<GuestOption> options;
-}
-
+/// Somebody without an account, waiting for this driver. No phone: that comes
+/// only from [GuestApi.revealGuest].
 class GuestRequest {
   const GuestRequest({
     required this.id,
-    required this.token,
-    required this.status,
-    required this.destination,
     required this.name,
+    required this.stop,
+    required this.destination,
     required this.seats,
+    required this.expiresAt,
+    this.depart,
     this.amount,
   });
+
   factory GuestRequest.fromJson(Map<String, dynamic> j) => GuestRequest(
     id: j['id'] as String? ?? '',
-    token: j['token'] as String? ?? '',
-    status: j['status'] as String? ?? '',
-    destination: j['destination'] as String? ?? '',
     name: j['name'] as String? ?? '',
+    stop: j['stop'] as String? ?? '',
+    destination: j['destination'] as String? ?? '',
     seats: (j['seats'] as num?)?.toInt() ?? 1,
+    expiresAt: DateTime.tryParse(j['expires_at'] as String? ?? ''),
+    depart: DateTime.tryParse(j['depart'] as String? ?? ''),
     amount: (j['amount_eur'] as num?)?.toDouble(),
   );
-  final String id, token, status, destination, name;
+
+  final String id, name, stop, destination;
   final int seats;
+  final DateTime? expiresAt, depart;
+
+  /// Null when the server holds no figure; zero is free.
   final double? amount;
+}
+
+extension GuestApi on Api {
+  Future<List<GuestRequest>> pendingGuestRequests() async {
+    final body = await _call('GET', '/v1/guest/requests');
+    return [for (final x in _list(body, 'requests')) GuestRequest.fromJson(x)];
+  }
+
+  /// The guest's phone. The server writes down every time it is asked.
+  Future<String> revealGuest(String id) async =>
+      _map(await _call('POST', '/v1/guest/requests/$id/reveal'))['phone']
+          as String? ??
+      '';
+
+  Future<void> acceptGuest(String id, String code) async {
+    await _call('POST', '/v1/guest/requests/$id/accept', body: {'code': code});
+  }
+
+  Future<void> declineGuest(String id) async {
+    await _call('POST', '/v1/guest/requests/$id/decline');
+  }
 }

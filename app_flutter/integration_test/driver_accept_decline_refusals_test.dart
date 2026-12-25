@@ -44,6 +44,37 @@ void main() {
     await tapOn(t, find.text('Αργότερα'));
     await waitFor(t, find.text('Κανένα αίτημα τώρα'));
     expect(first.status, 'pending');
+
+    // A guest from the QR at a stop, from the same wheel: no account, so no
+    // phone until the driver asks to talk.
+    var waiting = true;
+    e.net.on(
+      r'/v1/guest/requests$',
+      (_) => json({
+        'requests': [
+          if (waiting)
+            {
+              'id': 'g1',
+              'name': 'Νίκη',
+              'stop': 'ΚΤΕΛ',
+              'destination': 'Κομοτηνή',
+              'seats': 1,
+            },
+        ],
+      }),
+    );
+    e.net.on(r'/v1/guest/requests/g1/decline$', (_) {
+      waiting = false;
+      return noContent();
+    });
+    await tapOn(t, find.byTooltip('Επισκέπτες από QR'));
+    await waitFor(t, find.text('Παίρνεις τον επισκέπτη;'));
+    expect(find.text('Επισκέπτης Νίκη'), findsOneWidget);
+    await tapOn(t, buttonWithText('Δεν μπορώ'));
+    await waitFor(t, find.text('Κανένα αίτημα τώρα'));
+    expect(waiting, isFalse);
+    await pressBack(t);
+
     await pressBack(t);
     await waitFor(t, find.text('Γιώργος ζητά θέση'));
     await tapOn(t, buttonWithText('Απάντησε').first);

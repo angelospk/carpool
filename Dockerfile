@@ -40,10 +40,15 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build \
       -trimpath -ldflags="-s -w" \
       -o /out/api ./cmd/api
+# The operator's tool for QR stops: docker compose exec -T api /guest-stop …
+RUN CGO_ENABLED=0 GOOS=linux go build \
+      -trimpath -ldflags="-s -w" \
+      -o /out/guest-stop ./cmd/guest-stop
 
 FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=build /out/api /api
+COPY --from=build /out/guest-stop /guest-stop
 # Region fixtures are seeded at boot when REGION_FIXTURE points at one.
 COPY --from=build /src/fixtures /fixtures
 COPY --from=web /out/web /web

@@ -47,7 +47,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 | 3 | Κρεμμύδι στον server, `onion`, `widen`, `notify`, `prefs`, `groups` | done (review Helium server: 1 διορθώθηκε, 3 απορρίφθηκαν) |
 | 4 | Χρήματα: `price`, `budget`, λογαριασμός στο τέλος, `after` | done (`internal/settle`, Go money_test, money_test.dart, e2e history_complete_rate_again) |
 | 5 | Ταξίδι: `trip`, `point`, `board`, `chat`, `safety`, `net`, `fetch`, `wallet`, `trust`, `car`, `car-add` | todo |
-| 6 | Επισκέπτης από QR: `qr`, `guest*` | todo |
+| 6 | Επισκέπτης από QR: `qr`, `guest*` | done |
 | 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | todo |
 | 8 | Φωνή: `voice` | todo |
 | 9 | Δίχτυ ασφαλείας (E πριν το 3) | wip: E done (`testdb` με template, `go test ./internal/...` σε 44″ από ~70′) |
@@ -93,7 +93,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 Expo:** δείχνει το ταβάνι αντί για σταθερή τιμή. Ποτέ μικρότερο από ό,τι θα πληρώσει, και γράφεται στο PR.
 
 **Επισκέπτες (slice 6).** Token με hash, τηλέφωνο φανερό μόνο στον οδηγό που πάτησε να μιλήσει
-(εγγραφή σε `guest_reveals`), ένα ανοιχτό αίτημα και λίγα SMS τη μέρα ανά αριθμό, janitor σβήνει την
+(εγγραφή σε `guest_reveals`), ένα ανοιχτό αίτημα και όρια τη μέρα (χωρίς SMS, τετραψήφιος κωδικός), janitor σβήνει την
 επόμενη μέρα εκτός αν υπάρχει αναφορά.
 
 **Migrations** (μόνο προσθήκες, κάθε slice τη δική του, με down): 00049 φύλο/`ride_allowed` ·
@@ -159,11 +159,11 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | support | νέο support_screen | `GET /v1/support` (κόστη από config) | — | T,G | todo |
 | guide | νέο guide_screen | — | — | T | todo |
 | chapter | νέο guide_screen | — (μικρές αληθινές οθόνες) | — | T | todo |
-| qr | server web page | `GET /s/{stop}` | stops | G | todo |
-| guest | server web page | `GET /s/{stop}` λίστα | — | G | todo |
-| guest-ask | server web page | `POST /s/{stop}/code`, `/request` | guest_requests | G | todo |
-| guest-wait | server web page | `GET /g/{token}` | guest_requests | G | todo |
-| guest-req | νέο guest_request_screen | `GET/POST /v1/guest-requests/{id}` (reveal με log) | guest_reveals | T,G | todo |
+| qr | operator CLI (`cmd/guest-stop`) | `GET /s/{stop}` | guest_stops | G | done: Go guest_test (poster) |
+| guest | server web page | `GET /s/{stop}` λίστα | — | G | done: Go guest_test (χωρίς ΚΤΕΛ, issue #15) |
+| guest-ask | server web page | `GET/POST /s/{stop}/ask` | guest_requests | G | done: Go guest_test |
+| guest-wait | server web page | `GET /g/{token}` | guest_requests | G | done: Go guest_test |
+| guest-req | guest/guest_req_screen | `GET /v1/guest/requests`, `POST …/{id}/reveal, /accept, /decline` | guest_reveals | T,E,G | done: guest_req_test, e2e driver_accept_decline_refusals, Go guest_test |
 | none | search/request | υπάρχει | — | T,E | todo |
 | lost | request_screen | επανάληψη με ίδιο attempt id | — | T,E | todo |
 | gone | request_screen | 409 `no_seats` + επόμενη διαδρομή | — | T,E | todo |

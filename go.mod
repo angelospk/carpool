@@ -11,6 +11,7 @@ require (
 	github.com/pressly/goose/v3 v3.27.3
 	golang.org/x/image v0.44.0
 	golang.org/x/text v0.40.0
+	rsc.io/qr v0.2.0
 )
 
 require (

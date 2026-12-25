@@ -1,4 +1,8 @@
-// Package guest contains the rules for anonymous stop requests.
+// Package guest is the request of somebody without an account, made on a web
+// page opened from a QR at a stop.
+//
+// No SMS is sent. The page shows a four digit code, the driver telephones, the
+// guest reads the code out, and typing it is what takes them on.
 package guest
 
 import (
@@ -6,294 +10,289 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"math/big"
-	"net"
+	"net/netip"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"carpool/internal/clock"
+	"carpool/internal/match"
 )
 
 var (
-	ErrNotFound    = errors.New("guest request not found")
-	ErrLimit       = errors.New("guest request limit reached")
-	ErrAlreadyOpen = errors.New("guest already has an open request")
-	ErrNotEligible = errors.New("driver is not eligible for guest requests")
-	ErrNoDeparture = errors.New("guest request has no departure")
-	ErrNoSeats     = errors.New("departure has no seats")
+	ErrNotFound    = errors.New("guest: not found")
+	ErrInvalid     = errors.New("guest: invalid request")
+	ErrLimit       = errors.New("guest: daily limit reached")
+	ErrAlreadyOpen = errors.New("guest: a request is already open")
+	ErrWrongCode   = errors.New("guest: wrong code")
+	ErrLocked      = errors.New("guest: too many wrong codes")
+	ErrNoDeparture = errors.New("guest: no departure that can take them")
+	ErrNoSeats     = errors.New("guest: no seats")
+	ErrDeparted    = errors.New("guest: the trip has left")
 )
 
+// Daily limits, counted over the Athens day, which is also how long the rows
+// are kept. An address is shared by a whole campus, so it gets more.
+const (
+	perPhoneDay  = 5
+	perDeviceDay = 5
+	perIPDay     = 20
+	perStopDay   = 100
+	maxWrongCode = 5
+)
+
+const (
+	// defaultWait is how long "whoever passes" is asked when no time is given.
+	defaultWait = time.Hour
+	// horizon is how far ahead the page looks, and how long a request can wait.
+	horizon = 12 * time.Hour
+	// nearStop is how close to the stop a route must start to leave "from here".
+	nearStop = 3000 // metres
+)
+
+// Service holds the guest rules.
 type Service struct {
-	Pool *pgxpool.Pool
-	Now  func() time.Time
+	Pool  *pgxpool.Pool
+	Clock clock.Clock
+	// Location is the zone days and times of day are read in.
+	Location *time.Location
 }
 
-func (s *Service) now() time.Time {
-	if s.Now != nil {
-		return s.Now()
-	}
-	return time.Now()
-}
-func hash(v string) []byte { h := sha256.Sum256([]byte(v)); return h[:] }
-func randomString(n int) (string, error) {
-	b := make([]byte, n)
-	if _, e := rand.Read(b); e != nil {
-		return "", e
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
-}
-
-func randomCode() (string, error) {
-	n, err := rand.Int(rand.Reader, big.NewInt(10000))
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%04d", n.Int64()), nil
-}
-
+// Stop is a place with a QR.
 type Stop struct {
 	ID          uuid.UUID
 	Slug, Label string
 }
 
-func (s *Service) CreateStop(ctx context.Context, slug, label string, latitude, longitude *float64) (Stop, error) {
-	var x Stop
-	err := s.Pool.QueryRow(ctx, `INSERT INTO guest_stops(slug,label,latitude,longitude) VALUES($1,$2,$3,$4) RETURNING id,slug,label`, slug, label, latitude, longitude).Scan(&x.ID, &x.Slug, &x.Label)
+// Ride is what the page shows of a departure before anybody has agreed: the
+// time, the destination, the seats and the amount. No name, no car.
+type Ride struct {
+	ID          uuid.UUID
+	Depart      time.Time
+	Destination string
+	Seats       int
+	// Amount is nil when the server holds no figure.
+	Amount *float64
+}
+
+const amountSQL = `CASE WHEN o.pricing_mode = 'free' THEN 0 ELSE o.own_price_eur END::float8`
+
+// takable is a departure a guest can still be put on.
+func takable(now string) string {
+	return `o.status IN ('scheduled','started') AND ` + match.DriveOpen("o", now) + ` AND guest_ride(o.id)`
+}
+
+func nearStopSQL(stop string) string {
+	return fmt.Sprintf(`ST_DWithin(ST_StartPoint(o.route_geom)::geography,
+		ST_SetSRID(ST_MakePoint(%[1]s.longitude, %[1]s.latitude), 4326)::geography, %[2]d)`, stop, nearStop)
+}
+
+func seatsLeft(now string) string {
+	return `(o.seats_free - ` + match.SeatsSpokenFor("o.id", now) + `)`
+}
+
+// CreateStop makes a stop, or moves and renames the one with that slug.
+func (s *Service) CreateStop(ctx context.Context, slug, label string, latitude, longitude float64) (Stop, error) {
+	x := Stop{Slug: slug, Label: strings.TrimSpace(label)}
+	err := s.Pool.QueryRow(ctx, `
+		INSERT INTO guest_stops (slug, label, latitude, longitude) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (slug) DO UPDATE SET label = $2, latitude = $3, longitude = $4
+		RETURNING id`, slug, x.Label, latitude, longitude).Scan(&x.ID)
 	return x, err
 }
 
-type Option struct {
-	ID          uuid.UUID
-	Destination string
-	Depart      string
-	Seats       int
-	Amount      *float64
-}
-type Request struct {
-	ID                             uuid.UUID
-	Token                          string
-	Stop, Destination, Name, Phone string
-	WaitUntil                      *time.Time
-	Seats                          int
-	Amount                         *float64
-	Status                         string
-	Code                           string
-	DriverID                       *uuid.UUID
-	CreatedAt                      time.Time
-	OccurrenceID                   *uuid.UUID
-}
-
+// Stop reads a stop by its slug.
 func (s *Service) Stop(ctx context.Context, slug string) (Stop, error) {
-	var x Stop
-	e := s.Pool.QueryRow(ctx, `SELECT id,slug,label FROM guest_stops WHERE slug=$1 AND active`, slug).Scan(&x.ID, &x.Slug, &x.Label)
-	if errors.Is(e, pgx.ErrNoRows) {
+	x := Stop{Slug: slug}
+	err := s.Pool.QueryRow(ctx, `SELECT id, label FROM guest_stops WHERE slug = $1`, slug).Scan(&x.ID, &x.Label)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNotFound
 	}
-	return x, e
-}
-func (s *Service) Options(ctx context.Context, stop uuid.UUID) ([]Option, error) {
-	rows, e := s.Pool.Query(ctx, `SELECT o.id,destination,to_char(depart_earliest AT TIME ZONE 'Europe/Athens','HH24:MI'),seats_free,own_price_eur FROM trip_occurrences o JOIN route_templates t ON t.id=o.template_id WHERE o.status='scheduled' AND o.depart_earliest>now() AND ST_DWithin(t.origin::geography,(SELECT ST_SetSRID(ST_MakePoint(longitude,latitude),4326)::geography FROM guest_stops WHERE id=$1),5000) ORDER BY o.depart_earliest LIMIT 50`, stop)
-	if e != nil {
-		return nil, e
-	}
-	defer rows.Close()
-	var out []Option
-	for rows.Next() {
-		var x Option
-		if e = rows.Scan(&x.ID, &x.Destination, &x.Depart, &x.Seats, &x.Amount); e != nil {
-			return nil, e
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
+	return x, err
 }
 
-func (s *Service) Create(ctx context.Context, slug, phone, device, ip, destination, name string, wait *time.Time, seats int, amount *float64, occurrence *uuid.UUID) (Request, error) {
-	if seats < 1 || seats > 4 || strings.TrimSpace(name) == "" || strings.TrimSpace(destination) == "" {
-		return Request{}, fmt.Errorf("invalid guest request")
+// Rides is what leaves from a stop and may take a guest.
+func (s *Service) Rides(ctx context.Context, stop uuid.UUID) ([]Ride, error) {
+	now := s.Clock.Now()
+	rows, err := s.Pool.Query(ctx, `
+		SELECT o.id, o.depart_earliest, t.destination_label, `+seatsLeft("$2")+`, `+amountSQL+`
+		  FROM trip_occurrences o
+		  JOIN route_templates t ON t.id = o.template_id
+		  JOIN guest_stops s ON s.id = $1
+		 WHERE `+takable("$2")+` AND `+nearStopSQL("s")+`
+		   AND o.depart_earliest <= $3 AND `+seatsLeft("$2")+` > 0
+		   AND t.destination_label IS NOT NULL
+		 ORDER BY o.depart_earliest LIMIT 30`, stop, now, now.Add(horizon))
+	if err != nil {
+		return nil, err
 	}
-	stop, e := s.Stop(ctx, slug)
-	if e != nil {
-		return Request{}, e
-	}
-	if net.ParseIP(ip) == nil {
-		ip = "0.0.0.0"
-	}
-	now := s.now()
-	ph, dh, ih := hash(phone), hash(device), net.ParseIP(ip)
-	tx, e := s.Pool.Begin(ctx)
-	if e != nil {
-		return Request{}, e
-	}
-	defer tx.Rollback(ctx)
-	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0)), pg_advisory_xact_lock(hashtextextended($2,0)), pg_advisory_xact_lock(hashtextextended($3,0))`, phone, device, ip); e != nil {
-		return Request{}, e
-	}
-	var n int
-	if e = tx.QueryRow(ctx, `SELECT count(*) FROM guest_requests WHERE created_at >= $1 - interval '1 day' AND (phone_hash=$2 OR device_hash=$3 OR ip=$4)`, now, ph, dh, ih).Scan(&n); e != nil {
-		return Request{}, e
-	}
-	if n >= 5 {
-		return Request{}, ErrLimit
-	}
-	var open bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM guest_requests WHERE (phone_hash=$1 OR device_hash=$2) AND status IN ('open','contacted'))`, ph, dh).Scan(&open)
-	if e != nil {
-		return Request{}, e
-	}
-	if open {
-		return Request{}, ErrAlreadyOpen
-	}
-	token, e := randomString(24)
-	if e != nil {
-		return Request{}, e
-	}
-	code, e := randomCode()
-	if e != nil {
-		return Request{}, e
-	}
-	codeHash := hash(code)
-	var r Request
-	e = tx.QueryRow(ctx, `INSERT INTO guest_requests(token_hash,stop_id,phone,phone_hash,device_hash,ip,destination,guest_name,wait_until,seats,amount_eur,code_hash,occurrence_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id,status,created_at`, hash(token), stop.ID, phone, ph, dh, ih, destination, name, wait, seats, amount, codeHash, occurrence).Scan(&r.ID, &r.Status, &r.CreatedAt)
-	if e != nil {
-		return Request{}, e
-	}
-	r.Token = token
-	r.Stop = stop.Label
-	r.Destination = destination
-	r.Name = name
-	r.Phone = phone
-	r.WaitUntil = wait
-	r.Seats = seats
-	r.Amount = amount
-	r.Code = code
-	if e = tx.Commit(ctx); e != nil {
-		return Request{}, e
-	}
-	return r, nil
-}
-func (s *Service) ByToken(ctx context.Context, token string) (Request, error) {
-	var r Request
-	e := s.Pool.QueryRow(ctx, `SELECT id,phone,destination,guest_name,wait_until,seats,amount_eur,status,driver_id,created_at FROM guest_requests WHERE token_hash=$1 AND expires_at>now()`, hash(token)).Scan(&r.ID, &r.Phone, &r.Destination, &r.Name, &r.WaitUntil, &r.Seats, &r.Amount, &r.Status, &r.DriverID, &r.CreatedAt)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return r, ErrNotFound
-	}
-	r.Token = token
-	return r, e
-}
-func (s *Service) Pending(ctx context.Context, driver uuid.UUID) ([]Request, error) {
-	rows, e := s.Pool.Query(ctx, `SELECT g.id,''::text,g.destination,''::text,g.wait_until,g.seats,g.amount_eur,g.status,g.created_at FROM guest_requests g JOIN user_privacy p ON p.user_id=$1 AND p.seen_layer=4 JOIN users u ON u.id=p.user_id WHERE g.status IN ('open','contacted') AND g.expires_at>now() AND g.driver_id IS NULL AND NOT p.verified_only AND NOT p.allies_only AND NOT u.women_only ORDER BY g.created_at LIMIT 50`, driver)
-	if e != nil {
-		return nil, e
-	}
-	defer rows.Close()
-	var out []Request
-	for rows.Next() {
-		var r Request
-		if e = rows.Scan(&r.ID, &r.Phone, &r.Destination, &r.Name, &r.WaitUntil, &r.Seats, &r.Amount, &r.Status, &r.CreatedAt); e != nil {
-			return nil, e
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-func (s *Service) Reveal(ctx context.Context, id, driver uuid.UUID) (string, error) {
-	tx, e := s.Pool.Begin(ctx)
-	if e != nil {
-		return "", e
-	}
-	defer tx.Rollback(ctx)
-	var eligible bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_privacy p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND p.seen_layer=4 AND NOT p.verified_only AND NOT p.allies_only AND NOT u.women_only)`, driver).Scan(&eligible)
-	if e != nil {
-		return "", e
-	}
-	if !eligible {
-		return "", ErrNotEligible
-	}
-	var phone string
-	e = tx.QueryRow(ctx, `UPDATE guest_requests SET driver_id=$2,status='contacted',contacted_at=COALESCE(contacted_at,now()),updated_at=now() WHERE id=$1 AND status IN ('open','contacted') AND (driver_id IS NULL OR driver_id=$2) RETURNING phone`, id, driver).Scan(&phone)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if e != nil {
-		return "", e
-	}
-	if _, e = tx.Exec(ctx, `INSERT INTO guest_reveals(request_id,driver_id) VALUES($1,$2) ON CONFLICT (request_id,driver_id) DO NOTHING`, id, driver); e != nil {
-		return "", e
-	}
-	if e = tx.Commit(ctx); e != nil {
-		return "", e
-	}
-	return phone, nil
-}
-func (s *Service) Answer(ctx context.Context, id, driver uuid.UUID, code string, accept bool) error {
-	var h []byte
-	var attempts int
-	var occurrence *uuid.UUID
-	e := s.Pool.QueryRow(ctx, `SELECT g.code_hash,g.wrong_code_attempts,g.occurrence_id FROM guest_requests g JOIN user_privacy p ON p.user_id=$2 AND p.seen_layer=4 JOIN users u ON u.id=p.user_id WHERE g.id=$1 AND g.driver_id=$2 AND NOT p.verified_only AND NOT p.allies_only AND NOT u.women_only`, id, driver).Scan(&h, &attempts, &occurrence)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
-	if !equal(h, hash(code)) {
-		_, _ = s.Pool.Exec(ctx, `UPDATE guest_requests SET wrong_code_attempts=wrong_code_attempts+1,status=CASE WHEN wrong_code_attempts+1 >= 5 THEN 'expired' ELSE status END,updated_at=now() WHERE id=$1`, id)
-		return fmt.Errorf("invalid code")
-	}
-	status := "declined"
-	if accept {
-		if occurrence == nil {
-			return ErrNoDeparture
-		}
-		tx, err := s.Pool.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback(ctx)
-		var seats int
-		if err = tx.QueryRow(ctx, `SELECT seats FROM guest_requests WHERE id=$1 FOR UPDATE`, id).Scan(&seats); err != nil {
-			return err
-		}
-		var free int
-		if err = tx.QueryRow(ctx, `UPDATE trip_occurrences SET seats_free=seats_free-$2 WHERE id=$1 AND status='scheduled' AND seats_free >= $2 RETURNING seats_free`, *occurrence, seats).Scan(&free); errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoSeats
-		}
-		if err != nil {
-			return err
-		}
-		status = "accepted"
-		if _, err = tx.Exec(ctx, `UPDATE guest_requests SET status=$3,accepted_at=now(),updated_at=now() WHERE id=$1 AND driver_id=$2 AND status='contacted'`, id, driver, status); err != nil {
-			return err
-		}
-		return tx.Commit(ctx)
-	}
-	_, e = s.Pool.Exec(ctx, `UPDATE guest_requests SET status=$3,accepted_at=CASE WHEN $3='accepted' THEN now() ELSE accepted_at END,updated_at=now() WHERE id=$1 AND driver_id=$2 AND status='contacted'`, id, driver, status)
-	return e
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (r Ride, err error) {
+		err = row.Scan(&r.ID, &r.Depart, &r.Destination, &r.Seats, &r.Amount)
+		return r, err
+	})
 }
 
-func (s *Service) Cancel(ctx context.Context, token string) error {
-	tag, err := s.Pool.Exec(ctx, `UPDATE guest_requests SET status='cancelled', updated_at=now() WHERE token_hash=$1 AND status IN ('open','contacted')`, hash(token))
+// NewToken is the secret in a guest's page address.
+func NewToken() (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+var tokenShape = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
+
+// Code is the four digits the guest reads to the driver. It comes out of the
+// token, so it can be shown again without being stored.
+func Code(token string) string {
+	sum := sha256.Sum256([]byte("guest-code:" + token))
+	return fmt.Sprintf("%04d", binary.BigEndian.Uint64(sum[:8])%10000)
+}
+
+func digest(v string) []byte { h := sha256.Sum256([]byte(v)); return h[:] }
+
+func codeDigest(tokenHash []byte, code string) []byte {
+	return digest(string(tokenHash) + code)
+}
+
+var (
+	phoneShape = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+	phoneNoise = strings.NewReplacer(" ", "", "-", "", ".", "", "(", "", ")", "")
+)
+
+// Phone reads a number as people type it: spaces, 00 for +, or a bare Greek
+// mobile.
+func Phone(v string) (string, bool) {
+	v = phoneNoise.Replace(strings.TrimSpace(v))
+	switch {
+	case strings.HasPrefix(v, "00"):
+		v = "+" + v[2:]
+	case len(v) == 10 && strings.HasPrefix(v, "69"):
+		v = "+30" + v
+	}
+	return v, phoneShape.MatchString(v)
+}
+
+// Input is what the form sends.
+type Input struct {
+	Stop, Token         string
+	Name, Phone, Device string
+	IP, Destination     string
+	Ride                *uuid.UUID
+	Wait                *time.Time
+	Seats               int
+}
+
+func short(v string, limit int) bool {
+	n := utf8.RuneCountInString(v)
+	return n > 0 && n <= limit
+}
+
+// Create files a request. The token is the caller's, from NewToken, because the
+// page shows its code before the request is sent.
+func (s *Service) Create(ctx context.Context, in Input) error {
+	now := s.Clock.Now()
+	phone, ok := Phone(in.Phone)
+	in.Name, in.Destination = strings.TrimSpace(in.Name), strings.TrimSpace(in.Destination)
+	ip, ipErr := netip.ParseAddr(in.IP)
+	if !ok || !tokenShape.MatchString(in.Token) || in.Device == "" || ipErr != nil ||
+		!short(in.Name, 40) || in.Seats < 1 || in.Seats > 4 {
+		return ErrInvalid
+	}
+	stop, err := s.Stop(ctx, in.Stop)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
 
-func (s *Service) Report(ctx context.Context, token, reason string) error {
-	var id uuid.UUID
-	if err := s.Pool.QueryRow(ctx, `SELECT id FROM guest_requests WHERE token_hash=$1`, hash(token)).Scan(&id); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+	expires := now.Add(defaultWait)
+	if in.Wait != nil {
+		expires = *in.Wait
+	}
+	if in.Ride != nil {
+		rides, err := s.Rides(ctx, stop.ID)
+		if err != nil {
+			return err
 		}
+		i := slices.IndexFunc(rides, func(r Ride) bool { return r.ID == *in.Ride })
+		if i < 0 {
+			return ErrNoDeparture
+		}
+		if rides[i].Seats < in.Seats {
+			return ErrNoSeats
+		}
+		in.Destination = rides[i].Destination
+		if in.Wait == nil || rides[i].Depart.Before(expires) {
+			expires = rides[i].Depart
+		}
+	}
+	if !short(in.Destination, 80) || !expires.After(now) || expires.After(now.Add(horizon)) {
+		return ErrInvalid
+	}
+
+	ph, dh := digest(phone), digest(in.Device)
+	local := now.In(s.Location)
+	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, s.Location)
+
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := s.Pool.Exec(ctx, `INSERT INTO guest_reports(request_id, reason) VALUES($1,$2)`, id, reason)
-	return err
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Every count below is read and then written past, so each thing counted is
+	// held for the length of the transaction. Sorted, so two requests cannot
+	// take the same pair in opposite orders.
+	keys := []string{"guest:p:" + hex.EncodeToString(ph), "guest:d:" + hex.EncodeToString(dh),
+		"guest:i:" + ip.String(), "guest:s:" + stop.ID.String()}
+	slices.Sort(keys)
+	for _, k := range keys {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, k); err != nil {
+			return err
+		}
+	}
+	// A request nobody answered must not hold its owner's one open slot.
+	if _, err := tx.Exec(ctx, `
+		UPDATE guest_requests SET status = 'expired'
+		 WHERE (phone_hash = $1 OR device_hash = $2) AND status IN ('open','contacted') AND expires_at <= $3`,
+		ph, dh, now); err != nil {
+		return err
+	}
+	var open bool
+	var byPhone, byDevice, byIP, byStop int
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM guest_requests
+		                WHERE (phone_hash = $1 OR device_hash = $2) AND status IN ('open','contacted')),
+		       (SELECT count(*) FROM guest_requests WHERE phone_hash = $1 AND created_at >= $5),
+		       (SELECT count(*) FROM guest_requests WHERE device_hash = $2 AND created_at >= $5),
+		       (SELECT count(*) FROM guest_requests WHERE ip = $3 AND created_at >= $5),
+		       (SELECT count(*) FROM guest_requests WHERE stop_id = $4 AND created_at >= $5)`,
+		ph, dh, ip.String(), stop.ID, day).Scan(&open, &byPhone, &byDevice, &byIP, &byStop); err != nil {
+		return err
+	}
+	switch {
+	case open:
+		return ErrAlreadyOpen
+	case byPhone >= perPhoneDay, byDevice >= perDeviceDay, byIP >= perIPDay, byStop >= perStopDay:
+		return ErrLimit
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO guest_requests (token_hash, code_hash, stop_id, phone, phone_hash, device_hash, ip,
+		                            guest_name, destination, seats, ride_id, created_at, expires_at)
+		VALUES ($1, $13, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		digest(in.Token), stop.ID, phone, ph, dh, ip.String(), in.Name, in.Destination, in.Seats,
+		in.Ride, now, expires, codeDigest(digest(in.Token), Code(in.Token))); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
-func equal(a, b []byte) bool { return string(a) == string(b) }

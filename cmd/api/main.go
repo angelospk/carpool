@@ -28,6 +28,7 @@ import (
 	"carpool/internal/drives"
 	"carpool/internal/geo"
 	"carpool/internal/groups"
+	"carpool/internal/guest"
 	"carpool/internal/invites"
 	"carpool/internal/jobs"
 	"carpool/internal/live"
@@ -224,6 +225,7 @@ func run() error {
 		Account:       account.NewService(pool, clk),
 		Drivers:       drivers.NewService(pool, clk),
 		Moderation:    moderation.NewService(pool, clk),
+		Guest:         &guest.Service{Pool: pool, Clock: clk, Location: athens},
 		// Keyed on the JWT secret: the phone-change codes are stored as an HMAC
 		// rather than a bare hash, and this is the key that makes a leaked
 		// table useless without it.
