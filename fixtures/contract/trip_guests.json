@@ -1,0 +1,11 @@
+{
+  "guests": [
+    {
+      "id": "9a1fe0bd-00bc-49d2-b349-4f8a85b0cbc5",
+      "name": "Γιώργος",
+      "phone": "+306900000002",
+      "seats": 1,
+      "status": "accepted"
+    }
+  ]
+}

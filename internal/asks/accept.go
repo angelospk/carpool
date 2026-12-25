@@ -460,6 +460,13 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pic
 			return uuid.Nil, fmt.Errorf("asks: moving the pickup: %w", err)
 		}
 	}
+	var pickupLabel *string
+	if at != nil {
+		if err := tx.QueryRow(ctx, `SELECT label FROM ask_proposals WHERE id = $1`,
+			at.proposalID).Scan(&pickupLabel); err != nil {
+			return uuid.Nil, fmt.Errorf("asks: reading the meeting point's name: %w", err)
+		}
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM ask_proposals WHERE ask_id = $1`, askID); err != nil {
 		return uuid.Nil, fmt.Errorf("asks: clearing the meeting point: %w", err)
 	}
@@ -467,11 +474,11 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pic
 	var bookingID uuid.UUID
 	err = tx.QueryRow(ctx, `
 		INSERT INTO bookings (occurrence_id, request_id, passenger_id, ask_id, seats, price_eur,
-		                      pricing_basis, pickup_point, dropoff_point, luggage_count)
+		                      pricing_basis, pickup_point, dropoff_point, luggage_count, pickup_label)
 		SELECT a.occurrence_id, a.request_id, $2, a.id, $3, a.suggested_price_eur,
-		       a.pricing_basis, a.pickup_point, a.dropoff_point, $4
+		       a.pricing_basis, a.pickup_point, a.dropoff_point, $4, $5
 		FROM asks a WHERE a.id = $1
-		RETURNING id`, askID, passengerID, seats, luggage).Scan(&bookingID)
+		RETURNING id`, askID, passengerID, seats, luggage, pickupLabel).Scan(&bookingID)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: creating booking: %w", err)
 	}

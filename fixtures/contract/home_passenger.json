@@ -1,0 +1,30 @@
+{
+  "next_trip": {
+    "booking_id": "23770840-4560-4ab1-950f-335b37b17159",
+    "car_color": null,
+    "car_model": "Polo",
+    "confirmed_by_me": false,
+    "depart_earliest": "2026-07-30T08:00:00+03:00",
+    "depart_latest": "2026-07-30T08:30:00+03:00",
+    "destination_label": "Φέρες",
+    "driver_name": "Δεύτερος Οδηγός",
+    "id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+    "passenger_count": 1,
+    "pickup_at": "2026-07-30T08:05:00+03:00",
+    "pickup_label": "Λουτρός",
+    "price_eur": 0,
+    "request_id": "f8441dbd-4a68-4e97-bc25-0106886aaf7b",
+    "role": "passenger",
+    "seats": 1,
+    "seats_free": 2,
+    "status": "matched"
+  },
+  "open_request": null,
+  "pending_actions": [],
+  "recent_routes": [],
+  "server_time": "2026-07-29T15:02:00+03:00",
+  "user": {
+    "id": "c49e883d-3302-4489-ac7e-a843fecd4d04",
+    "name": "Επιβάτης"
+  }
+}

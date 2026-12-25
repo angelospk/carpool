@@ -16,15 +16,21 @@ import (
 // anything a passenger reads: a plate reaches a passenger only after their seat
 // has been accepted, and a shared shape is how that rule gets forgotten.
 func vehicleResponse(v drivers.Vehicle) map[string]any {
+	// Null when it was never given: the app then asks for it before it saves.
+	var engineCC *int
+	if v.EngineCC > 0 {
+		engineCC = &v.EngineCC
+	}
 	return map[string]any{
-		"id":     v.ID,
-		"name":   v.Name(),
-		"label":  v.Label,
-		"make":   v.Make,
-		"model":  v.Model,
-		"fuel":   v.Fuel,
-		"colour": v.Colour,
-		"plate":  v.Plate,
+		"engine_cc": engineCC,
+		"id":        v.ID,
+		"name":      v.Name(),
+		"label":     v.Label,
+		"make":      v.Make,
+		"model":     v.Model,
+		"fuel":      v.Fuel,
+		"colour":    v.Colour,
+		"plate":     v.Plate,
 		// What it is priced as drinking, and how firm that number is. Shown to
 		// the driver because it is the input to every contribution they will be
 		// offered, and they are the one who can correct the car it came from.

@@ -1676,7 +1676,8 @@ class CarpoolBackend {
       'user': {'id': user.id, 'name': user.name},
       'next_trip': nextTrip,
       'pending_actions': pending,
-      'open_request': openRequest,
+      // The home's own server_time covers it; the server sends none here.
+      'open_request': openRequest?..remove('server_time'),
       'recent_routes': recent.take(3).toList(),
     };
   }
@@ -1912,7 +1913,8 @@ class CarpoolBackend {
         'rating': 4.8,
         'facebook_url': null,
         'instagram_url': null,
-        'phone': '+306900000031',
+        // Nobody is sent their own number back.
+        if (!isDriver) 'phone': '+306900000031',
         'car_model': vehicle?.name ?? 'Toyota Yaris',
         'car_color': vehicle?.colour ?? 'λευκό',
         'car_plate': vehicle?.plate ?? 'ΕΒΡ 4521',

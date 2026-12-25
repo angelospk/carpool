@@ -126,3 +126,31 @@ func TestOnlyThePeopleOfTheAskTouchItsProposal(t *testing.T) {
 		t.Errorf("ask is %s after refusing the point, want pending", status)
 	}
 }
+
+// The agreed place is known by its name to both, not by the town the request
+// named.
+func TestTheAgreedMeetingPointKeepsItsName(t *testing.T) {
+	h := newRoutedMatcherHarness(t)
+	passenger, driver, requestID, askID := h.askedAboutACar(t)
+	if rec := h.do(http.MethodPost, "/v1/asks/"+askID+"/proposal", station, driver); rec.Code != http.StatusNoContent {
+		t.Fatalf("propose: %d %s", rec.Code, rec.Body.String())
+	}
+	body := map[string]any{"proposal_id": h.proposal(t, passenger, requestID).ID}
+	if rec := h.do(http.MethodPost, "/v1/requests/"+requestID+"/proposal/accept", body, passenger); rec.Code != http.StatusOK {
+		t.Fatalf("accept: %d %s", rec.Code, rec.Body.String())
+	}
+	var tripID string
+	h.mustQuery(`SELECT occurrence_id::text FROM bookings`, &tripID)
+	for who, token := range map[string]string{"driver": driver, "passenger": passenger} {
+		var trip struct {
+			Stops []struct {
+				Kind  string `json:"kind"`
+				Label string `json:"label"`
+			} `json:"stops"`
+		}
+		h.decode(h.do(http.MethodGet, "/v1/trips/"+tripID, nil, token), &trip)
+		if len(trip.Stops) != 2 || trip.Stops[0].Kind != "pickup" || trip.Stops[0].Label != station["label"] {
+			t.Errorf("%s sees stops %+v, want the pickup named %q", who, trip.Stops, station["label"])
+		}
+	}
+}
