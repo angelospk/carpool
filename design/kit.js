@@ -4,7 +4,10 @@ const i = (n, s = 22) => `<svg class="i" width="${s}" height="${s}" aria-hidden=
 const go = id => id ? ` data-go="${id}"` : '';
 const btn = (t, to, c = '', x = '') => `<button class="btn ${c}"${go(to)} ${x}>${t}</button>`;
 const head = (t, back, right = '') => `<div class="head">${back ? `<button class="ib"${go(back)} aria-label="Πίσω">${i('ArrowLeft', 26)}</button>` : ''}<h3>${t}</h3>${right}</div>`;
-const LATIN = { 'Κομοτηνή': 'Komotini', 'Ξάνθη': 'Xanthi', 'Θεσσαλονίκη': 'Thessaloniki', 'Αλεξανδρούπολη': 'Alexandroupoli', 'Σαμοθράκη': 'Samothraki' };
+const LATIN = { 'Κομοτηνή': 'Komotini', 'Ξάνθη': 'Xanthi', 'Θεσσαλονίκη': 'Thessaloniki', 'Αλεξανδρούπολη': 'Alexandroupoli', 'Σαμοθράκη': 'Samothraki', 'Καβάλα': 'Kavala' };
+// The sample trip is Αλεξανδρούπολη to Κομοτηνή. Picking a sign on the home screen swaps the names.
+const TRIP = { from: 'Αλεξανδρούπολη', to: 'Κομοτηνή' };
+const place = s => s.replace(/(?<!, )(?:Κομοτηνή(?!ς)|Αλεξανδρούπολη(?!ς)|Komotini|Alexandroupoli)/g, m => ({ 'Κομοτηνή': TRIP.to, 'Αλεξανδρούπολη': TRIP.from, Komotini: LATIN[TRIP.to], Alexandroupoli: LATIN[TRIP.from] })[m]);
 const sign = (p, right = '', o = {}) => `<${o.go ? 'button' : 'div'} class="sign ${o.c || ''}"${go(o.go)} style="${o.st || ''}">${o.pre || ''}<span><span class="gr" style="display:block">${p}</span><span class="la" style="display:block">${LATIN[p] || ''}</span></span><span class="rt">${right}</span></${o.go ? 'button' : 'div'}>`;
 const row = (ic, t, sub, right = '', to) => `<${to ? 'button' : 'div'} class="row"${go(to)}>${ic ? i(ic) : ''}<span class="t"><b>${t}</b>${sub ? `<span>${sub}</span>` : ''}</span>${right}</${to ? 'button' : 'div'}>`;
 const chev = `<svg class="i" width="20" height="20" style="color:var(--text2)"><use href="#i-ChevronRight"/></svg>`;

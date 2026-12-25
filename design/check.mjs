@@ -7,7 +7,7 @@ const audit = () => {
   const P = document.querySelector('#solo .phone'), R = P.getBoundingClientRect(), o = [], z = R.width / 390;
   for (const x of P.querySelectorAll('.body,.sheet')) if (x.scrollHeight > x.clientHeight + 1) o.push(`overflow ${x.className} ${x.scrollHeight - x.clientHeight}px`);
   for (const e of P.querySelectorAll('button')) {
-    if (!e.offsetParent) continue; // closed on purpose
+    if (!e.offsetParent || e.closest('[inert]')) continue; // closed on purpose, or a miniature
     const q = e.getBoundingClientRect(), n = e.textContent.trim().slice(0, 24);
     if (q.height / z < 43.5 && !e.matches('.tog,.tk,.must')) o.push(`small ${n} ${Math.round(q.height / z)}`);
     if (e.scrollWidth > e.clientWidth + 1) o.push(`clipped ${n}`);
@@ -24,7 +24,7 @@ async function pass(reducedMotion, part, of) {
   for (const id of (await p.evaluate(() => S.map(s => s.id))).filter((_, k) => k % of == part)) {
     await p.evaluate(i => location.hash = i, id); await p.waitForTimeout(reducedMotion == 'reduce' ? 120 : 3300);
     const r = await p.evaluate(audit); if (r.length) { bad += r.length; console.log(reducedMotion, id, r.join(' | ')) }
-    if (out && reducedMotion != 'reduce') await p.locator('#solo .phone').screenshot({ path: `${out}/${id}.png` });
+    if (out && reducedMotion != 'reduce') await p.locator('#solo > .fit > .phone').screenshot({ path: `${out}/${id}.png` });
   }
   await p.close();
 }

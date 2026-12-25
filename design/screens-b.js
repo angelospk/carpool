@@ -43,7 +43,7 @@ add('deal', 'Οδηγός', 'Συμφωνία', 'Ό,τι συμφωνήθηκε 
 });
 
 add('trunk', 'Οδηγός', 'Τι χωράει', 'Πρόσθεσε δεύτερη βαλίτσα: δεν κλείνει το καπάκι, και σου λέει γιατί', {
-  html: `<div style="position:absolute;inset:0 0 auto;height:384px;background:var(--sky)"></div>${status('21:02')}<div class="body">${head('Τι χωράει σήμερα;', 'offer')}
+  html: `<div style="position:absolute;inset:0 0 auto;height:384px;background:var(--sky)"></div>${status('21:02')}<div class="body">${head('Τι χωράει σήμερα;', 'offer', `<button class="ib fl" style="margin:0;font-weight:700;font-size:20px;text-align:center" data-go="chapter" data-ch="6" aria-label="Πώς δουλεύει">?</button>`)}
   <svg width="320" height="272" viewBox="0 -10 320 272" style="margin:0 auto;overflow:visible"><ellipse cx="160" cy="252" rx="150" ry="9" fill="#b9c8dc"/><rect x="34" y="212" width="44" height="42" rx="9" fill="#0e1726"/><rect x="242" y="212" width="44" height="42" rx="9" fill="#0e1726"/><path d="M58 70 42 128v42h236v-42l-16-58z" fill="#a8281f"/><path d="M74 72h172l16 56v78H58v-78z" fill="#16233c"/>
     <g class="seats"><path d="M84 84h152l8 40H76z" fill="#33456a"/><path d="M134 84v40M186 84v40" stroke="#16233c" stroke-width="4"/></g><g class="back"></g><g class="front"></g>
     <path d="M62 66l10 34M258 66l-10 34" stroke="#8794a8" stroke-width="5" stroke-linecap="round" class="arms"/>
@@ -71,7 +71,7 @@ add('trunk', 'Οδηγός', 'Τι χωράει', 'Πρόσθεσε δεύτερ
 
 const beams = [['Σε ακούω', 'Η Μαρία είναι στον δρόμο σου, +3 λεπτά. Την παίρνεις;'], ['Μισό λεπτό', 'Είπες «ναι, αλλά στο βενζινάδικο»'], ['Μιλάω', 'Το προτείνω στη Μαρία. Θα σου πω τι λέει'], ['Δεν σε άκουσα', 'Πες «ναι», «όχι» ή «αργότερα»']];
 add('drive', 'Οδηγός', 'Οδηγώ', 'Μόνο τα φανάρια κινούνται. Πάτα τα για να δεις τις τέσσερις καταστάσεις', {
-  cls: 'night', html: `${status('08:06', 1)}<div class="body" style="padding-bottom:0">${sign('Κομοτηνή', '08:55')}
+  cls: 'night', html: `${status('08:06', 1)}<div class="body" style="padding-bottom:0">${sign('Κομοτηνή', '08:55', { go: 'fetch' })}
   <div class="q" style="font-size:36px;line-height:42px;font-weight:700;margin-top:28px;min-height:168px;letter-spacing:-.01em"></div>
   <div class="pair" style="margin-top:16px"><button data-go="drive" class="yes" style="flex:1;height:172px;border-radius:22px;background:#fff;color:var(--night);display:grid;place-content:center;justify-items:center;font-size:40px;line-height:44px;font-weight:700">${i('Check', 46)}Ναι</button><button style="flex:1;height:172px;border-radius:22px;background:var(--night2);display:grid;place-content:center;justify-items:center;font-size:40px;line-height:44px;font-weight:700">${i('X', 46)}Όχι</button></div>
   <button class="c b" style="min-height:60px;width:100%;font-size:22px">Αργότερα</button></div>

@@ -5,7 +5,7 @@ const onion = (h, open) => `<svg width="${h * 1.06}" height="${h}" viewBox="-108
 const dot = on => `<span class="dot" style="width:24px;height:24px;border-radius:12px;flex:none;border:${on ? 8 : 2}px solid ${on ? 'var(--blue)' : '#7a889d'}"></span>`;
 
 add('onion', 'Κρεμμύδι', 'Το κρεμμύδι μου', 'Διάλεξε στρώμα και γεμίζει ως εκεί. Μία ρύθμιση για όλα, χωρίζει μόνο αν το ζητήσεις', {
-  html: `${status('17:34')}<div class="body">${head('Με ποιους ταξιδεύω;', 'me')}<div style="flex:1;min-height:0;overflow-y:auto"><div class="side" style="margin-top:8px" hidden>${seg(['Με βρίσκουν', 'Βρίσκω'])}</div><div class="oz" style="margin-top:8px;height:140px"></div><div class="ls" role="radiogroup" aria-label="Στρώμα" style="margin-top:4px"></div>
+  html: `${status('17:34')}<div class="body">${head('Με ποιους ταξιδεύω;', 'me', `<button class="ib fl" style="margin:0;font-weight:700;font-size:20px;text-align:center" data-go="chapter" data-ch="0" aria-label="Πώς δουλεύει">?</button>`)}<div style="flex:1;min-height:0;overflow-y:auto"><div class="side" style="margin-top:8px" hidden>${seg(['Με βρίσκουν', 'Βρίσκω'])}</div><div class="oz" style="margin-top:8px;height:140px"></div><div class="ls" role="radiogroup" aria-label="Στρώμα" style="margin-top:4px"></div>
   <div class="s b" style="margin-top:16px">Μόνο με</div>${row('BadgeCheck', 'Ελεγμένη ταυτότητα', 'Οι δικοί σου περνούν πάντα', tog(1, 'Ελεγμένη ταυτότητα'))}${row('Shield', 'Γυναίκες', 'Όλοι στο αμάξι, όπως το δηλώνουν', tog(0, 'Γυναίκες'))}<div class="nb" hidden style="padding:8px 0">${seg(['Μόνο γυναίκες', 'Και non-binary'])}</div>${row('Heart', 'Συμμάχους ΛΟΑΤΚΙ+', 'Κανείς δεν μαθαίνει ότι το άναψες', tog(0, 'Συμμάχους ΛΟΑΤΚΙ+'))}
   <div style="border-top:1px solid var(--line)">${row('', 'Άλλο για όσους βρίσκω εγώ', 'Χωρίζει το ποιος με βρίσκει', tog(0, 'Άλλο για όσους βρίσκω εγώ'))}</div></div>
   <div style="padding-top:12px">${btn('Έτοιμο', 'me')}</div></div>`,
@@ -36,7 +36,7 @@ add('notify', 'Κρεμμύδι', 'Ποιοι να το μάθουν πρώτο�
   <div class="push">${btn('Πες το τους', 'offers', 'ok')}<button class="c b skip" data-go="offers" style="width:100%;min-height:48px">Όχι τώρα</button></div></div>${say('Μόνο στους αγαπημένους', 'Σε όλες τις ομάδες')}`,
   run(r) {
     const q = s => r.querySelector(s), T = [...r.querySelectorAll('.tog')], M = ['Ο Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;', 'Η Μαρία ψάχνει θέση για Κομοτηνή αύριο στις 08:00. Μήπως πας;'];
-    const role = k => { q('.msg').textContent = M[k]; r.querySelectorAll('.ok,.skip').forEach(b => b.dataset.go = k ? 'waiting' : 'offers') }; role(0); r.querySelectorAll('.side button').forEach((b, k) => b.addEventListener('click', () => role(k)));
+    const role = k => { q('.msg').textContent = place(M[k]); r.querySelectorAll('.ok,.skip').forEach(b => b.dataset.go = k ? 'waiting' : 'offers') }; role(0); r.querySelectorAll('.side button').forEach((b, k) => b.addEventListener('click', () => role(k)));
     const set = a => T.forEach((t, k) => { t.classList.toggle('on', a[k]); t.setAttribute('aria-checked', a[k]) }), s = r.querySelectorAll('.say'); s[0].onclick = () => set([true, false, false]); s[1].onclick = () => set([false, true, true]);
     q('.fb').onclick = () => q('.fs').textContent = 'Το κείμενο αντιγράφηκε. Άνοιξε την ομάδα'
   }

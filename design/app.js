@@ -4,7 +4,7 @@ const build = s => { const p = document.createElement('div'); p.className = 'pho
 let runNo = 0;
 function play(p) {
   const s = byId[p.dataset.id]; p.dataset.run = ++runNo; p.classList.remove('play');
-  p.innerHTML = s.html.replace(/id="(sky|gl)"/g, (m, a) => `id="${a}${runNo}"`).replace(/url\(#(sky|gl)\)/g, (m, a) => `url(#${a}${runNo})`);
+  p.innerHTML = (['search', 'widen', 'options', 'seat', 'offer', 'notify'].includes(s.id) ? place(s.html) : s.html).replace(/id="(sky|gl)"/g, (m, a) => `id="${a}${runNo}"`).replace(/url\(#(sky|gl)\)/g, (m, a) => `url(#${a}${runNo})`);
   void p.offsetWidth; p.classList.add('play'); s.run?.(p);
 }
 const groups = [...new Set(S.map(s => s.g))], main = document.querySelector('main'), slug = g => 'g' + groups.indexOf(g);
