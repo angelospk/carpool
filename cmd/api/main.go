@@ -197,6 +197,15 @@ func run() error {
 
 	sessions := auth.NewSessionService(pool, clk, issuer)
 
+	support := api.Support{DonateURL: cfg.SupportDonateURL, CodeURL: cfg.SupportCodeURL}
+	costs, err := config.ParseCosts(cfg.SupportCosts)
+	if err != nil {
+		slog.Warn("support.costs_not_shown", "error", err)
+	}
+	for _, c := range costs {
+		support.Costs = append(support.Costs, api.Cost(c))
+	}
+
 	srv := api.NewServer(cfg.HTTPAddr, api.NewRouter(api.Deps{
 		Ready:         pool.Ping,
 		Pool:          pool,
@@ -221,6 +230,7 @@ func run() error {
 		PublicBaseURL: cfg.PublicBaseURL,
 		InstallURL:    cfg.InstallURL,
 		WebDir:        cfg.WebDir,
+		Support:       support,
 		Account:       account.NewService(pool, clk),
 		Drivers:       drivers.NewService(pool, clk),
 		Moderation:    moderation.NewService(pool, clk),

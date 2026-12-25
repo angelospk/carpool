@@ -62,6 +62,12 @@ type Config struct {
 	PublicBaseURL string
 	InstallURL    string
 
+	// SupportCosts is the running cost per month, «label:euro» separated by
+	// semicolons. Empty means the app shows no figures.
+	SupportCosts     string
+	SupportDonateURL string
+	SupportCodeURL   string
+
 	// WebDir is where the Expo web build lies, served under /app. The image
 	// sets it; empty serves no web app.
 	WebDir string
@@ -95,6 +101,10 @@ func Load(lookup LookupFunc) (Config, error) {
 		PublicBaseURL: optional(lookup, "PUBLIC_BASE_URL", ""),
 		InstallURL:    optional(lookup, "INSTALL_URL", ""),
 		WebDir:        optional(lookup, "WEB_DIR", ""),
+
+		SupportCosts:     optional(lookup, "SUPPORT_COSTS", ""),
+		SupportDonateURL: optional(lookup, "SUPPORT_DONATE_URL", ""),
+		SupportCodeURL:   optional(lookup, "SUPPORT_CODE_URL", "https://github.com/angelospk/carpool"),
 
 		RegionFixture:   optional(lookup, "REGION_FIXTURE", ""),
 		FuelPriceSource: optional(lookup, "FUEL_PRICE_SOURCE", "configured at deploy"),

@@ -164,6 +164,11 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		`DELETE FROM favorites WHERE (user_id = $1 OR favorite_id = $1) AND $2::timestamptz IS NOT NULL`,
 		`DELETE FROM trust_marks WHERE (user_id = $1 OR by_user = $1) AND $2::timestamptz IS NOT NULL`,
 		`DELETE FROM announcements WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		// What they were looking for, what they told the app to answer for
+		// them, and who should know where they are.
+		`DELETE FROM ride_watches WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM answer_rules WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM safety_contacts WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
 		// Credentials and reachability go outright: they identify a living
 		// person and serve no purpose once the account is closed.
 		`DELETE FROM push_tokens WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
@@ -290,6 +295,9 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 			women_only_nb = false,
 			revolut_tag = NULL,
 			iris_phone = NULL,
+			music      = '{}',
+			channels_off = '{}',
+			contact_hidden = false,
 			status     = 'deleted',
 			updated_at = now()
 		WHERE id = $1`, userID); err != nil {
@@ -462,6 +470,16 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		{"reports_made", `
 			SELECT reason, status, created_at FROM reports
 			WHERE reporter_id = $1 ORDER BY created_at`},
+		{"radar_watches", `
+			SELECT origin_label, destination_label, days, after_min, before_min, max_road_min, active, created_at
+			FROM ride_watches WHERE user_id = $1 ORDER BY created_at`},
+		{"answer_rules", `
+			SELECT kind, action, who, minutes, after_min, enabled
+			FROM answer_rules WHERE user_id = $1 ORDER BY position`},
+		{"safety_contact", `
+			SELECT name, phone, on_start, on_arrive, on_late FROM safety_contacts WHERE user_id = $1`},
+		{"music_and_contact", `
+			SELECT music, channels_off, contact_hidden FROM users WHERE id = $1`},
 		{"meeting_points_proposed", `
 			SELECT place_id, name, kind, action, status, created_at
 			FROM meeting_point_requests WHERE proposed_by = $1 ORDER BY created_at`},

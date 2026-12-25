@@ -21,6 +21,7 @@ import (
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
 	"carpool/internal/push"
+	"carpool/internal/radar"
 )
 
 // Router dispatches an outbox message to the right effect based on its kind.
@@ -160,6 +161,18 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 		}
 		if !still {
 			slog.Info("dropping a nudge that is no longer true", p.logArgs(m.IdempotencyKey)...)
+			return nil
+		}
+	}
+
+	// A question the driver's own rules have answered is not asked.
+	if p.Event == notices.AskCreated && p.AskID != nil {
+		var answered bool
+		if err := r.pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM ask_rule_answers WHERE ask_id = $1)`, *p.AskID).Scan(&answered); err != nil {
+			return fmt.Errorf("dispatch: checking the rules: %w", err)
+		}
+		if answered {
 			return nil
 		}
 	}
@@ -440,6 +453,10 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 	case notices.MeetingProposed:
 		return "Ο οδηγός πρότεινε άλλο σημείο",
 			"Πες ναι ή όχι για να κλείσει η θέση.", true
+	case notices.WatchHit:
+		return "Το ραντάρ σου βρήκε διαδρομή", "Άνοιξέ το για να δεις πότε.", true
+	case notices.RuleAccepted:
+		return "Ο κανόνας σου είπε ναι", "Έχεις νέο συνεπιβάτη.", true
 	case notices.Announced:
 		// The body is the sender's message, which only the payload has.
 		return "Από τους δικούς σου", "", true
@@ -559,6 +576,11 @@ func (r *Router) handleWake(ctx context.Context, m outbox.Message) error {
 	}
 	if p.OccurrenceID == uuid.Nil {
 		return fmt.Errorf("%w: wake_waiting payload names no occurrence", outbox.ErrPermanent)
+	}
+
+	// Whoever's radar was looking for this is told as well.
+	if err := radar.Notify(ctx, r.pool, p.OccurrenceID, r.clock.Now()); err != nil {
+		return err
 	}
 
 	waiting, err := match.Waiting(ctx, r.pool, match.WaitingQuery{

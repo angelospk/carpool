@@ -110,6 +110,12 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	channels, err := d.closeChannels(r.Context(), userID, &trip)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not load the trip")
+		return
+	}
+
 	// The groups the caller shares with each person on the trip. Always with
 	// the caller, never between two others: it answers "why should I trust
 	// this person", which is a question only the one asking it has.
@@ -150,6 +156,7 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 		if p.Phone != nil {
 			person["phone"] = *p.Phone
 			person["call_until"] = p.CallUntil
+			person["phone_channels"] = channels[p.UserID]
 		}
 		passengers = append(passengers, person)
 	}
@@ -173,6 +180,7 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 	if trip.Driver.Phone != nil {
 		driver["phone"] = *trip.Driver.Phone
 		driver["call_until"] = trip.Driver.CallUntil
+		driver["phone_channels"] = channels[trip.Driver.UserID]
 	}
 
 	out := map[string]any{
