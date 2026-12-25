@@ -3,7 +3,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 
@@ -76,6 +78,21 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, version int64) error {
 		return fmt.Errorf("store: applying migrations: %w", err)
 	}
 	return nil
+}
+
+// SchemaHash identifies the embedded migrations. The test harness names its
+// template database after it, so an edited migration gets a new template.
+func SchemaHash() string {
+	h := sha256.New()
+	for _, name := range MigrationVersions() {
+		sql, err := migrationsFS.ReadFile("migrations/" + name)
+		if err != nil {
+			panic("store: reading embedded migrations: " + err.Error())
+		}
+		fmt.Fprintf(h, "%s %d\n", name, len(sql))
+		h.Write(sql)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:6])
 }
 
 // MigrationVersions lists the embedded migrations, newest last. Tests use it so

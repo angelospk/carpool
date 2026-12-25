@@ -135,7 +135,7 @@ func TestARouteThatRefusesStopsSaysSo(t *testing.T) {
 // on somebody else's account.
 func TestTheDetourMigrationKeepsWhatDriversHadAlreadyChosen(t *testing.T) {
 	ctx := context.Background()
-	pool := testdb.Fresh(t)
+	pool := testdb.Empty(t)
 
 	// Stop just before the migration under test, so the rows below are the
 	// rows a real deployment would be carrying when it runs.

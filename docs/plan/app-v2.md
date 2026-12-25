@@ -31,7 +31,7 @@
 | 6 | Επισκέπτης από QR: `qr`, `guest*` | todo |
 | 7 | `radar`, `rules`, `music`, `tour`, `guide`, `chapter`, `support`, αποτυχίες, λογαριασμός | todo |
 | 8 | Φωνή: `voice` | todo |
-| 9 | Δίχτυ ασφαλείας (E πριν το 3) | todo |
+| 9 | Δίχτυ ασφαλείας (E πριν το 3) | wip: E done (`testdb` με template, `go test ./internal/...` σε 44″ από ~70′) |
 | 10 | Cutover: φεύγει το Expo | todo |
 
 ## Αποφάσεις (τεχνικές, δικές μου)
@@ -91,10 +91,10 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | home | home_screen | νέο `GET /v1/places/popular` (μήνας, ≥3 άτομα) | — | T,E,G | done: home_test (signs, count), Go popular_places_test |
 | home-trip | home_screen | υπάρχει `/home`, `/trips/upcoming` | — | T,E | done: home_test, contract_gaps_test |
 | news | νέο news_screen | νέο `GET /v1/me/news` | από υπάρχοντα asks/notices | T,G | todo |
-| search | search_screen | requests: `latest_arrival`, reach, budget, pet | ride_requests στήλες | T,E,G | todo |
-| items | journey_fields | luggage + pet + αμαξίδιο | ride_requests.pet, wheelchair | T,G | todo |
-| pet | νέο pet_screen | `GET/PUT /v1/me/pet` | pets | T,G | todo |
-| options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | todo |
+| search | search_screen | requests: `latest_arrival`, reach, budget, pet | ride_requests στήλες | T,E,G | done: auth_search_test, journey_fields_test, e2e passenger_request_match, Go search_options_test |
+| items | journey_fields | luggage + pet + αμαξίδιο | ride_requests.pet, wheelchair | T,G | done: items_pet_test, Go search_options_test |
+| pet | νέο pet_screen | `GET/PUT /v1/me/pet` | pets | T,G | done: items_pet_test, Go search_options_test |
+| options | request_screen | supply/alternatives: ETA, περπάτημα, ποσό, χωράει | — | T,E | done: auth_search_test, e2e request_no_driver_retry, Go search_options_test |
 | waiting | request_screen | υπάρχει `/requests/{id}` (ποιοι ρωτήθηκαν) | — | T,E | todo |
 | seat | νέο seat_screen | υπάρχει | — | T,E | todo |
 | offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | todo |
