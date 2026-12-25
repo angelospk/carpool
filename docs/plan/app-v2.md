@@ -100,7 +100,7 @@ Flutter: αρχεία κάτω από `app_flutter/lib/ui/`. «νέο» = δεν
 | offer | publish_screen | routes: reach, pricing | route_templates στήλες | T,E,G | todo |
 | trunk | νέο trunk_screen | routes/vehicle: χώρος, «σήμερα κουβαλάω» | vehicles.luggage layout | T,G | todo |
 | request | ask_screen | asks: party facts, `ride_allowed` | — | T,E | done: screens_test, driver_flow_test |
-| deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | todo |
+| deal | ask_screen | νέο proposals (σημείο) | ask_proposals | T,E,G | done: deal_test, Go proposal_test |
 | drive | νέο drive_screen | υπάρχει drives, asks/pending | — | T,E | done: drive_screen_test (φωνή στο slice 8) |
 | offers | my_routes_screen | υπάρχει, + link opens, pause | — | T,E | todo |
 | car | driver_setup_screen | υπάρχει vehicles, color, AC, confirmations | vehicles στήλες | T,G | todo |

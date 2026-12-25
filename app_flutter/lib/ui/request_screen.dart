@@ -9,6 +9,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import '../platform/drive_tracker.dart';
 import 'app_scope.dart';
+import 'deal_screen.dart' show walkMinutes;
 import 'messages.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
@@ -38,6 +39,7 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
   /// The trip of a matched request, for the two halves of the ticket.
   TripDetail? _trip;
   String? _failure;
+  bool _answering = false;
 
   /// The app is in the foreground.
   bool _resumed = true;
@@ -181,6 +183,59 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
       _refresh();
     }
   }
+
+  /// Yes or no to the meeting point a driver proposed.
+  Future<void> _answerPoint(Proposal proposal, {required bool yes}) async {
+    if (_answering) return;
+    setState(() {
+      _answering = true;
+      _failure = null;
+    });
+    try {
+      yes
+          ? await widget.api.acceptPoint(widget.requestId, proposal.id)
+          : await widget.api.rejectPoint(widget.requestId);
+    } catch (error) {
+      if (mounted) setState(() => _failure = failureText(error));
+    }
+    if (!mounted) return;
+    await _refresh();
+    if (mounted) setState(() => _answering = false);
+  }
+
+  Widget _proposal(Proposal proposal) => Builder(builder: (context) {
+        final r = Road.of(context);
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: r.fill, borderRadius: BorderRadius.circular(16)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Ο οδηγός προτείνει: ${proposal.label}',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text('Περπάτημα ${walkMinutes(proposal.walkM)}′',
+                  style: TextStyle(color: r.text2, fontSize: 16)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: RoadButton('Ναι',
+                        busy: _answering, onPressed: () => _answerPoint(proposal, yes: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: RoadButton('Όχι',
+                        kind: RoadButtonKind.quiet,
+                        busy: _answering,
+                        onPressed: () => _answerPoint(proposal, yes: false)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      });
 
   Future<void> _openTrip(String id) async {
     final scope = AppScope.maybeOf(context);
@@ -328,6 +383,7 @@ class _RequestScreenState extends State<RequestScreen> with WidgetsBindingObserv
               style: TextStyle(color: r.text2, fontSize: 16),
             ),
             const SizedBox(height: 12),
+            if (status.proposal != null) _proposal(status.proposal!),
             _Rings(asked: status.asked),
             const SizedBox(height: 12),
             if (asking && expires != null)

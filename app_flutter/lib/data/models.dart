@@ -411,6 +411,7 @@ class PendingAsk {
     this.pickupLon,
     this.pickupLat,
     this.pickupAt,
+    this.proposedLabel = '',
   });
 
   factory PendingAsk.fromJson(Map<String, dynamic> json) => PendingAsk(
@@ -433,8 +434,11 @@ class PendingAsk {
     pickupLon: _dn(json['pickup_lon']),
     pickupLat: _dn(json['pickup_lat']),
     pickupAt: _tn(json['pickup_at']),
+    proposedLabel: json['proposed_label'] as String? ?? '',
   );
 
+  /// A meeting point proposed and not answered yet; empty for none.
+  final String proposedLabel;
   final String id;
   final String occurrenceId;
   final String passengerName;
@@ -518,6 +522,7 @@ class RequestStatus {
     this.occurrenceId,
     this.serverTime,
     this.asked = const [],
+    this.proposal,
   });
 
   factory RequestStatus.fromJson(Map<String, dynamic> json) => RequestStatus(
@@ -538,6 +543,7 @@ class RequestStatus {
     bookingId: json['booking_id'] as String?,
     occurrenceId: json['occurrence_id'] as String?,
     serverTime: _tn(json['server_time']),
+    proposal: json['proposal'] == null ? null : Proposal.fromJson(_m(json['proposal'])),
     asked: [
       for (final a in (json['asked'] as List? ?? const []))
         AskedDriver.fromJson(_m(a)),
@@ -570,6 +576,7 @@ class RequestStatus {
 
   /// Who was asked, oldest first.
   final List<AskedDriver> asked;
+  final Proposal? proposal;
 
   Place? get originPlace => originLat != null && originLon != null
       ? Place(
@@ -1302,6 +1309,36 @@ class Pet {
 }
 
 /// One driver a request was put to, without a name.
+/// Another place to meet, proposed by a driver who was asked.
+class Proposal {
+  const Proposal({required this.id, required this.label, required this.walkM});
+
+  factory Proposal.fromJson(Map<String, dynamic> json) => Proposal(
+        id: json['id'] as String,
+        label: json['label'] as String? ?? '',
+        walkM: (json['walk_m'] as num?)?.toInt() ?? 0,
+      );
+
+  final String id;
+  final String label;
+  final int walkM;
+}
+
+/// A landmark of a settlement where a car can stop.
+class MeetingSpot {
+  const MeetingSpot({required this.name, required this.lat, required this.lon});
+
+  factory MeetingSpot.fromJson(Map<String, dynamic> json) => MeetingSpot(
+        name: json['name'] as String? ?? '',
+        lat: _d(json['lat']),
+        lon: _d(json['lon']),
+      );
+
+  final String name;
+  final double lat;
+  final double lon;
+}
+
 class AskedDriver {
   const AskedDriver({required this.status, required this.departAt});
 

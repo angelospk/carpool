@@ -818,6 +818,27 @@ class Api {
     await _call('POST', '/v1/asks/$id/decline');
   }
 
+  /// The known stops of the settlement a point is in.
+  Future<List<MeetingSpot>> meetingSpotsNear({required double lon, required double lat}) async {
+    final near = _map(await _call('POST', '/v1/places/near', body: {'lon': lon, 'lat': lat}));
+    final place = Place.fromJson(_map(near['place']));
+    final body = await _call('GET', '/v1/places/points?place=${Uri.encodeQueryComponent(place.id)}');
+    return [for (final p in _list(body, 'points')) MeetingSpot.fromJson(p)];
+  }
+
+  Future<void> proposePoint(String askId, MeetingSpot spot) async {
+    await _call('POST', '/v1/asks/$askId/proposal',
+        body: {'lon': spot.lon, 'lat': spot.lat, 'label': spot.name});
+  }
+
+  Future<void> acceptPoint(String requestId, String proposalId) async {
+    await _call('POST', '/v1/requests/$requestId/proposal/accept', body: {'proposal_id': proposalId});
+  }
+
+  Future<void> rejectPoint(String requestId) async {
+    await _call('DELETE', '/v1/requests/$requestId/proposal');
+  }
+
   // --------------------------------------------------------------- requests
 
   Future<List<Place>> places(String q) async {

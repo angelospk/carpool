@@ -7,6 +7,7 @@ import '../core/athens_time.dart';
 import '../core/format.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'deal_screen.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'map/schematic_map.dart';
@@ -148,6 +149,13 @@ class _AskScreenState extends State<AskScreen> {
     }
   }
 
+  Future<void> _propose(PendingAsk ask) async {
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => DealScreen(api: widget.api, ask: ask),
+    ));
+    if (sent == true && mounted) await _load();
+  }
+
   Future<void> _accept(PendingAsk ask) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -287,6 +295,11 @@ class _AskScreenState extends State<AskScreen> {
               RoadRow(icon: 'MapPin', title: ask.originLabel, sub: 'Προς ${ask.destinationLabel}',
                   trailing: _value(time)),
               RoadRow(icon: 'Coins', title: 'Συνεισφορά', trailing: _value('έως ${eur(ask.priceEur)}'), divider: false),
+              if (ask.proposedLabel.isNotEmpty && _closedText == null) ...[
+                const SizedBox(height: 12),
+                Text('Πρότεινες: ${ask.proposedLabel}. Κλείνει μόλις πει ναι στο σημείο.',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+              ],
               if (_closedText != null) ...[
                 const SizedBox(height: 12),
                 Text(_closedText!,
@@ -303,8 +316,19 @@ class _AskScreenState extends State<AskScreen> {
               children: [
                 RoadButton('Δέχομαι', onPressed: () => _accept(ask), busy: _busy),
                 const SizedBox(height: 8),
-                RoadButton('Δεν μπορώ',
-                    kind: RoadButtonKind.quiet, busy: _busy, onPressed: () => _decline(ask)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: RoadButton('Ναι, αλλά…',
+                          kind: RoadButtonKind.quiet, busy: _busy, onPressed: () => _propose(ask)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: RoadButton('Δεν μπορώ',
+                          kind: RoadButtonKind.quiet, busy: _busy, onPressed: () => _decline(ask)),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
