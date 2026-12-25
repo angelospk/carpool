@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:carpool/data/api.dart';
 import 'package:carpool/platform/drive_tracker.dart';
+import 'package:carpool/ui/voice/voice_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:timezone/timezone.dart' as tz;
@@ -2156,7 +2157,7 @@ class CarpoolBackend {
 /// One mounted end-to-end scenario: the fake network, the backend, the memory
 /// stores and the app's test seams.
 class E2E {
-  E2E(this.t, {CarpoolBackend? backend})
+  E2E(this.t, {CarpoolBackend? backend, this.voice})
     : backend = backend ?? CarpoolBackend() {
     net = FakeNet();
     this.backend.install(net);
@@ -2169,6 +2170,9 @@ class E2E {
 
   final WidgetTester t;
   final CarpoolBackend backend;
+
+  /// A scenario about the voice gives its own; the others have none.
+  final VoiceService? voice;
   late final FakeNet net;
   late final MemoryTokenStore tokens;
   late final MemoryPushTokenStore pushTokens;
@@ -2191,6 +2195,7 @@ class E2E {
     mapBuilder: map.build,
     links: links,
     shareText: _share,
+    voice: voice,
   );
 
   Future<void> relaunch() => relaunchCarpoolApp(

@@ -6,6 +6,7 @@ import '../data/signin.dart';
 import 'auth/identity.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'appearance.dart';
 
 /// The last step of deletion: the SMS code, and the button that ends it.
 class DeleteAccountScreen extends StatefulWidget {
@@ -133,7 +134,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Διαγραφή λογαριασμού')),
       body: SafeArea(

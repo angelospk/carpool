@@ -7,6 +7,8 @@ import '../messages.dart';
 import '../road/tokens.dart';
 import '../road/widgets.dart';
 import 'onion.dart';
+import '../../data/voice_commands.dart';
+import '../voice/voice_bar.dart';
 
 /// Asks «Ποιοι να το μάθουν;» about the route or request at [path], when there
 /// is anybody to tell. Nothing to show, or no answer: nothing happens.
@@ -77,6 +79,18 @@ class _NotifyScreenState extends State<NotifyScreen> {
     final r = Road.of(context);
     final audience = widget.audience;
     return Scaffold(
+      // Who is picked; sending stays the button.
+      bottomNavigationBar: voiceBar(context, widget.api,
+          left: 'Μόνο στους αγαπημένους',
+          right: 'Σε όλες τις ομάδες',
+          local: {
+            VoiceKind.favoritesOnly: () => setState(() {
+                  _favorites = audience.favorites > 0;
+                  _groups.clear();
+                }),
+            VoiceKind.allGroups: () => setState(() => _groups.addAll(
+                [for (final g in audience.groups) if (g.members > 0) g.id])),
+          }),
       body: SafeArea(
         child: Column(
           children: [

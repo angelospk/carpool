@@ -25,6 +25,8 @@ import 'road/widgets.dart';
 import 'search_screen.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
+import 'voice/voice_bar.dart';
+import 'voice/voice_service.dart';
 
 /// What the person opens the app to: their next trip, whatever waits for
 /// them, and the two roles. One read of `GET /v1/home` fills it.
@@ -361,6 +363,9 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         ],
         selected: _tab,
         onSelected: _selectTab,
+        onMic: VoiceScope.of(context) == null
+            ? null
+            : () => openVoice(context, widget.api, listen: true),
       ),
     );
   }

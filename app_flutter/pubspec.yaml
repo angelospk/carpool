@@ -54,6 +54,8 @@ dependencies:
   flutter_svg: ^2.6.0
   qr_flutter: ^4.1.0
   image_picker: ^1.2.4
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:

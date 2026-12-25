@@ -374,14 +374,16 @@ class RoadTabBar extends StatelessWidget {
                 children: [
                   RoadIcon(tabs[i].icon, size: 24, color: color),
                   const SizedBox(height: 2),
-                  Text(
-                    tabs[i].label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: color,
-                      fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      tabs[i].label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: color,
+                        fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
@@ -424,14 +426,14 @@ class SayBar extends StatelessWidget {
   const SayBar({
     super.key,
     required this.left,
-    required this.right,
+    this.right,
     this.onLeft,
     this.onRight,
     this.onMic,
   });
 
   final String left;
-  final String right;
+  final String? right;
   final VoidCallback? onLeft;
   final VoidCallback? onRight;
   final VoidCallback? onMic;
@@ -439,8 +441,7 @@ class SayBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = Road.of(context);
-    Widget say(String text, VoidCallback? onTap) => Expanded(
-          child: OutlinedButton(
+    Widget say(String text, VoidCallback? onTap) => OutlinedButton(
             onPressed: onTap,
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 52),
@@ -456,7 +457,6 @@ class SayBar extends StatelessWidget {
                   fontWeight: FontWeight.w500),
             ),
             child: Text('«$text»', textAlign: TextAlign.center),
-          ),
         );
     return Container(
       decoration: BoxDecoration(
@@ -466,15 +466,34 @@ class SayBar extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: [
-            say(left, onLeft),
+        child: LayoutBuilder(builder: (context, box) {
+          final mic = MicButton(onPressed: onMic);
+          final second = right == null ? null : say(right!, onRight);
+          // Side by side only while a word of a phrase still fits its button.
+          if (box.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 320) {
+            return Row(children: [
+              mic,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    say(left, onLeft),
+                    if (second != null) ...[const SizedBox(height: 6), second],
+                  ],
+                ),
+              ),
+            ]);
+          }
+          return Row(children: [
+            Expanded(child: say(left, onLeft)),
             const SizedBox(width: 12),
-            MicButton(onPressed: onMic),
+            mic,
             const SizedBox(width: 12),
-            say(right, onRight),
-          ],
-        ),
+            Expanded(child: second ?? const SizedBox.shrink()),
+          ]);
+        }),
       ),
     );
   }

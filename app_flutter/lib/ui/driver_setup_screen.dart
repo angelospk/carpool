@@ -7,6 +7,7 @@ import 'glyphs.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
+import 'appearance.dart';
 
 /// The car a driver describes, so that the server can price what it drinks.
 ///
@@ -125,7 +126,9 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Το αυτοκίνητό μου')),
       body: SafeArea(

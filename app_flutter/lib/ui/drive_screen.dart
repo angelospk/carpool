@@ -11,6 +11,9 @@ import 'guest/guest_req_screen.dart';
 import 'trip/fetch_prompt.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
+import '../data/voice_commands.dart';
+import 'voice/voice_bar.dart';
+import 'voice/voice_service.dart';
 
 /// «Οδηγώ»: the road ahead and one question at a time, big enough for a
 /// glance. Only the two lamps answer.
@@ -43,6 +46,13 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
   bool _busy = false;
   bool _failed = false;
   String? _note;
+
+  /// The question already read aloud.
+  String? _spoken;
+
+  /// What the voice says about itself: listening, or what it heard.
+  String? _voiceNote;
+  bool _listening = false;
 
   /// Only the answer to the latest read counts.
   int _reads = 0;
@@ -85,6 +95,7 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
         _asks = asks.where((a) => a.occurrenceId == widget.tripId).toList();
         _failed = false;
       });
+      _speak();
     } catch (_) {
       if (mounted && read == _reads) setState(() => _failed = true);
     }
@@ -98,11 +109,58 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
     return null;
   }
 
+  /// A new question is read out, once, if the person wants that.
+  void _speak() {
+    final ask = _current;
+    final voice = VoiceScope.read(context);
+    if (ask == null || ask.id == _spoken || voice == null || !voice.speakWhenDriving) return;
+    // Not over the voice sheet: the microphone would hear it.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    _spoken = ask.id;
+    // Read as words, not as the mark for minutes.
+    voice.say(_question(ask).replaceAll('′', ' λεπτά'));
+  }
+
+  String _question(PendingAsk ask) =>
+      '${ask.passengerName}: στον δρόμο σου, ${detourMinutes(ask.detourMin)}. Παίρνεις μαζί σου;';
+
+  /// The microphone. With a question waiting it listens here for «ναι»,
+  /// «όχι» or «αργότερα»; a yes or a no still takes the lamp, on the screen.
+  Future<void> _mic() async {
+    final voice = VoiceScope.read(context);
+    final ask = _current;
+    if (voice == null || _listening) return;
+    if (ask == null) {
+      openVoice(context, widget.api, listen: true);
+      return;
+    }
+    setState(() {
+      _listening = true;
+      _voiceNote = 'Σε ακούω';
+    });
+    final words = await voice.listen();
+    if (!mounted) return;
+    final kind = words == null ? null : parseCommand(words)?.kind;
+    final note = switch (kind) {
+      VoiceKind.yes => 'Είπες «ναι». Πάτα «Ναι».',
+      VoiceKind.no => 'Είπες «όχι». Πάτα «Όχι».',
+      VoiceKind.later => null,
+      _ => 'Πες «ναι», «όχι» ή «αργότερα»',
+    };
+    setState(() {
+      _listening = false;
+      _voiceNote = note;
+      if (kind == VoiceKind.later) _later.add(ask.id);
+    });
+    if (note != null) await voice.say(note);
+  }
+
   Future<void> _answer(PendingAsk ask, {required bool yes}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _note = null;
+      _voiceNote = null;
     });
     try {
       if (yes) {
@@ -126,9 +184,10 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final ask = _current;
+    final voice = VoiceScope.of(context);
     final question = ask == null
         ? (_note ?? 'Κανένα αίτημα τώρα')
-        : '${ask.passengerName}: στον δρόμο σου, ${detourMinutes(ask.detourMin)}. Παίρνεις μαζί σου;';
+        : _question(ask);
     return Theme(
       data: roadTheme(Brightness.dark),
       child: Scaffold(
@@ -170,6 +229,15 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
                     style: TextButton.styleFrom(foregroundColor: Road.yellow),
                     child: const Text('Δεν ενημερώθηκε. Δοκίμασε ξανά'),
                   ),
+                if (_voiceNote != null && voice != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _voiceNote!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Road.yellow, fontSize: 19),
+                    ),
+                  ),
                 Expanded(
                   child: Center(
                     child: SingleChildScrollView(
@@ -207,12 +275,28 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
                       ),
                     ],
                   ),
+                ],
+                if (ask != null || voice != null) ...[
                   const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () => setState(() => _later.add(ask.id)),
-                    style: TextButton.styleFrom(
-                        foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52)),
-                    child: const Text('Αργότερα', style: TextStyle(fontSize: 19)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (voice != null)
+                        MicButton(onPressed: _listening ? null : _mic),
+                      if (ask != null)
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => setState(() {
+                              _later.add(ask.id);
+                              _voiceNote = null;
+                            }),
+                            style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(52)),
+                            child: const Text('Αργότερα', style: TextStyle(fontSize: 19)),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ],

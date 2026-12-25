@@ -9,6 +9,7 @@ import 'messages.dart';
 import 'publish_screen.dart';
 import 'road/tokens.dart';
 import 'road/widgets.dart';
+import 'voice/voice_bar.dart';
 
 const List<String> _dayNames = ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ'];
 
@@ -251,6 +252,8 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
     final r = Road.of(context);
     final today = _today;
     return Scaffold(
+      bottomNavigationBar: voiceBar(context, widget.api,
+          left: 'Αύριο δεν πάω', right: 'Φεύγω τώρα'),
       body: SafeArea(
         child: Column(
           children: [

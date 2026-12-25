@@ -6,6 +6,8 @@ import '../messages.dart';
 import '../road/tokens.dart';
 import '../road/widgets.dart';
 import 'onion.dart';
+import '../../data/voice_commands.dart';
+import '../voice/voice_bar.dart';
 
 /// The five things said about a journey: topic, icon, name, the three answers.
 const travelTopics = [
@@ -78,11 +80,24 @@ class _PrefsScreenState extends State<PrefsScreen> {
     _save(() => widget.api.setTravelPrefs(_prefs!.values.toList()));
   }
 
+  /// What a phrase answers, keeping whether it is a must.
+  void _spoken(String topic, int value) {
+    if (_prefs == null) return;
+    _set(topic, TravelPref(topic: topic, value: value, must: _prefs![topic]?.must ?? false));
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = Road.of(context);
     final prefs = _prefs;
     return Scaffold(
+      bottomNavigationBar: voiceBar(context, widget.api,
+          left: 'Δεν καπνίζω',
+          right: 'Ησυχία το πρωί',
+          local: {
+            VoiceKind.noSmoking: () => _spoken('smoking', 0),
+            VoiceKind.quietMornings: () => _spoken('talk', 0),
+          }),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
