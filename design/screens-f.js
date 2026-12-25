@@ -43,7 +43,7 @@ add('budget', 'Επιβάτης', 'Πόσο δίνεις', 'Τράβα το πο
   }
 });
 
-// Visitor: a web page opened from a QR at a stop. No account, one SMS code.
+// Visitor: a web page opened from a QR at a stop. No account, a four-digit code read over the phone.
 const web = t => `${status(t)}<div style="flex:none;padding:4px 16px 8px;position:relative;z-index:3"><div class="f" style="height:40px;border-radius:12px;background:var(--fill);justify-content:center;gap:6px;font-size:15px">${i('Lock', 15)}carpool.example</div></div>`;
 const G = { k: 0, wait: 0 };
 const FROM = [['17:40', 'Κομοτηνή', '2 θέσεις, έως 7 €', 0], ['18:00', 'Κομοτηνή', 'ΚΤΕΛ, 7,20 €', 1], ['18:15', 'Ξάνθη', '1 θέση, δωρεάν', 0], ['18:30', 'Θεσσαλονίκη', '3 θέσεις, έως 12 €', 0]];
@@ -74,12 +74,12 @@ add('guest', 'Επισκέπτης', 'Τι φεύγει από εδώ', 'Χωρ�
 add('guest-ask', 'Επισκέπτης', 'Πώς θα σε βρει', 'Ο κωδικός ανοίγει στην ίδια σελίδα', {
   html: `${web('17:25')}<div class="body" style="padding-top:4px">${head('Πώς θα σε βρει;', 'guest')}<div class="sum s" style="font-size:17px"></div>
   <div class="col gap8" style="margin-top:14px"><div class="field">${i('MapPin')}<span class="t"><span>Περιμένω</span><b>Έξω από το ΚΤΕΛ</b></span><button class="b" style="min-height:44px;color:var(--link)">Άλλαξε</button></div><div class="field">${i('UserRound')}<span class="t"><span>Μικρό όνομα</span><b>Γιώργος</b></span></div><div class="field">${i('Phone')}<span class="t"><span>Κινητό</span><b>690 000 0002</b></span></div></div>
-  <div class="b" style="margin-top:20px;font-size:17px">Να σε βρει με</div><div style="margin-top:8px">${seg(['Κλήση', 'SMS', 'Viber'])}</div>
+  <div class="b" style="margin-top:20px;font-size:17px">Να σε βρει με</div><div style="margin-top:8px">${seg(['Κλήση'])}</div>
   <div class="un" style="margin-top:4px">${row('Clock', 'Περιμένω έως', '', '<b class="num" style="font-size:22px">18:30</b>')}${row('Users', 'Άτομα', '', stepper('g', 1, 'άτομα'))}</div>
   <div class="push"><p class="s c" style="margin-bottom:12px">Το κινητό σου το βλέπει μόνο οδηγός που θέλει να σε πάρει. Σβήνεται αύριο.</p><div class="do"></div></div></div>`,
   run(r) {
-    const q = s => r.querySelector(s), f = FROM[G.k]; q('.sum').textContent = G.wait || !f ? 'Ρωτάμε όσους περνούν και παίρνουν επισκέπτες' : `${f[1]}, ${f[0]}, ${f[2].split(', ')[1]}`; q('.do').innerHTML = btn('Στείλε μου κωδικό', '', 'ok');
-    q('.ok').onclick = () => { q('.do').innerHTML = `<div class="rise"><div class="f" style="gap:8px;justify-content:center;margin-bottom:12px" aria-label="Κωδικός από SMS">${[...'4827'].map((d, k) => `<span class="num pop" style="--d:${200 + k * 120}ms;width:52px;height:58px;border-radius:12px;background:var(--fill);display:grid;place-items:center;font-size:32px">${d}</span>`).join('')}</div>${btn('Στείλε το αίτημα', 'guest-wait')}</div>` }
+    const q = s => r.querySelector(s), f = FROM[G.k]; q('.sum').textContent = G.wait || !f ? 'Ρωτάμε όσους περνούν και παίρνουν επισκέπτες' : `${f[1]}, ${f[0]}, ${f[2].split(', ')[1]}`; q('.do').innerHTML = btn('Δείξε τον τετραψήφιο κωδικό', '', 'ok');
+    q('.ok').onclick = () => { q('.do').innerHTML = `<div class="rise"><div class="f" style="gap:8px;justify-content:center;margin-bottom:12px" aria-label="Κωδικός για τον οδηγό">${[...'4827'].map((d, k) => `<span class="num pop" style="--d:${200 + k * 120}ms;width:52px;height:58px;border-radius:12px;background:var(--fill);display:grid;place-items:center;font-size:32px">${d}</span>`).join('')}</div>${btn('Στείλε το αίτημα', 'guest-wait')}</div>` }
   }
 });
 
@@ -103,7 +103,7 @@ add('guest-req', 'Επισκέπτης', 'Ο οδηγός απαντά', 'Πρώ
   <button class="lnk" data-go="onion" style="margin-top:8px">${i('Eye')}Ποιοι με βρίσκουν${i('ChevronRight', 20)}</button><div class="push do"></div></div>${say('Πάρ’ τον τηλέφωνο', 'Δεν μπορώ', '', 'home')}`,
   run(r) {
     const d = r.querySelector('.do'), h = r.querySelector('h3');
-    const first = () => { h.textContent = 'Παίρνεις τον Γιώργο;'; d.innerHTML = btn(i('Phone', 20) + 'Μίλα του πρώτα', '', 'cl') + `<div class="pair">${btn('Στείλε SMS', '', 'q cl')}${btn('Δεν μπορώ', 'home', 'q')}</div>`; d.querySelectorAll('.cl').forEach(b => b.onclick = then) };
+    const first = () => { h.textContent = 'Παίρνεις τον Γιώργο;'; d.innerHTML = btn(i('Phone', 20) + 'Μίλα του πρώτα', '', 'cl') + `<div class="pair">${btn('Δεν μπορώ', 'home', 'q')}</div>`; d.querySelectorAll('.cl').forEach(b => b.onclick = then) };
     const then = () => { h.textContent = 'Τι είπατε;'; d.innerHTML = btn('Τον παίρνω', 'offers') + `<div class="pair">${btn('Δεν το σήκωσε', '', 'q no')}${btn('Δεν κανονίσαμε', 'home', 'q')}</div>`; d.querySelector('.no').onclick = first };
     first(); r.querySelector('.say').onclick = then
   }

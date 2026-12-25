@@ -8,9 +8,11 @@ import 'package:http/http.dart' as http;
 
 import '../core/geo.dart';
 import 'models.dart';
+import 'guest.dart';
 import 'money.dart';
 
 export 'money.dart';
+export 'guest.dart';
 
 /// The session tokens, as the app keeps them.
 abstract class TokenStore {
@@ -827,6 +829,17 @@ class Api {
   Future<void> revokeTripShare(String id) async {
     await _call('DELETE', '/v1/trips/$id/share');
   }
+
+  Future<GuestStop> guestStop(String slug) async => GuestStop.fromJson(_map(await _call('GET', '/v1/guest/stops/${Uri.encodeComponent(slug)}', anonymous: true)));
+
+  Future<GuestRequest> createGuestRequest({required String stop, required String phone, required String device, required String destination, required String name, int seats = 1, double? amount}) async => GuestRequest.fromJson(_map(await _call('POST', '/v1/guest/requests', anonymous: true, body: {'stop': stop, 'phone': phone, 'device': device, 'destination': destination, 'name': name, 'seats': seats, 'amount': ?amount})));
+
+  Future<GuestRequest> guestStatus(String token) async => GuestRequest.fromJson(_map(await _call('GET', '/v1/guest/requests/${Uri.encodeComponent(token)}', anonymous: true)));
+
+  Future<List<GuestRequest>> pendingGuestRequests() async { final body = _map(await _call('GET', '/v1/guest/requests')); return [for (final x in _list(body, 'requests')) GuestRequest.fromJson(x)]; }
+
+  Future<String> revealGuest(String id) async => (_map(await _call('POST', '/v1/guest/requests/$id/reveal'))['phone'] as String?) ?? '';
+  Future<void> answerGuest(String id, String code, {required bool accept}) async { await _call('POST', '/v1/guest/requests/$id/answer', body: {'code': code, 'accept': accept}); }
 
   // ------------------------------------------------------------------- asks
 
