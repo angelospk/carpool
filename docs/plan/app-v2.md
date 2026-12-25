@@ -3,7 +3,7 @@
 Πηγή αλήθειας: `specs/IDEAS.md` (κερδίζει τα υπόλοιπα), μετά `design/DESIGN.md` και `design/screens-*.js`.
 Κατάσταση: `todo` · `wip` · `done` (με το test) · `blocked` (με ό,τι μόνο ο Άγγελος μπορεί να δώσει).
 
-**Επόμενο βήμα:** slice 3 (κρεμμύδι: server, `onion`, `widen`, `notify`, `prefs`, `groups`), από migration 00053.
+**Επόμενο βήμα:** slice 3 (κρεμμύδι: server, `onion`, `widen`, `notify`, `prefs`, `groups`), από migration 00054 (00053: το `luggage_fits` μετρά και τις προσφορές που κρατά το requote, εύρημα Helium).
 Όλη η e2e σουίτα (11 σενάρια) πράσινη μετά το slice 2 (`20caef2`).
 Το σκούρο θέμα ανάβει όταν φύγει και το τελευταίο `Ink`.
 Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει στο τέλος.
@@ -17,6 +17,7 @@ Go tests: `CARPOOL_TEST_DSN` στο docker `carpool-v2-pg` (55441), σβήνει
 5. **Slice 10, cutover (τελευταίο, μέσα στο #16):** tag `expo-final` στο master, μεταφορά ή συνειδητή εγκατάλειψη κάθε οθόνης μόνο-Expo (`docs/flutter-parity-2026-12.md`), το `/get` σερβίρει Flutter APK, αντικατάσταση του web build `/app` και των share links, φεύγει το Expo CI και το `app/`. Γραμμένο τι γίνεται σε όποιον έχει το παλιό. Ισχύει μόνο με merge του Άγγελου.
 6. **Υπόλοιπο:** από το `qa-fixes-2026-11-16` το `fcb0b5a` (400 σε αδύνατα στοιχεία κινητήρα/CO2) με τα tests του. Το `7ca43ea` είναι Expo: στο Flutter η λάθος ημερομηνία γέννησης λέει «λάθος ημερομηνία», όχι «είσαι μικρός».
 7. **Βάση/γλώσσα:** άλλος agent κάνει benchmark στο `research/db-bench`· δεν το περιμένουμε, δεν αλλάζουμε κάτι. Business rules έξω από τους HTTP handlers. Δεν μένουν ανοιχτοί emulators.
+8. **Όχι άλλο Astra** (τέλος των credits, 25/12 βράδυ). Ούτε για review: όπου γράφει Astra, το κάνει το Gemini Helium.
 
 Σειρά μετά από αυτά: 2 → **9E** → 3 → 4 → 5 → 6 → 7 → 8 → 9 (A–D, F, G) → 10.
 

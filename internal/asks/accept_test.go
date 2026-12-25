@@ -737,3 +737,23 @@ func TestASplitBootCountsEachSize(t *testing.T) {
 		t.Errorf("a second suitcase: %v, want ErrNoLuggageRoom", err)
 	}
 }
+
+// A boot with only a total (a route published before the sizes) shares the
+// places left between the offers still waiting, not only with the bookings.
+func TestAPlainBootCountsTheOffersItKeeps(t *testing.T) {
+	f := newFixture(t)
+	f.setCapacity(2)
+	ctx := context.Background()
+	// Seats to spare, so only the boot can turn anybody away.
+	mustExec(t, f, `UPDATE trip_occurrences SET seats_total = 4, seats_free = 4`)
+
+	_, _, first := f.luggageAsk("+306900000041", 1)
+	_, _, second := f.luggageAsk("+306900000042", 1)
+	_, _, third := f.luggageAsk("+306900000043", 1)
+	if _, err := f.service().Accept(ctx, first, f.driverID); err != nil {
+		t.Fatalf("the first bag: %v", err)
+	}
+	if a, b := f.askStatus(second), f.askStatus(third); (a == "pending") == (b == "pending") {
+		t.Errorf("offers after one place is left: %q and %q, want exactly one still pending", a, b)
+	}
+}
