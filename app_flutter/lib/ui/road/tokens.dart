@@ -116,6 +116,8 @@ ThemeData roadTheme(Brightness brightness) {
     brightness: brightness,
     colorScheme: scheme,
     fontFamily: Road.sans,
+    // The Sofia faces have no prime (′), which every minute count uses.
+    fontFamilyFallback: const ['Commissioner'],
   );
   return base.copyWith(
     extensions: [r],
