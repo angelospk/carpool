@@ -103,7 +103,7 @@ if [ "${E2E_VIDEO:-}" != 1 ]; then
   flutter test "${targets[@]}" -d "$serial"
   # Flutter reports a test as passed when the device dies under it, so a dead
   # emulator after the last file must fail the run.
-  if ! timeout 15 "$ADB" -s "$serial" shell true; then
+  if ! "$ADB" -s "$serial" shell true; then
     echo "e2e: $serial stopped answering; the last pass above is not real" >&2
     exit 1
   fi
