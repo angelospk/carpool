@@ -16,6 +16,7 @@ import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
 import 'messages.dart';
+import '../platform/drive_tracker.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
 import 'user_profile_screen.dart';
@@ -140,6 +141,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       _startPolling();
       if (trip.role == TripRole.driver && trip.driveSetAt != null && trip.driveEndedAt == null) {
         await widget.onStartDrive?.call(trip);
+        await _showLocationPermissionHelpIfNeeded();
       }
       await _pollLive();
       final me = await _findMe();
@@ -387,6 +389,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => _busy = false);
       await widget.onStartDrive?.call(trip);
+      await _showLocationPermissionHelpIfNeeded();
       if (!mounted) return;
       await _refreshTrip();
     } on ApiException catch (e) {
@@ -398,6 +401,31 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureText(e))));
     }
+  }
+
+  Future<void> _showLocationPermissionHelpIfNeeded() async {
+    if (!DriveTracker.permissionNeedsSettings || !mounted) return;
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Χρειάζεται τοποθεσία'),
+        content: const Text(
+          'Η άδεια τοποθεσίας είναι κλειστή. Άνοιξε τις ρυθμίσεις της εφαρμογής και επίτρεψέ την για να μοιραστείς τη θέση σου.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Ρυθμίσεις'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Άκυρο'),
+          ),
+        ],
+      ),
+    );
+    if (openSettings == true) await DriveTracker.openPermissionSettings();
+    DriveTracker.permissionNeedsSettings = false;
   }
 
   /// Re-reads the trip after a change the server made, so the sheet follows.

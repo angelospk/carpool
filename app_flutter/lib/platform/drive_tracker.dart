@@ -117,6 +117,21 @@ class DriveTracker {
   /// Swappable, because a test has no location platform.
   static Future<bool> Function() permit = _askPermission;
 
+  /// True when Android has permanently denied location and the user must
+  /// change the app permission in Settings before sharing can start.
+  static bool permissionNeedsSettings = false;
+
+  /// Checks the location permission before the server marks a drive active.
+  static Future<bool> ensurePermission() async {
+    try {
+      permissionNeedsSettings = false;
+      return await permit();
+    } catch (error) {
+      debugPrint('the drive cannot start: no location permission ($error)');
+      return false;
+    }
+  }
+
   /// The fixes, as the operating system delivers them. Swappable for tests.
   static Stream<Position> Function() positions = _positionStream;
 
@@ -177,13 +192,7 @@ class DriveTracker {
     await stop(api, null, sameDrive: tripId);
     if (generation != _generation) return;
 
-    bool allowed;
-    try {
-      allowed = await permit();
-    } catch (error) {
-      debugPrint('the drive cannot start: no location permission ($error)');
-      allowed = false;
-    }
+    final allowed = await ensurePermission();
     if (!allowed) {
       debugPrint('the drive cannot start: location permission was refused');
       await _forget(generation);
@@ -216,9 +225,12 @@ class DriveTracker {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
+    permissionNeedsSettings = permission == LocationPermission.deniedForever;
     return permission != LocationPermission.denied &&
         permission != LocationPermission.deniedForever;
   }
+
+  static Future<bool> openPermissionSettings() => Geolocator.openAppSettings();
 
   static Stream<Position> _positionStream() {
     // Android keeps the fixes coming through a foreground service. iOS has no
