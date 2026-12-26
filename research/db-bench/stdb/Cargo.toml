@@ -1,0 +1,15 @@
+[package]
+name = "stdbmod"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+matchcore = { path = "../matchcore" }
+spacetimedb = { version = "=2.19.0", features = ["unstable"] }
+
+[profile.release]
+opt-level = 3
+lto = true

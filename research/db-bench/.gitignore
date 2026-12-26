@@ -1,0 +1,4 @@
+bin/
+work/
+target/
+__pycache__/

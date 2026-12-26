@@ -1,0 +1,293 @@
+// Bench server in Blood: the same design as srvgo "tuned" (active trips in
+// memory, PostgreSQL is the source of truth). Live positions go out over SSE,
+// because pkg/http has no ready WebSocket server.
+namespace app
+
+const M_LAT: f64 = 111132.0
+const CELL: f64 = 0.02
+
+@derive(Copy)
+struct Pt { x: f64, y: f64 }
+
+struct User {
+    female: bool
+    women_only: bool
+    ally: bool
+    groups: Vec<u64>
+    favs: Vec<u64>
+    blocks: Vec<u64>
+    held: Vec<(i64, i64)>
+}
+
+struct Tmpl {
+    driver: u64
+    pts: Vec<Pt>
+    km: f64
+    radius: f64
+    layer: u64
+    group: u64
+    lug: u64
+    lug_cap: u64
+    trips: Vec<u64>
+}
+
+struct Trip {
+    id: u64
+    t: u64
+    earliest: i64
+    latest: i64
+    seats: u64
+    lug_used: u64
+    booked: Vec<u64>
+}
+
+struct WReq {
+    id: u64
+    user: u64
+    seats: u64
+    lug: u64
+    layer: u64
+    ally: bool
+    o: Pt
+    d: Pt
+    from: i64
+    to: i64
+}
+
+struct Mem {
+    users: Vec<User>
+    tmpls: Vec<Tmpl>
+    trips: Vec<Trip>
+    trip_at: std.Map<u64, u64>
+    grid: std.Map<u64, u64>
+    cells: Vec<Vec<u64>>
+    reqs: Vec<WReq>
+    now: i64
+}
+
+struct Query {
+    user: u64
+    seats: u64
+    lug: u64
+    lugn: u64
+    layer: u64
+    ally: bool
+    o: Pt
+    d: Pt
+    from: i64
+    to: i64
+    km: f64
+}
+
+@derive(Copy)
+struct Hit { id: u64, shared: f64 }
+
+fn m_lon(y: f64) -> f64 { 111320.0 * std.f64.cos(y * 3.141592653589793 / 180.0) }
+
+fn fmin(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+fn fmax(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+fn cell_of(v: f64) -> i64 { std.f64.floor(v / CELL).to_i64() }
+
+fn cell_key(ix: i64, iy: i64) -> u64 { (ix + 1_000_000).to_u64() * 4_000_000 + (iy + 1_000_000).to_u64() }
+
+// Distance in metres from p to the line, and how far along the line (0..1).
+fn locate(pts: [Pt], p: Pt) -> (f64, f64) {
+    let kx = m_lon(p.y)
+    let best: f64 = 1.0e300
+    let at: f64 = 0.0
+    let along: f64 = 0.0
+    for i in 1..pts.len() {
+        let a = pts[i - 1]
+        let b = pts[i]
+        let mx = (b.x - a.x) * kx
+        let my = (b.y - a.y) * M_LAT
+        let px = (p.x - a.x) * kx
+        let py = (p.y - a.y) * M_LAT
+        let l2 = mx * mx + my * my
+        let u: f64 = 0.0
+        if l2 > 0.0 { u = fmax(0.0, fmin(1.0, (px * mx + py * my) / l2)) }
+        let l = l2.sqrt()
+        let d = (px - u * mx) * (px - u * mx) + (py - u * my) * (py - u * my)
+        if d < best {
+            best = d
+            at = along + u * l
+        }
+        along += l
+    }
+    if along > 0.0 { at = at / along }
+    (best.sqrt(), at)
+}
+
+fn has(xs: Vec<u64>, v: u64) -> bool {
+    for x in xs {
+        if x == v { return true }
+    }
+    false
+}
+
+fn shares(a: Vec<u64>, b: Vec<u64>) -> bool {
+    for x in a {
+        if has(b, x) { return true }
+    }
+    false
+}
+
+// Every rule about people: layers, blocks, ally, women only for the whole car.
+fn visible(m: Mem, t: u64, o: u64, p: u64, layer: u64, ally: bool) -> bool {
+    let driver = m.tmpls[t].driver
+    if p == driver { return false }
+    if m.tmpls[t].layer != 2 && !has(m.users[driver].favs, p) && !(m.tmpls[t].layer == 1 && has(m.users[p].groups, m.tmpls[t].group)) {
+        return false
+    }
+    if layer != 2 && !has(m.users[p].favs, driver) && !(layer == 1 && shares(m.users[p].groups, m.users[driver].groups)) {
+        return false
+    }
+    if ally && !m.users[driver].ally { return false }
+    if has(m.users[driver].blocks, p) || has(m.users[p].blocks, driver) || has(m.trips[o].booked, p) { return false }
+    let car: Vec<u64> = [driver, p]
+    for b in m.trips[o].booked { car.push(b) }
+    for a in car {
+        if !m.users[a].women_only { continue }
+        for b in car {
+            if b != a && !m.users[b].female { return false }
+        }
+    }
+    true
+}
+
+fn span(m: Mem, o: u64) -> (i64, i64) {
+    let km = m.tmpls[m.trips[o].t].km.to_i64()
+    let mins: i64 = if km > 1 { km } else { 1 }
+    (m.trips[o].earliest, m.trips[o].latest + mins * 60)
+}
+
+// The app's PassengerHolds: one seat per person at any one time.
+fn holds(m: Mem, p: u64, o: u64) -> bool {
+    let a = span(m, o)
+    for b in m.users[p].held {
+        if b.0 < a.1 && a.0 < b.1 { return true }
+    }
+    false
+}
+
+fn search(m: Mem, q: Query) -> Vec<u64> {
+    let hits: Vec<Hit> = []
+    let key = cell_key(cell_of(q.o.x), cell_of(q.o.y))
+    if m.grid.get_view(key) is .Some(cell) {
+        let at: u64 = cell.to_owned()
+        for t in m.cells[at] {
+            let shared: f64 = -1.0
+            let done = false
+            for o in m.tmpls[t].trips {
+                let early = m.trips[o].earliest
+                if early > q.to || m.trips[o].latest < q.from || early <= m.now || m.trips[o].seats < q.seats
+                    || m.tmpls[t].lug < q.lug || m.tmpls[t].lug_cap < m.trips[o].lug_used + q.lugn {
+                    continue
+                }
+                if !visible(m, t, o, q.user, q.layer, q.ally) || holds(m, q.user, o) { continue }
+                if !done {
+                    done = true
+                    let radius = m.tmpls[t].radius * 1000.0
+                    let from = locate(m.tmpls[t].pts.view_of(), q.o)
+                    if from.0 <= radius {
+                        let to = locate(m.tmpls[t].pts.view_of(), q.d)
+                        if to.0 <= radius && from.1 < to.1 { shared = (to.1 - from.1) * m.tmpls[t].km }
+                    }
+                }
+                if shared < fmax(1.0, 0.2 * q.km) { break }
+                hits.push(Hit { id: m.trips[o].id, shared })
+            }
+        }
+    }
+    hits.sort_by({ a, b =>
+        if a.shared > b.shared { Ordering.Less }
+        else if a.shared < b.shared { Ordering.Greater }
+        else { std.Ord.cmp(a.id, b.id) }
+    })
+    let out: Vec<u64> = []
+    for h in hits {
+        if out.len() == 20 { break }
+        out.push(h.id)
+    }
+    out
+}
+
+// Open requests a new trip could answer, longest wait first.
+fn waiting(m: Mem, o: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let t = m.trips[o].t
+    for r in m.reqs {
+        if r.to <= m.now || r.from > m.trips[o].latest || r.to < m.trips[o].earliest
+            || r.seats > m.trips[o].seats || m.tmpls[t].lug < r.lug {
+            continue
+        }
+        if !visible(m, t, o, r.user, r.layer, r.ally) { continue }
+        let radius = m.tmpls[t].radius * 1000.0
+        let from = locate(m.tmpls[t].pts.view_of(), r.o)
+        if from.0 > radius { continue }
+        let to = locate(m.tmpls[t].pts.view_of(), r.d)
+        if to.0 > radius || from.1 >= to.1 { continue }
+        out.push(r.id)
+        if out.len() == 20 { break }
+    }
+    out
+}
+
+// Put a route in every grid cell within its radius of the line.
+fn index(mut m: Mem, t: u64) {
+    let seen: std.Map<u64, bool> = std.Map.new()
+    let keys: Vec<u64> = []
+    let radius = m.tmpls[t].radius * 1000.0
+    for i in 1..m.tmpls[t].pts.len() {
+        let a = m.tmpls[t].pts[i - 1]
+        let b = m.tmpls[t].pts[i]
+        let dy = radius / M_LAT
+        let dx = radius / m_lon(a.y)
+        let x0 = cell_of(fmin(a.x, b.x) - dx)
+        let x1 = cell_of(fmax(a.x, b.x) + dx)
+        let y0 = cell_of(fmin(a.y, b.y) - dy)
+        let y1 = cell_of(fmax(a.y, b.y) + dy)
+        let ix = x0
+        while ix <= x1 {
+            let iy = y0
+            while iy <= y1 {
+                let k = cell_key(ix, iy)
+                if !seen.contains(k) {
+                    let _ = seen.insert(k, true)
+                    keys.push(k)
+                }
+                iy += 1
+            }
+            ix += 1
+        }
+    }
+    for k in keys {
+        if !m.grid.contains(k) {
+            let _ = m.grid.insert(k, m.cells.len())
+            m.cells.push([])
+        }
+        if m.grid.get_view(k) is .Some(cell) {
+            let at: u64 = cell.to_owned()
+            m.cells[at].push(t)
+        }
+    }
+}
+
+fn took(mut m: Mem, trip: u64, p: u64, seats: u64) {
+    if m.trip_at.get_view(trip) is .Some(o) {
+        let at: u64 = o.to_owned()
+        m.trips[at].seats -= seats
+        m.trips[at].booked.push(p)
+        let s = span(m, at)
+        m.users[p].held.push(s)
+    }
+}
+
+fn member(m: Mem, trip: u64, p: u64) -> bool {
+    if m.trip_at.get_view(trip) is .Some(o) {
+        return m.tmpls[m.trips[o].t].driver == p || has(m.trips[o].booked, p)
+    }
+    false
+}
+

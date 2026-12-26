@@ -1,0 +1,310 @@
+namespace app
+
+fn col(row: Vec<Option<Vec<u8>>>, i: u64) -> str {
+    if row[i] is .Some(bytes) { return std.bytes.to_str(bytes.view_of()) ?? "" }
+    ""
+}
+
+fn num(s: str) -> u64 { std.num.parse_u64(s) ?? 0 }
+fn int(s: str) -> i64 { std.num.parse_i64(s) ?? 0 }
+fn real(s: str) -> f64 { std.num.parse_f64(s) ?? 0.0 }
+
+// The number at the end of a bench uuid.
+fn idx(s: str) -> u64 { num(s[s.len() - 12..]) }
+
+fn uid(kind: u64, i: u64) -> str {
+    let tail = "000000000000$i"
+    "0000000$kind-0000-4000-8000-${tail[tail.len() - 12..]}"
+}
+
+fn wkt(s: str) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    let inner = s.split("(")
+    let body = inner[inner.len() - 1].replace(")", "")
+    for pair in body.split(",") {
+        let xy = pair.split(" ")
+        out.push(Pt { x: real(xy[0]), y: real(xy[1]) })
+    }
+    out
+}
+
+fn rows(mut db: pg.Conn, sql: str) -> Vec<Vec<Option<Vec<u8>>>> needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    let res = db.query(sql, [], 0, .None)?
+    res.rows.clone()
+}
+
+fn load(mut db: pg.Conn, now: i64) -> Mem needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    let m = Mem {
+        users: [], tmpls: [], trips: [], trip_at: std.Map.new(), grid: std.Map.new(), cells: [], reqs: [], now,
+    }
+    for r in rows(mut db, "SELECT gender, women_only, ally FROM users ORDER BY id")? {
+        m.users.push(User {
+            female: col(r, 0) == "female", women_only: col(r, 1) == "t", ally: col(r, 2) == "t",
+            groups: [], favs: [], blocks: [], held: [],
+        })
+    }
+    for r in rows(mut db, "SELECT user_id::text, group_id::text FROM group_members WHERE left_at IS NULL")? {
+        m.users[idx(col(r, 0))].groups.push(idx(col(r, 1)))
+    }
+    for r in rows(mut db, "SELECT owner_id::text, other_id::text FROM bench_favourites")? {
+        m.users[idx(col(r, 0))].favs.push(idx(col(r, 1)))
+    }
+    for r in rows(mut db, "SELECT blocker_id::text, blocked_id::text FROM blocks")? {
+        m.users[idx(col(r, 0))].blocks.push(idx(col(r, 1)))
+    }
+    let tmpl_at: std.Map<u64, u64> = std.Map.new()
+    for r in rows(mut db, "SELECT t.id::text, t.driver_id::text, coalesce(t.group_id::text,''), t.layer, t.route_km::float8, d.notify_radius_km::float8, ST_AsText(t.route_geom) FROM route_templates t JOIN driver_profiles d ON d.user_id = t.driver_id WHERE t.active")? {
+        let group = col(r, 2)
+        let at = m.tmpls.len()
+        let _ = tmpl_at.insert(idx(col(r, 0)), at)
+        m.tmpls.push(Tmpl {
+            driver: idx(col(r, 1)), pts: wkt(col(r, 6)), km: real(col(r, 4)), radius: real(col(r, 5)),
+            layer: num(col(r, 3)), group: if group == "" { 1_000_000_000 } else { idx(group) },
+            lug: 0, lug_cap: 0, trips: [],
+        })
+        index(mut m, at)
+    }
+    for r in rows(mut db, "SELECT id::text, template_id::text, extract(epoch FROM depart_earliest)::bigint, extract(epoch FROM depart_latest)::bigint, seats_free, array_position(enum_range(NULL::luggage_size), luggage)-1, luggage_capacity FROM trip_occurrences WHERE status='scheduled' ORDER BY id")? {
+        if tmpl_at.get_view(idx(col(r, 1))) is .Some(found) {
+            let t: u64 = found.to_owned()
+            let at = m.trips.len()
+            let id = idx(col(r, 0))
+            m.tmpls[t].lug = num(col(r, 5))
+            m.tmpls[t].lug_cap = num(col(r, 6))
+            m.tmpls[t].trips.push(at)
+            let _ = m.trip_at.insert(id, at)
+            m.trips.push(Trip {
+                id, t, earliest: int(col(r, 2)), latest: int(col(r, 3)), seats: num(col(r, 4)), lug_used: 0, booked: [],
+            })
+        }
+    }
+    for r in rows(mut db, "SELECT occurrence_id::text, passenger_id::text FROM bookings WHERE status='confirmed'")? {
+        took(mut m, idx(col(r, 0)), idx(col(r, 1)), 0)
+    }
+    for r in rows(mut db, "SELECT id::text, passenger_id::text, seats, array_position(enum_range(NULL::luggage_size), luggage)-1, layer, ally, ST_X(origin::geometry), ST_Y(origin::geometry), ST_X(destination::geometry), ST_Y(destination::geometry), extract(epoch FROM window_start)::bigint, extract(epoch FROM window_end)::bigint FROM ride_requests WHERE status='open' ORDER BY created_at, id")? {
+        m.reqs.push(WReq {
+            id: idx(col(r, 0)), user: idx(col(r, 1)), seats: num(col(r, 2)), lug: num(col(r, 3)),
+            layer: num(col(r, 4)), ally: col(r, 5) == "t",
+            o: Pt { x: real(col(r, 6)), y: real(col(r, 7)) }, d: Pt { x: real(col(r, 8)), y: real(col(r, 9)) },
+            from: int(col(r, 10)), to: int(col(r, 11)),
+        })
+    }
+    m
+}
+
+fn params(raw: str) -> std.Map<str, str> {
+    let out: std.Map<str, str> = std.Map.new()
+    for kv in raw.split("&") {
+        let pair = kv.split("=")
+        if pair.len() == 2 { let _ = out.insert(pair[0].clone(), pair[1].clone()) }
+    }
+    out
+}
+
+fn get(p: std.Map<str, str>, key: str) -> str {
+    if p.get_view_str(key) is .Some(v) { return v.to_owned() }
+    ""
+}
+
+fn ids_json(ids: Vec<u64>) -> str {
+    let out = "{\"ids\":["
+    for i in 0..ids.len() {
+        if i > 0 { out.push(",") }
+        out.push("${ids[i]}")
+    }
+    out.push("]}\n")
+    out
+}
+
+fn text(s: str) -> pg.Param { pg.Param.text(s) }
+
+fn point(p: Pt) -> str { "SRID=4326;POINT(${p.x} ${p.y})" }
+
+const LOCK_PASSENGER: str = "SELECT pg_advisory_xact_lock(hashtextextended('ask:' || $1::text, 0))"
+const LOCK_TRIP: str = "SELECT o.seats_free, t.driver_id::text FROM trip_occurrences o JOIN route_templates t ON t.id = o.template_id WHERE o.id = $1 FOR UPDATE OF o"
+const ALLOWED: str = "SELECT ride_allowed($1, $2, $3) AND NOT EXISTS (SELECT 1 FROM bookings WHERE occurrence_id = $3 AND passenger_id = $2)"
+const BOOK: str = "WITH r AS (INSERT INTO ride_requests (passenger_id, origin, destination, window_start, window_end, seats, kind, status) VALUES ($1, 'SRID=4326;POINT(26 41)', 'SRID=4326;POINT(26.1 41.1)', now(), now() + interval '1 hour', $3, 'open', 'matched') RETURNING id), a AS (INSERT INTO asks (request_id, occurrence_id, detour_min, detour_km, pickup_point, dropoff_point, suggested_price_eur, itinerary_version, status, expires_at) SELECT r.id, $2, 0, 0, 'SRID=4326;POINT(26 41)', 'SRID=4326;POINT(26.1 41.1)', 0, 0, 'accepted', now() + interval '1 hour' FROM r RETURNING id, request_id) INSERT INTO bookings (occurrence_id, request_id, passenger_id, ask_id, seats, price_eur, pickup_point, dropoff_point) SELECT $2, a.request_id, $1, a.id, $3, 0, 'SRID=4326;POINT(26 41)', 'SRID=4326;POINT(26.1 41.1)' FROM a"
+const TAKE: str = "UPDATE trip_occurrences SET seats_free = seats_free - $2, itinerary_version = itinerary_version + 1 WHERE id = $1"
+const OUTBOX: str = "INSERT INTO outbox (kind, payload, idempotency_key, run_after) VALUES ('accepted', jsonb_build_object('trip', $1::text), 'accept:' || $1::text || ':' || $2::text, now())"
+
+// Ok(false) means the seat was refused; the transaction is rolled back.
+fn book(mut db: pg.Conn, trip: u64, user: u64, seats: u64) -> bool needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    let _ = db.simple_query("BEGIN")?
+    let done = false
+    defer {
+        if !done {
+            let _ = try db.simple_query("ROLLBACK")
+        }
+    }
+    let _ = db.query(LOCK_PASSENGER, [text(uid(1, user))], 1, .Auto)?
+    let lock = db.query(LOCK_TRIP, [text(uid(3, trip))], 2, .Auto)?
+    if lock.rows.len() == 0 { return false }
+    if num(col(lock.rows[0], 0)) < seats { return false }
+    let driver = col(lock.rows[0], 1)
+    let ok = db.query(ALLOWED, [text(driver), text(uid(1, user)), text(uid(3, trip))], 3, .Auto)?
+    if col(ok.rows[0], 0) != "t" { return false }
+    let _ = db.exec(BOOK, [text(uid(1, user)), text(uid(3, trip)), text("$seats")], 4, .Auto)?
+    let _ = db.exec(TAKE, [text(uid(3, trip)), text("$seats")], 5, .Auto)?
+    let _ = db.exec(OUTBOX, [text(uid(3, trip)), text(uid(1, user))], 6, .Auto)?
+    let _ = db.simple_query("COMMIT")?
+    done = true
+    true
+}
+
+const NEW_ROUTE: str = "INSERT INTO route_templates (id, driver_id, origin, destination, origin_label, destination_label, route_geom, route_km, route_min, seats, osrm_data_version, vehicle_id) VALUES ($1,$2,$3,$4,'a','b',$5,$6,$7,3,'bench',$8)"
+const NEW_TRIP: str = "INSERT INTO trip_occurrences (id, template_id, service_date, depart_earliest, depart_latest, seats_total, seats_free, template_revision, route_geom, route_km, route_min, pricing_mode, vehicle_id, luggage, luggage_capacity) VALUES ($1,$2,to_timestamp($3)::date,to_timestamp($3),to_timestamp($3) + interval '15 minutes',3,3,1,$4,$5,$6,'formula',$7,'bulky',2)"
+const RADIUS: str = "SELECT notify_radius_km::float8 FROM driver_profiles WHERE user_id=$1"
+
+fn publish(mut db: pg.Conn, id: u64, driver: u64, from: i64, km: f64, body: str) -> f64 needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    let pts = wkt("($body)")
+    let line = "SRID=4326;LINESTRING($body)"
+    let mins: i64 = if km.to_i64() > 1 { km.to_i64() } else { 1 }
+    let _ = db.simple_query("BEGIN")?
+    let done = false
+    defer {
+        if !done {
+            let _ = try db.simple_query("ROLLBACK")
+        }
+    }
+    let _ = db.exec(NEW_ROUTE, [text(uid(4, id)), text(uid(1, driver)), text(point(pts[0])), text(point(pts[pts.len() - 1])), text(line), text("$km"), text("$mins"), text(uid(5, driver))], 7, .Auto)?
+    let _ = db.exec(NEW_TRIP, [text(uid(3, id)), text(uid(4, id)), text("$from"), text(line), text("$km"), text("$mins"), text(uid(5, driver))], 8, .Auto)?
+    let _ = db.simple_query("COMMIT")?
+    done = true
+    let res = db.query(RADIUS, [text(uid(1, driver))], 9, .Auto)?
+    real(col(res.rows[0], 0))
+}
+
+struct State {
+    db: pg.Conn
+    mem: Mem
+}
+
+fn drop_state(move s: State) needs { std.sys.Net, std.sys.Poll } {
+    let State { db, mem } = move s
+    db.close()
+}
+
+fn close_state(move state: std.sync.Shared<std.sync.Mutex<State>>) needs { std.sys.Net, std.sys.Poll } {
+    std.sync.Shared.release_mutex_with(move state) { move s => drop_state(move s) }
+}
+
+// One reactor thread runs every handler, so one connection is all it can use.
+layer App.Bench(move state: std.sync.Shared<std.sync.Mutex<State>>): http.Exchange needs { std.sys.Net, std.sys.Poll, http.SseHub } {
+    defer close_state(move state)
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/health", 1)?
+        b.add(.Get, "/search", 2)?
+        b.add(.Post, "/publish", 3)?
+        b.add(.Post, "/accept", 4)?
+        b.add(.Post, "/pos", 5)?
+        b.add_stream(.Get, "/sse", 6)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut req: http.Request, body: http.CompletedBody) -> http.Outcome {
+        if http.unmatched_response(req) is .Some(res) { return http.Outcome.Reply(move res) }
+        let p = params(std.bytes.to_str(req.query()) ?? "")
+        let sent = std.bytes.to_str(req.body_bytes()) ?? ""
+        std.sync.Shared.with_mutex(state, { mut s => answer(mut s, meta, req.route_id, p, sent) })
+    }
+}
+
+fn status(code: u16) -> http.Outcome { http.Outcome.Reply(http.Response.text(code, "")) }
+fn ok(move s: str) -> http.Outcome { http.Outcome.Reply(http.Response.text(200, move s)) }
+
+fn answer(mut s: State, meta: http.RequestMeta, route: u32, p: std.Map<str, str>, body: str) -> http.Outcome needs { std.sys.Net, std.sys.Poll, http.SseHub } {
+    match route {
+        2 => {
+            let q = Query {
+                user: num(get(p, "u")), seats: num(get(p, "seats")), lug: num(get(p, "lug")), lugn: num(get(p, "lugn")),
+                layer: num(get(p, "layer")), ally: get(p, "ally") == "1",
+                o: Pt { x: real(get(p, "olon")), y: real(get(p, "olat")) }, d: Pt { x: real(get(p, "dlon")), y: real(get(p, "dlat")) },
+                from: int(get(p, "from")), to: int(get(p, "to")), km: real(get(p, "km")),
+            }
+            ok(ids_json(search(s.mem, q)))
+        },
+        3 => {
+            let id = num(get(p, "trip"))
+            let driver = num(get(p, "driver"))
+            let from = int(get(p, "from"))
+            let km = real(get(p, "km"))
+            match try publish(mut s.db, id, driver, from, km, body) {
+                .Err(_) => status(500),
+                .Ok(radius) => {
+                    let t = s.mem.tmpls.len()
+                    let o = s.mem.trips.len()
+                    s.mem.tmpls.push(Tmpl { driver, pts: wkt("($body)"), km, radius, layer: 2, group: 1_000_000_000, lug: 3, lug_cap: 2, trips: [o] })
+                    s.mem.trips.push(Trip { id, t, earliest: from, latest: from + 900, seats: 3, lug_used: 0, booked: [] })
+                    let _ = s.mem.trip_at.insert(id, o)
+                    index(mut s.mem, t)
+                    ok(ids_json(waiting(s.mem, o)))
+                },
+            }
+        },
+        4 => {
+            let trip = num(get(p, "trip"))
+            let user = num(get(p, "u"))
+            let n = num(get(p, "seats"))
+            let seats = if n > 1 { n } else { 1 }
+            match try book(mut s.db, trip, user, seats) {
+                .Err(_) => status(500),
+                .Ok(false) => status(409),
+                .Ok(true) => {
+                    took(mut s.mem, trip, user, seats)
+                    ok("{\"ok\":true}\n")
+                },
+            }
+        },
+        5 => {
+            let trip = num(get(p, "trip"))
+            if !member(s.mem, trip, num(get(p, "u"))) { return status(403) }
+            let msg = "{\"trip\":$trip,\"lat\":${get(p, "lat")},\"lon\":${get(p, "lon")},\"t\":${get(p, "t")}}"
+            let _ = http.SseHub.publish("$trip", http.SseFrame.data(msg))
+            status(204)
+        },
+        6 => {
+            let trip = num(get(p, "trip"))
+            if !member(s.mem, trip, num(get(p, "u"))) { return status(403) }
+            let _ = http.SseHub.subscribe(meta.conn_id, "$trip")
+            http.Outcome.Sse { head: http.ResponseHead.sse() }
+        },
+        _ => ok("ok\n"),
+    }
+}
+
+fn run() needs { std.sys.Host } fails { pg.Error, std.sys.IoError, http.RouteConflict } {
+    let url = std.sys.Env.var("DATABASE_URL") ?? "postgres://postgres@127.0.0.1:5432/bench?sslmode=disable"
+    let db = pg.connect(pg.Config.from_url(url)?)?
+    match try load(mut db, 1798848000) {
+        .Ok(mem) => serve(State { db, mem })?,
+        .Err(e) => {
+            db.close()
+            fail e
+        },
+    }
+}
+
+fn serve(move s: State) needs { std.sys.Host } fails { std.sys.IoError, http.RouteConflict } {
+    let cfg = http.ServerConfig { addr: http.ANY_ADDR, port: 8080, max_conns: 16384 }
+    match try http.BoundServer.bind(cfg) {
+        .Ok(bound) => {
+            let (server, handle) = move bound
+            defer handle.release()
+            let state = std.sync.Shared.new_mutex<State>(move s)
+            provide { http.WorkerLane.None, http.PipeLane.None, http.Ticker.None, App.Bench(state), http.SseHub.MemoryWithKey(std.crypto.SipKey.from_bytes([9; 16]), http.SseHubConfig { max_topics: 65536, max_pending_per_conn: 64 }) } {
+                server.run()?
+            }
+        },
+        .Err(e) => {
+            let State { db, mem } = move s
+            db.close()
+            fail e
+        },
+    }
+}
+
+pub fn main() fails { pg.Error, std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host } {
+        run()?
+    }
+}
