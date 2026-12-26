@@ -107,8 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
-      # One emulator ran all scenarios and died or hung every time. A failed
-      # group must not hide the result of the others.
+      # A failed group must not hide the result of the others.
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
@@ -139,6 +138,16 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
           kvm-ok || true
+
+      # Impeller on the emulator's software GPU crashes the emulator when the
+      # stale ticket is drawn (offline scenario): with Impeller most runs died,
+      # with Skia 11 of 11 passed. Only this checkout's debug build changes; the
+      # released app keeps Impeller. Flutter calls this opt-out deprecated.
+      - name: Draw with Skia on the emulator
+        working-directory: app_flutter/android/app/src/debug
+        run: |
+          sed -i 's|</manifest>|<application><meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" /></application></manifest>|' AndroidManifest.xml
+          grep -q EnableImpeller AndroidManifest.xml
 
       - name: Record memory use
         run: |
