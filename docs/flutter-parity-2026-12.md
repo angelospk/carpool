@@ -33,7 +33,7 @@ backend δεν άλλαξαν σε αυτό τον γύρο. Η μόνη αλλ�
 | Επανεκκίνηση μετά από kill | `tracking.ts` (background task με αποθηκευμένο trip) | `DriveMemory` + `DriveTracker.resume` στο `_restoreSession` | `drive_tracker_test.dart` group «after a relaunch» (7 tests) | ✅ νέο. ⚠️ Το Flutter συνεχίζει στο επόμενο άνοιγμα της εφαρμογής, όχι χωρίς αυτό |
 | Ολοκλήρωση («Τέλος») | `OnTheRoadCard.tsx:48` | `trip_screen.dart` + `DriveTracker.stop` | `screens_test.dart` «a driver mid-drive keeps sharing after a restart, and Τέλος stops it», `drive_tracker_test.dart` ««Τέλος» forgets the drive…» | ✅ |
 | Share link ταξιδιού (`/t/<token>`) | — (το Expo δεν το έχει) | `trip_screen.dart shareTrip` | `screens_test.dart` (ελέγχει το κείμενο `/t/tok`); Go `trip_share_test.go` | ✅ νέο στο Flutter |
-| Share link διαδρομής (`carpool://r/<token>`, `/app/r/<token>`) | `app/r/[token].tsx` | — | — | ❌ κενό: το Flutter δεν ανοίγει deep links (ούτε intent filter ούτε `app_links`). Η web σελίδα `/r/<token>` του Go δουλεύει και δείχνει τον κωδικό πρόσκλησης |
+| Share link διαδρομής (`carpool://r/<token>`, `/app/r/<token>`) | `app/r/[token].tsx` | `platform/deep_links.dart`, `ui/shared_route_screen.dart` | `deep_links_and_edit_test.dart` | ✅ Android intent filters και native link bridge |
 | Συμβατότητα `via` | το Expo δεν στέλνει `via` | στέλνει `[lon,lat]` | Go `TestPublishingThroughAViaRoutesThroughIt`, `TestAViaOutsideTheCountryIsRefused`; όλο το `go test ./...` περνά με βάση | ✅ το `via` είναι προαιρετικό, το Expo δεν επηρεάζεται |
 | Push: εγγραφή token, άνοιγμα από tap (ask/trip/home) | `usePushRegistration.ts`, `destination.ts` | `platform/push.dart`, `main.dart _openRoute` | — | ⚠️ ανεπιβεβαίωτο: θέλει Firebase και συσκευή. Λείπουν τα κουμπιά Take/Skip στην ειδοποίηση |
 | Confirm dialogs | `confirm.tsx` (οι αλλαγές b62939f..efbe1a8 αφορούν μόνο web) | `showDialog` | `parity_test.dart` (αποχώρηση, ακύρωση, διαγραφή) | ✅ δεν αφορά το Flutter (δεν έχει web target) |
@@ -106,20 +106,12 @@ being swapped for the on-the-road one» αποτυγχάνει μόνο με ό�
 
 ## Συγκεκριμένα κενά (ανοιχτά)
 
-1. Deep links `carpool://r/<token>` και `/app/r/<token>` και οθόνη κοινής
-   διαδρομής. Δεν μπλοκάρει τον πιλότο: ο κωδικός πρόσκλησης φαίνεται στη web
-   σελίδα.
-2. Αναζήτηση: αποσκευές, πολλές μέρες, εναλλακτικές για αίτημα χωρίς οδηγό,
+1. Αναζήτηση: αποσκευές, πολλές μέρες, εναλλακτικές για αίτημα χωρίς οδηγό,
    `DELETE /v1/requests/{id}?days=all`.
-3. Επιβάτης «μοιράσου τη θέση μου». Κουμπιά Take/Skip στην ειδοποίηση.
-4. Το drive συνεχίζει μετά από kill μόνο όταν ανοίξει ξανά η εφαρμογή. Το Expo
+2. Επιβάτης «μοιράσου τη θέση μου». Κουμπιά Take/Skip στην ειδοποίηση.
+3. Το drive συνεχίζει μετά από kill μόνο όταν ανοίξει ξανά η εφαρμογή. Το Expo
    συνεχίζει μόνο του.
-5. Push token μένει στον λογαριασμό μετά το sign-out, **και στις δύο
-   εφαρμογές**. Το Go `handleLogout` κάνει μόνο `Sessions.Revoke`. Σε κοινό
-   κινητό, ειδοποιήσεις του Α φτάνουν μετά το sign-out. Θέλει αλλαγή στο Go
-   (π.χ. `DELETE /v1/me/push-token`) και στις δύο εφαρμογές. Δεν μπλοκάρει
-   πιλότο με δύο ξεχωριστά κινητά.
-6. CodeRabbit follow-ups στον κώδικα του #13: παλιά αποτελέσματα αναζήτησης
+4. CodeRabbit follow-ups στον κώδικα του #13: παλιά αποτελέσματα αναζήτησης
    τόπου (`place_search.dart:67`, `publish_screen.dart:583`), εναλλακτική
    διαδρομή με δύο παρακάμψεις και ένα `via` (`publish_screen.dart:179`,
    `route_preview_handlers.go:66`), επεξεργασία διαδρομής με νέο `via`
@@ -129,7 +121,7 @@ being swapped for the on-the-road one» αποτυγχάνει μόνο με ό�
    google-services (`flutter-apk.yml:55`), fallback διαγραφής λογαριασμού
    (`profile_screen.dart:132`), αποτυχία tracker στο `_startDrive` (μετά το
    νέο `DriveTracker` το `start` δεν πετά, άρα είναι κυρίως ήδη καλυμμένο).
-7. Επαναφορά session χωρίς έλεγχο `/me` (βλ. πίνακα).
+5. Επαναφορά session χωρίς έλεγχο `/me` (βλ. πίνακα).
 
 ## Checklist πιλότου (δύο φυσικά κινητά)
 
@@ -142,7 +134,8 @@ Android/iOS), δύο δοκιμαστικοί λογαριασμοί, εγκεκ
    `gr.carpool.app.flutter`, δίπλα στο Expo `gr.carpool.app`. **Χωρίς
    `API_URL` η build μιλά στον δημόσιο server** (`lib/config.dart`,
    default `https://carpool.haroldpoi.dev`), άρα το `--dart-define` είναι
-   υποχρεωτικό για τον πιλότο.
+   υποχρεωτικό για το test backend. Το έτοιμο prototype APK έχει ήδη το δημόσιο
+   API και δεν χρειάζεται νέα build για τη δοκιμή του.
 2. Κινητό Α (οδηγός): είσοδος, δημοσίευση διαδρομής με δεύτερη επιλογή δρόμου.
 3. Κινητό Β (επιβάτης): είσοδος/εγγραφή με κωδικό πρόσκλησης, αναζήτηση,
    αίτημα.
@@ -164,6 +157,7 @@ Android/iOS), δύο δοκιμαστικοί λογαριασμοί, εγκεκ
 - Δοκιμή επιστροφής πριν από το cutover: κράτηση από το Flutter → άνοιγμα
   στο Expo με τον ίδιο λογαριασμό → η κράτηση φαίνεται, ακύρωση από το Expo
   δουλεύει.
-- Rollback κώδικα: ο κλάδος είναι τοπικός. Το `master` δεν άλλαξε.
+- Rollback κώδικα: το Expo μένει διαθέσιμο και το Flutter έχει διαφορετικό
+  package id, ώστε να αφαιρεθεί χωρίς να χαθεί η παλιά εφαρμογή.
 - Cutover μόνο μετά τον πιλότο, την επαληθευμένη ισοδυναμία και τη δοκιμή
   επιστροφής.
