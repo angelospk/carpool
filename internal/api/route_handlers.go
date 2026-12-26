@@ -138,15 +138,14 @@ func (d Deps) handleCreateRoute(w http.ResponseWriter, r *http.Request) {
 
 	// Materialize immediately so the route is matchable straight away rather
 	// than at the next scheduled tick.
-	if d.Materializer != nil {
-		if err := d.Materializer.Run(r.Context()); err != nil {
-			// The scheduled run will pick it up; publishing still succeeded.
-			writeJSON(w, http.StatusCreated, map[string]any{
-				"template_id": templateID, "materialized": false,
-				"ends_at_port": params.EndsAtPort,
-			})
-			return
-		}
+	materialized, _ := d.materialize(r.Context())
+	if !materialized {
+		// The scheduled run will pick it up; publishing still succeeded.
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"template_id": templateID, "materialized": false,
+			"ends_at_port": params.EndsAtPort,
+		})
+		return
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -220,13 +219,10 @@ func (d Deps) handleEditRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	materialized := true
-	if d.Materializer != nil {
-		if err := d.Materializer.Run(r.Context()); err != nil {
-			// The scheduled run applies it; the edit itself is stored.
-			slog.Warn("materialising an edited route", "route", routeID, "error", err)
-			materialized = false
-		}
+	materialized, materializeErr := d.materialize(r.Context())
+	if !materialized {
+		// The scheduled run applies it; the edit itself is stored.
+		slog.Warn("materialising an edited route", "route", routeID, "error", materializeErr)
 	}
 
 	var kept int
@@ -247,6 +243,17 @@ func (d Deps) handleEditRoute(w http.ResponseWriter, r *http.Request) {
 		"kept_trips":          kept,
 		"first_occurrence_id": d.firstDeparture(r.Context(), routeID),
 	})
+}
+
+// materialize applies a route change immediately when the worker is wired.
+// A missing worker is valid in small deployments and means the scheduled run
+// will handle it later.
+func (d Deps) materialize(ctx context.Context) (bool, error) {
+	if d.Materializer == nil {
+		return true, nil
+	}
+	err := d.Materializer.Run(ctx)
+	return err == nil, err
 }
 
 // firstDeparture is the route's next departure, for a driver publishing a trip
