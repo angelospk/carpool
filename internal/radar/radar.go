@@ -104,9 +104,12 @@ var matchSQL = `
 	   AND NOT EXISTS (SELECT 1 FROM blocks b
 	                    WHERE (b.blocker_id = t.driver_id AND b.blocked_id = w.user_id)
 	                       OR (b.blocker_id = w.user_id AND b.blocked_id = t.driver_id))
-	   -- Named after dp so it runs after the radius filter: it is the costly
-	   -- check, and asked first it is asked about cars that are too far.
-	   AND CASE WHEN dp.user_id IS NOT NULL THEN ride_allowed(t.driver_id, w.user_id, o.id, NULL) END
+	   -- ride_allowed is the costly check. CASE is the one order PostgreSQL keeps,
+	   -- so it is asked only about cars inside the driver's radius.
+	   AND CASE WHEN ST_DWithin(o.route_geom::geography, w.origin::geography, dp.notify_radius_km * 1000)
+	             AND (w.destination IS NULL
+	                  OR ST_DWithin(o.route_geom::geography, w.destination::geography, dp.notify_radius_km * 1000))
+	            THEN ride_allowed(t.driver_id, w.user_id, o.id, NULL) ELSE false END
 	   AND (t.group_id IS NULL OR EXISTS (SELECT 1 FROM group_members gm
 	         WHERE gm.group_id = t.group_id AND gm.user_id = w.user_id AND gm.left_at IS NULL))
 	   AND NOT EXISTS (SELECT 1 FROM watch_hits h
@@ -116,10 +119,8 @@ var matchSQL = `
 	   AND (w.after_min IS NULL OR extract(epoch FROM (o.depart_earliest AT TIME ZONE 'Europe/Athens')::time) >= w.after_min * 60)
 	   AND (w.before_min IS NULL OR extract(epoch FROM (o.depart_earliest AT TIME ZONE 'Europe/Athens')::time) <= w.before_min * 60)
 	   AND ST_DWithin(o.route_geom::geography, w.origin::geography, ` + match.MaxNotifyRadiusM + `)
-	   AND ST_DWithin(o.route_geom::geography, w.origin::geography, dp.notify_radius_km * 1000)
 	   AND (w.destination IS NULL OR (
-	         ST_DWithin(o.route_geom::geography, w.destination::geography, dp.notify_radius_km * 1000)
-	         AND (ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, w.destination))
+	         (ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, w.destination))
 	            - ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, w.origin))) * o.route_km >= 1.0))
 	   AND (w.destination IS NOT NULL OR (
 	         (1 - ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, w.origin))) * o.route_km >= 1.0

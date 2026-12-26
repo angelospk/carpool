@@ -2,6 +2,7 @@ package match_test
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"math"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/domain"
@@ -571,7 +573,8 @@ func TestNoDriverCanAskForARadiusWiderThanTheSearchReads(t *testing.T) {
 	f.addOccurrence(t, "LINESTRING(22.90 40.60, 23.00 40.60)")
 	_, err := f.pool.Exec(context.Background(),
 		`UPDATE driver_profiles SET notify_radius_km = $1::numeric / 1000 + 0.1`, match.MaxNotifyRadiusM)
-	if err == nil {
-		t.Fatal("a radius wider than MaxNotifyRadiusM was accepted")
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+		t.Fatalf("a radius wider than MaxNotifyRadiusM: want a check violation, got %v", err)
 	}
 }
