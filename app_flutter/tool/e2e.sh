@@ -5,7 +5,8 @@
 #
 #   tool/e2e.sh                                  every scenario
 #   tool/e2e.sh integration_test/trip_chat_test.dart   one file
-#   E2E_SMOKE=1 tool/e2e.sh                      the PR smoke subset
+#   E2E_SMOKE=1 tool/e2e.sh                      a quick local subset
+#   E2E_SHARD=1/3 tool/e2e.sh                    the first of 3 groups (CI)
 #   E2E_VIDEO=1 tool/e2e.sh [files]              also film each file:
 #                                                build/e2e-video/<file>.mp4
 #
@@ -81,15 +82,52 @@ if [ ${#targets[@]} -eq 0 ] && [ "${E2E_SMOKE:-}" = 1 ]; then
     integration_test/deep_link_route_and_trip_share_test.dart
   )
 fi
+if [ ${#targets[@]} -eq 0 ] && [ -n "${E2E_SHARD:-}" ]; then
+  if ! [[ $E2E_SHARD =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+    echo "e2e: E2E_SHARD must look like 1/3, got '$E2E_SHARD'" >&2
+    exit 2
+  fi
+  shard=${BASH_REMATCH[1]}
+  shards=${BASH_REMATCH[2]}
+  files=(integration_test/*_test.dart)
+  # Every file lands in exactly one group, so a new scenario needs no list.
+  for ((i = shard - 1; i < ${#files[@]}; i += shards)); do targets+=("${files[i]}"); done
+  if [ ${#targets[@]} -eq 0 ]; then
+    echo "e2e: no files in group $E2E_SHARD" >&2
+    exit 2
+  fi
+  printf 'e2e: group %s: %s\n' "$E2E_SHARD" "${targets[*]}"
+fi
+[ ${#targets[@]} -eq 0 ] && targets=(integration_test/*_test.dart)
 if [ "${E2E_VIDEO:-}" != 1 ]; then
-  [ ${#targets[@]} -eq 0 ] && targets=(integration_test)
-  flutter test "${targets[@]}" -d "$serial"
+  # Flutter has reported a test as passed when the device died under it. So each
+  # file runs alone, and passes only if the device still answers afterwards.
+  run_file() {
+    flutter test "$1" -d "$serial" --reporter expanded && "$ADB" -s "$serial" shell true
+  }
+  log=$(mktemp)
+  failed=()
+  for f in "${targets[@]}"; do
+    run_file "$f" 2>&1 | tee "$log" && continue
+    # The emulator's adbd sometimes drops the connection while the app starts,
+    # so no test ran. Only that gets a second try, never a test that failed.
+    if grep -q 'Failed to start Dart Development Service' "$log"; then
+      echo "e2e: lost the connection before $f started; trying once more"
+      for _ in $(seq 1 30); do [ -n "$(device)" ] && break; sleep 2; done
+      run_file "$f" && continue
+    fi
+    failed+=("$f")
+  done
+  rm -f "$log"
+  if [ ${#failed[@]} -gt 0 ]; then
+    echo "e2e: failed: ${failed[*]}" >&2
+    exit 1
+  fi
   exit
 fi
 
 # Films: one screen recording per file (each file is its own launch of the app),
 # held on the end screen.
-[ ${#targets[@]} -eq 0 ] && targets=(integration_test/*_test.dart)
 mkdir -p build/e2e-video
 status=0
 for f in "${targets[@]}"; do

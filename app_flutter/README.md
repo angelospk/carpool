@@ -8,7 +8,7 @@ flutter pub get
 flutter analyze
 flutter test
 ./tool/e2e.sh                 # all scenarios on an Android emulator
-E2E_SMOKE=1 ./tool/e2e.sh     # the PR smoke subset
+E2E_SMOKE=1 ./tool/e2e.sh     # a quick subset
 E2E_VIDEO=1 ./tool/e2e.sh integration_test/trip_chat_test.dart
 ```
 
