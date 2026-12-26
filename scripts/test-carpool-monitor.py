@@ -62,6 +62,20 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(captured["signature"], f"sha256={expected}")
             self.assertEqual(json.loads(captured["body"])["thread"]["action"], "open")
 
+    def test_number_file_reads_a_metric(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "metric"
+            path.write_text("42.5\n")
+            self.assertEqual(monitor.number_file(str(path)), 42.5)
+
+    def test_number_file_returns_none_for_missing_or_invalid_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing"
+            invalid = Path(directory) / "invalid"
+            invalid.write_text("not a number\n")
+            self.assertIsNone(monitor.number_file(str(missing)))
+            self.assertIsNone(monitor.number_file(str(invalid)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -99,6 +99,10 @@ def readiness(url: str) -> tuple[bool, str]:
 def number_file(path: str) -> float | None:
     if not path:
         return None
+    try:
+        return float(Path(path).read_text().strip())
+    except (OSError, ValueError):
+        return None
 
 
 def db_connections(config: Config) -> float | None:
@@ -113,10 +117,6 @@ def db_connections(config: Config) -> float | None:
         )
         return float(output.strip())
     except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    try:
-        return float(Path(path).read_text().strip())
-    except (OSError, ValueError):
         return None
 
 
