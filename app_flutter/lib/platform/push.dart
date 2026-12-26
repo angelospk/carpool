@@ -82,7 +82,26 @@ class Push {
     return FirebaseMessaging.instance.getToken();
   }
 
-  /// Asks for permission, takes a token, and hands it to the server.
+  /// The system's question, for somebody who just said yes to notifications.
+  /// Given, the phone registers at once.
+  static Future<bool> allow(Api api) async {
+    try {
+      final android = _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final ios = _notifications.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      final yes = await android?.requestNotificationsPermission() ??
+          await ios?.requestPermissions(alert: true, badge: true, sound: true) ??
+          false;
+      if (yes) unawaited(register(api));
+      return yes;
+    } catch (error) {
+      debugPrint('notifications could not be asked for: $error');
+      return false;
+    }
+  }
+
+  /// Takes a token and hands it to the server, when notifications are allowed.
   ///
   /// Called on every launch while signed in, not once at sign-up: a token
   /// changes on reinstall and sometimes on its own, and somebody who denied
@@ -104,9 +123,12 @@ class Push {
     try {
       await _setUpNotifications();
 
-      final settings = await FirebaseMessaging.instance.requestPermission();
-      if (settings.authorizationStatus == AuthorizationStatus.denied) {
-        debugPrint('push is off: notifications are denied');
+      // Never asks: that is [allow], when the person says yes.
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      final status = settings.authorizationStatus;
+      if (status != AuthorizationStatus.authorized &&
+          status != AuthorizationStatus.provisional) {
+        debugPrint('push is off: notifications are not allowed');
         return;
       }
 

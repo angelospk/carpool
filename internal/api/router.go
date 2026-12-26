@@ -19,10 +19,12 @@ import (
 	"carpool/internal/drives"
 	"carpool/internal/geo"
 	"carpool/internal/groups"
+	"carpool/internal/guest"
 	"carpool/internal/invites"
 	"carpool/internal/jobs"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
+	"carpool/internal/plates"
 	"carpool/internal/ws"
 )
 
@@ -66,12 +68,22 @@ type Deps struct {
 	// Moderation files complaints, works the queue and carries out what is
 	// decided — including the cascade that a suspension is.
 	Moderation *moderation.Service
+	// Guest handles anonymous requests from stop QR pages.
+	Guest *guest.Service
+
+	// Plates asks the vehicle registry. Nil means plates cannot be looked up.
+	Plates plates.Lookup
 
 	// PhoneChange moves an account to another number, which is a change of
 	// credential rather than of profile: see internal/auth/phone_change.go.
 	PhoneChange *auth.PhoneChangeService
 	// DeleteCode issues and spends the SMS code that DELETE /me requires.
-	DeleteCode *auth.DeleteCodeService
+	DeleteCode       *auth.DeleteCodeService
+	Identity         *auth.IdentityService
+	IdentityVerifier auth.IdentityTokenVerifier
+	// OTPSignupClosed stops a phone code from creating a new account. Existing
+	// accounts still sign in with one.
+	OTPSignupClosed bool
 
 	// Router snaps published routes to the road network.
 	Router *geo.OSRM
@@ -98,13 +110,11 @@ type Deps struct {
 	// Only an https address is ever shown.
 	InstallURL string
 
-	// WebDir holds the Expo web build, served under /app. Empty means there is
-	// none, and neither the landing page nor a route link offers it.
-	WebDir string
+	// Support is what running the app costs, from the deployment's settings.
+	Support Support
 
 	// DevMode relaxes things that must stay strict in a deployment: OTP codes
-	// go to the log instead of an SMS, and the browser is allowed to call this
-	// API cross-origin so the Expo web build can be used for testing.
+	// go to the log instead of an SMS.
 	DevMode bool
 
 	// DevOTPLogOnly keeps a DEV_MODE server's codes in its log instead of the
@@ -125,9 +135,6 @@ func NewRouter(deps Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(logServerErrors)
 	r.Use(middleware.Recoverer)
-	if deps.DevMode {
-		r.Use(devCORS)
-	}
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "the requested resource does not exist")
@@ -146,17 +153,10 @@ func NewRouter(deps Deps) http.Handler {
 	// Lets Android hand https route links straight to the app once installed.
 	r.Get("/.well-known/assetlinks.json", deps.handleAssetLinks)
 	r.Head("/.well-known/assetlinks.json", deps.handleAssetLinks)
-	if deps.WebDir != "" {
-		app := webApp(deps.WebDir)
-		toApp := http.RedirectHandler("/app/", http.StatusMovedPermanently).ServeHTTP
-		r.Get("/app", toApp)
-		r.Head("/app", toApp)
-		r.Get("/app/*", app)
-		r.Head("/app/*", app)
-		// Browsers ask the root for it on every page, the landing included.
-		icon := favicon(deps.WebDir)
-		r.Get("/favicon.ico", icon)
-		r.Head("/favicon.ico", icon)
+	// Where the web build used to be; old links still point there.
+	for _, p := range []string{"/app", "/app/*"} {
+		r.Get(p, handleOldWebApp)
+		r.Head(p, handleOldWebApp)
 	}
 	// Twenty messages a minute is a conversation typed fast. Each one is a push
 	// on somebody's phone, and nothing else stopped forty in two seconds.
@@ -174,6 +174,9 @@ func NewRouter(deps Deps) http.Handler {
 	// An estimate routes through OSRM. A person moves pins around a little;
 	// thirty a minute is a lot of that.
 	estimates := newPerIP(30, time.Minute, time.Now)
+	// A search costs routing calls per car, and repeating it is how somebody
+	// would map who drives where.
+	options := newPerIP(30, time.Minute, time.Now)
 	// The app sends a position every few seconds and the service keeps at most
 	// one per five, so sixty a minute is five times what a phone sends.
 	positions := newPerIP(60, time.Minute, time.Now)
@@ -181,6 +184,11 @@ func NewRouter(deps Deps) http.Handler {
 		// A route link, as tapped in a chat. Outside /v1 because it is a page
 		// for a person, not an API for the app.
 		r.With(public.middleware).Get("/r/{token}", deps.handleRoutePage)
+		if deps.Guest != nil {
+			deps.guestPageRoutes(r.With(public.middleware))
+		}
+		// A group's join link and QR.
+		r.With(public.middleware).Get("/j/{code}", deps.handleGroupPage)
 		// A passenger's trip link, opened by their family.
 		r.With(public.middleware).Get("/t/{token}", deps.handleTripPage)
 		// Some chat apps ask with HEAD before they fetch a preview.
@@ -233,13 +241,27 @@ func NewRouter(deps Deps) http.Handler {
 			}
 			r.Post("/refresh", deps.handleRefresh)
 			r.Post("/logout", deps.handleLogout)
+			if deps.Identity != nil && deps.IdentityVerifier != nil {
+				r.Post("/identity/{provider}", deps.handleIdentitySignIn)
+				r.Post("/identity/signup/complete", deps.handleIdentitySignup)
+			}
 		})
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireAuth(deps.Issuer, deps.Pool))
+			if deps.Guest != nil {
+				r.Get("/guest/requests", deps.handleGuestPending)
+				r.Post("/guest/requests/{id}/reveal", deps.handleGuestReveal)
+				r.Post("/guest/requests/{id}/accept", deps.handleGuestAccept)
+				r.Post("/guest/requests/{id}/decline", deps.handleGuestDecline)
+			}
 
 			r.Get("/me", deps.handleGetMe)
 			r.Patch("/me", deps.handlePatchMe)
+			if deps.Identity != nil && deps.IdentityVerifier != nil {
+				r.Post("/me/identities/{provider}", deps.handleIdentityLink)
+			}
+			r.Put("/me/contact-phone", deps.handleSetContactPhone)
 			if deps.Account != nil && deps.DeleteCode != nil {
 				r.Get("/me/export", deps.handleExportMe)
 				r.Post("/me/delete-code", deps.handleRequestDeleteCode)
@@ -251,6 +273,9 @@ func NewRouter(deps Deps) http.Handler {
 			// A driver seeing and retiring their own routes. Reads and writes
 			// the pool directly, so there is no collaborator to guard on.
 			r.Get("/me/routes", deps.handleMyRoutes)
+			r.Get("/me/pet", deps.handleGetPet)
+			r.Put("/me/pet", deps.handlePutPet)
+			r.Delete("/me/pet", deps.handleDeletePet)
 
 			// What the caller is still waiting on. Read-only over the pool, so
 			// it sits outside the matcher's guard below — see the handler.
@@ -262,6 +287,8 @@ func NewRouter(deps Deps) http.Handler {
 			// The home screen in one read: next trip, what waits on the caller,
 			// the request they wait on. Read-only over the pool, one snapshot.
 			r.Get("/home", deps.handleHome)
+			// The home signs: places real routes reach from here.
+			r.Get("/places/popular", deps.handlePopularPlaces)
 
 			// The other direction: which roads people are waiting on, for a
 			// driver deciding whether publishing is worth it. Counts only, and
@@ -318,6 +345,7 @@ func NewRouter(deps Deps) http.Handler {
 				r.Post("/meeting-points/{id}/approve", deps.handleDecideMeetingPoint(true))
 				r.Post("/meeting-points/{id}/reject", deps.handleDecideMeetingPoint(false))
 				r.Post("/meeting-points/edit", deps.handleModeratorEdit)
+				r.Delete("/places/points/photo", deps.handleRemovePointPhoto)
 
 				if deps.Moderation != nil {
 					r.Get("/reports", deps.handleOpenReports)
@@ -338,6 +366,7 @@ func NewRouter(deps Deps) http.Handler {
 			}
 			if deps.Asks != nil {
 				r.Post("/requests", deps.handleCreateRequest)
+				r.With(options.perUser).Post("/options", deps.handleOptions)
 				r.Delete("/requests/{id}", deps.handleCancelRequest)
 				r.Get("/requests/{id}/alternatives", deps.handleRequestAlternatives)
 				r.Post("/bookings/{id}/again", deps.handleAgain)
@@ -349,6 +378,9 @@ func NewRouter(deps Deps) http.Handler {
 				r.Get("/asks/{id}", deps.handleGetAsk)
 				r.Post("/asks/{id}/accept", deps.handleAcceptAsk)
 				r.Post("/asks/{id}/decline", deps.handleDeclineAsk)
+				r.Post("/asks/{id}/proposal", deps.handleProposePoint)
+				r.Post("/requests/{id}/proposal/accept", deps.handleAcceptPoint)
+				r.Delete("/requests/{id}/proposal", deps.handleRejectPoint)
 			}
 
 			// Guarded on its own collaborator: the handler dereferences
@@ -358,11 +390,41 @@ func NewRouter(deps Deps) http.Handler {
 				r.Delete("/bookings/{id}", deps.handleCancelBooking)
 			}
 
+			deps.tripDayRoutes(r)
 			r.Get("/trips/upcoming", deps.handleUpcomingTrips)
 			// What is on the road now, anonymously. See store.LiveMap.
 			r.Get("/live/map", deps.handleLiveMap)
 			r.Get("/trips/past", deps.handlePastTrips)
 			r.Get("/invites/mine", deps.handleMyInvite)
+			r.Get("/me/privacy", deps.handlePrivacy)
+			r.Put("/me/privacy", deps.handleSetPrivacy)
+			r.Get("/me/favorites", deps.handleFavorites)
+			r.Put("/me/favorites/{id}", deps.handleSetFavorite)
+			r.Delete("/me/favorites/{id}", deps.handleSetFavorite)
+			r.Get("/me/payment", deps.handleGetPayment)
+			r.Put("/me/payment", deps.handlePutPayment)
+			r.Get("/me/news", deps.handleNews)
+			r.Get("/me/watches", deps.handleWatches)
+			r.Post("/me/watches", deps.handleCreateWatch)
+			r.Patch("/me/watches/{id}", deps.handleSetWatch)
+			r.Delete("/me/watches/{id}", deps.handleDeleteWatch)
+			r.Post("/me/watches/{id}/dismiss", deps.handleDismissHit)
+			r.Get("/me/rules", deps.handleRules)
+			r.Put("/me/rules", deps.handleSetRules)
+			r.Get("/me/music", deps.handleMusic)
+			r.Put("/me/music", deps.handleSetMusic)
+			r.Get("/me/channels", deps.handleGetChannels)
+			r.Put("/me/channels", deps.handlePutChannels)
+			r.Get("/me/safety-contact", deps.handleSafetyContact)
+			r.Put("/me/safety-contact", deps.handleSetSafetyContact)
+			r.Delete("/me/safety-contact", deps.handleDeleteSafetyContact)
+			r.Get("/support", deps.handleSupport)
+			r.Get("/me/travel-prefs", deps.handleTravel)
+			r.Put("/me/travel-prefs", deps.handleSetTravel)
+			r.Get("/routes/{id}/announce", deps.handleAnnounce(true))
+			r.Post("/routes/{id}/announce", deps.handleAnnounce(true))
+			r.Get("/requests/{id}/announce", deps.handleAnnounce(false))
+			r.Post("/requests/{id}/announce", deps.handleAnnounce(false))
 			if deps.Groups != nil {
 				r.Get("/groups/mine", deps.handleMyGroups)
 				r.Post("/groups", deps.handleCreateGroup)
@@ -371,10 +433,14 @@ func NewRouter(deps Deps) http.Handler {
 				r.Post("/groups/{id}/code", deps.handleRotateGroupCode)
 				r.Get("/groups/{id}/trips.csv", deps.handleGroupExport)
 				r.Get("/groups/{id}/stats", deps.handleGroupStats)
+				r.Put("/groups/{id}/mute", deps.handleMuteGroup)
 			}
 			r.Route("/trips/{id}", func(r chi.Router) {
 				r.Get("/", deps.handleGetTrip)
 				r.Post("/confirm", deps.handleConfirmTrip)
+				if deps.Guest != nil {
+					r.Get("/guests", deps.handleTripGuests)
+				}
 				if deps.Bookings != nil {
 					r.Delete("/", deps.handleCancelTrip)
 				}

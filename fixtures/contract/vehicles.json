@@ -1,0 +1,22 @@
+{
+  "vehicles": [
+    {
+      "ac": null,
+      "badge": false,
+      "colour": "",
+      "consumption_capped": false,
+      "consumption_l_100km": 5.6,
+      "consumption_source": "dataset",
+      "engine_cc": 1329,
+      "fuel": "petrol",
+      "id": "4d36e2fd-d223-4043-864d-e382e957e70d",
+      "is_default": true,
+      "label": "",
+      "make": "Toyota",
+      "model": "Yaris",
+      "name": "Toyota Yaris",
+      "plate": "XYZ-9876",
+      "plate_confirmations": 0
+    }
+  ]
+}

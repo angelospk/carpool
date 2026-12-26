@@ -10,15 +10,24 @@ import '../core/format.dart';
 import '../core/geo.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import '../data/trip_cache.dart';
 import 'chat_screen.dart';
 import 'glyphs.dart';
+import 'guest/trip_guests.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'meeting_point_screen.dart';
 import 'messages.dart';
+import 'money/after_screen.dart';
 import 'theme.dart';
+import 'trip/board_screen.dart';
+import 'trip/offline_view.dart';
+import 'trip/safety_screen.dart';
+import 'trip/trip_extras.dart';
+import 'trip/when.dart';
 import 'trip_ticket.dart';
 import 'user_profile_screen.dart';
+import 'appearance.dart';
 
 /// A trip as the person on it sees it: whether it is settled, when, where to
 /// meet, with whom, and what to do. The map opens only from «Δες το σημείο».
@@ -34,7 +43,11 @@ class TripScreen extends StatefulWidget {
     this.chatPoll = const Duration(seconds: 10),
     this.onStartDrive,
     this.onEndDrive,
+    this.cache,
   });
+
+  /// The copy for when there is no signal.
+  final TripCache? cache;
 
   final Api api;
   final String tripId;
@@ -75,9 +88,18 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
   String? _error;
   bool _busy = false;
   bool _confirmed = false;
-  bool _ratingBusy = false;
-  final Map<String, int> _stars = {};
+
+  /// Who is already kept; null until read, and then no switch is shown.
   Timer? _timer;
+
+  /// The phone's copy, shown while the server cannot be reached.
+  CachedTrip? _offline;
+
+  /// The server has this passenger's position.
+  bool _sharing = false;
+  bool _keeping = false;
+
+  TripCache get _cache => widget.cache ?? TripCache.shared;
 
   @override
   void initState() {
@@ -124,6 +146,28 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Keeps a passenger's trip on the phone, and sends what waited for signal.
+  /// One at a time, so that a waiting message goes once.
+  Future<void> _keep(TripDetail trip) async {
+    if (trip.role != TripRole.passenger || _keeping) return;
+    _keeping = true;
+    final session = widget.api.session;
+    final queued = (await _cache.read(trip.id))?.queued ?? const <String>[];
+    for (final message in queued) {
+      // Another account now: these are not theirs to send.
+      if (session != widget.api.session) break;
+      try {
+        await widget.api.sendMessage(trip.id, message);
+        await _cache.sent(trip.id, message);
+      } catch (_) {
+        break;
+      }
+    }
+    // Signed out meanwhile: the copy was erased and stays erased.
+    if (session == widget.api.session) await _cache.save(trip);
+    _keeping = false;
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -136,7 +180,9 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         _trip = trip;
         _confirmed = trip.confirmedByMe;
         _loading = false;
+        _offline = null;
       });
+      unawaited(_keep(trip));
       _startPolling();
       if (trip.role == TripRole.driver && trip.driveSetAt != null && trip.driveEndedAt == null) {
         await widget.onStartDrive?.call(trip);
@@ -152,10 +198,61 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         _loading = false;
       });
     } catch (_) {
+      // No answer at all: the phone's copy, if it has one.
+      final cached = await _cache.read(widget.tripId);
       if (!mounted) return;
+      final usable = cached != null && cached.trip.role == TripRole.passenger ? cached : null;
       setState(() {
+        _offline = usable;
         _error = 'Κάτι πήγε στραβά';
         _loading = false;
+      });
+      if (usable != null) _retryLater();
+    }
+  }
+
+  void _retryLater() {
+    _timer?.cancel();
+    if (widget.livePoll <= Duration.zero) return;
+    _timer = Timer(widget.livePoll, _retry);
+  }
+
+  /// Looks for signal again, without taking the copy off the screen.
+  Future<void> _retry() async {
+    if (!mounted || _offline == null) return;
+    try {
+      await widget.api.trip(widget.tripId);
+    } catch (e) {
+      // The server answered: let the ordinary load say what it said.
+      if (e is! ApiException || e.status >= 500) return _retryLater();
+    }
+    if (!mounted) return;
+    setState(() => _offline = null);
+    await _load();
+  }
+
+  Future<void> _queueMessage() async {
+    await _cache.queue(widget.tripId, offlineMessage);
+    final cached = await _cache.read(widget.tripId);
+    if (mounted && cached != null) setState(() => _offline = cached);
+  }
+
+  /// While the car is coming, the driver is told how far from the point the
+  /// passenger is; the server takes it only around the trip.
+  Future<void> _sharePosition(TripDetail trip) async {
+    if (trip.role != TripRole.passenger || !nearPickup(trip)) return;
+    final me = await _findMe();
+    if (me == null || !mounted) return;
+    var sent = true;
+    try {
+      await widget.api.putPosition(trip.id, me.lat, me.lon);
+    } catch (_) {
+      sent = false;
+    }
+    if (mounted) {
+      setState(() {
+        _me = me;
+        _sharing = sent;
       });
     }
   }
@@ -178,6 +275,11 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       return;
     }
     _pollingLive = true;
+    // Who is coming to whom, and how far they are, change on the way.
+    if (nearPickup(trip)) {
+      unawaited(_refreshTrip());
+      unawaited(_sharePosition(trip));
+    }
     try {
       final live = await widget.api.live(widget.tripId);
       if (!mounted) return;
@@ -250,22 +352,6 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _rate(TripDetail trip, String rateeId) async {
-    final stars = _stars[rateeId];
-    if (stars == null || _ratingBusy) return;
-    setState(() => _ratingBusy = true);
-    try {
-      await widget.api.rate(trip.id, rateeId: rateeId, stars: stars);
-      if (!mounted) return;
-      await _refreshTrip();
-    } catch (e) {
-      if (!mounted) return;
-      _say(failureText(e));
-    } finally {
-      if (mounted) setState(() => _ratingBusy = false);
-    }
-  }
-
   /// Leaves the seat: the server frees it and tells the driver.
   Future<void> _leaveTrip(TripDetail trip) async {
     final bookingId = trip.bookingId;
@@ -291,6 +377,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     setState(() => _busy = true);
     try {
       await widget.api.cancelBooking(bookingId);
+      unawaited(_cache.remove(trip.id));
       if (!mounted) return;
       Navigator.of(context).pop();
     } on ApiException catch (e) {
@@ -406,8 +493,17 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       final trip = await widget.api.trip(widget.tripId);
       if (!mounted) return;
       setState(() => _trip = trip);
-    } catch (_) {
+      unawaited(_keep(trip));
+    } on ApiException {
       // The last state is still true enough; a reload will fix it.
+    } catch (_) {
+      // No signal: a passenger gets the phone's copy, as on opening.
+      final cached = await _cache.read(widget.tripId);
+      if (!mounted || cached == null || cached.trip.role != TripRole.passenger) {
+        return;
+      }
+      setState(() => _offline = cached);
+      _retryLater();
     }
   }
 
@@ -462,14 +558,53 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       trip.driveSetAt != null ||
       !clock().toUtc().isBefore(trip.departLatest.toUtc());
 
+  void _openSafety(TripDetail trip) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SafetyScreen(api: widget.api, trip: trip, locate: _findMe),
+    ));
+  }
+
+  /// Whether the car's last position is at the caller's point.
+  bool get _driverHere {
+    final car = _driverPosition;
+    final point = _trip?.myPickup?.point;
+    return car != null && point != null && metersBetween(LatLon(car.lat, car.lon), point) <= 100;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     final trip = _trip;
     final driver = trip?.role == TripRole.driver;
+    final offline = _offline;
     return Scaffold(
-      appBar: AppBar(title: Text(trip == null ? '' : (driver ? 'Η διαδρομή σου' : 'Η θέση σου'))),
+      appBar: AppBar(
+        title: Text(offline != null
+            ? 'Χωρίς σήμα'
+            : trip == null
+                ? ''
+                : (driver ? 'Η διαδρομή σου' : 'Η θέση σου')),
+        actions: [
+          if (offline == null && trip != null && !_cancelled(trip) && trip.status != 'completed')
+            IconButton(
+              tooltip: 'Ασφάλεια',
+              icon: const Icon(Icons.shield_outlined),
+              onPressed: () => _openSafety(trip),
+            ),
+        ],
+      ),
       body: SafeArea(
-        child: trip == null
+        child: offline != null
+            ? OfflineView(
+                cached: offline,
+                onQueue: _queueMessage,
+                onRetry: _retry,
+                onBoard: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => BoardScreen(api: widget.api, trip: offline.trip),
+                )),
+              )
+            : trip == null
             ? Center(child: _loading ? const CircularProgressIndicator() : _errorBox())
             : ListView(
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
@@ -529,7 +664,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         _confirmButton(trip),
       ],
-      ..._ratingSection(trip),
+      ..._afterSection(trip),
     ];
   }
 
@@ -651,6 +786,16 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         const SizedBox(height: 6),
         _liveLine('Περπάτα ${walkText(metersBetween(_me!, pickup!.point!))}', icon: Icons.directions_walk_rounded),
       ],
+      ...passengerNow(
+        context,
+        api: widget.api,
+        trip: trip,
+        me: _me,
+        driverHere: _driverHere,
+        sharing: _sharing && nearPickup(trip),
+        onChat: () => _openChat(trip),
+        onBack: _refreshTrip,
+      ),
       ..._actions(
         trip,
         leave: !_cancelled(trip) && _before(trip) && trip.bookingId != null
@@ -708,87 +853,26 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// The people the caller may still rate, after the trip.
-  Widget _ratingCard(TripDetail trip, List<Participant> toRate) {
-    return Container(
-      margin: const EdgeInsets.only(top: 20),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: Ink.paper,
-        border: Border.all(color: Ink.line),
-        borderRadius: BorderRadius.circular(Ink.radiusCard),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Βαθμολόγησε',
-              style: TextStyle(color: Ink.ink, fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (final person in toRate) _ratingRow(trip, person),
-        ],
-      ),
-    );
-  }
-
-  Widget _ratingRow(TripDetail trip, Participant person) {
-    if (person.rated) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                person.name,
-                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const Text('Βαθμολογήθηκε', style: TextStyle(color: Ink.muted, fontSize: 13)),
-          ],
-        ),
-      );
-    }
-    final chosen = _stars[person.id] ?? 0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            person.name,
-            style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          Wrap(
-            children: [
-              for (var n = 1; n <= 5; n++)
-                IconButton(
-                  key: Key('star-${person.id}-$n'),
-                  tooltip: n == 1 ? '1 αστέρι' : '$n αστέρια',
-                  icon: Icon(n <= chosen ? Icons.star_rounded : Icons.star_border_rounded),
-                  color: n <= chosen ? Ink.amber : Ink.muted,
-                  onPressed: _ratingBusy ? null : () => setState(() => _stars[person.id] = n),
-                ),
-            ],
-          ),
-          FilledButton(
-            onPressed: chosen == 0 || _ratingBusy ? null : () => _rate(trip, person.id),
-            child: const Text('Στείλε βαθμολογία'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The rating card, when there is somebody to rate.
-  List<Widget> _ratingSection(TripDetail trip) {
+  /// The way to the screen after the ride: the bill and how it was.
+  List<Widget> _afterSection(TripDetail trip) {
     final people = trip.role == TripRole.passenger ? [trip.driver] : trip.passengers;
-    final toRate = [for (final p in people) if (p.canRate || p.rated) p];
-    if (toRate.isEmpty) return const [];
-    return [_ratingCard(trip, toRate)];
+    final billed = trip.finalPriceEur != null || people.any((p) => p.finalPriceEur != null);
+    if (!billed && !people.any((p) => p.canRate || p.rated)) return const [];
+    return [
+      const SizedBox(height: 20),
+      FilledButton(
+        key: const Key('after-ride'),
+        onPressed: () => _openAfter(trip),
+        child: const Text('Πώς ήταν;'),
+      ),
+    ];
+  }
+
+  Future<void> _openAfter(TripDetail trip) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => AfterScreen(api: widget.api, trip: trip),
+    ));
+    if (mounted) await _refreshTrip();
   }
 
   // ------------------------------------------------------------------- driver
@@ -859,11 +943,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
       ),
       const SizedBox(height: 16),
       for (var i = 0; i < timeline.length; i++) _timelineRow(trip, timeline[i], last: i == timeline.length - 1),
-      if (trip.passengers.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 4),
-          child: Text('Κανείς ακόμα', style: TextStyle(color: Ink.muted)),
-        ),
+      TripGuests(api: widget.api, tripId: trip.id, alone: trip.passengers.isEmpty),
       ..._actions(trip, leave: leave),
       if (!_cancelled(trip)) ...[
         if (trip.driveSetAt == null) ...[
@@ -931,6 +1011,8 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
                   if (passenger != null) ...[
                     const SizedBox(height: 8),
                     _passengerChip(trip, passenger),
+                    ...driverNow(context,
+                        api: widget.api, trip: trip, passenger: passenger, onBack: _refreshTrip),
                   ],
                 ],
               ),

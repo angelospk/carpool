@@ -46,9 +46,9 @@ func TestAskCarriesWhatTheDriverDecidesOn(t *testing.T) {
 	h.mustExec(`INSERT INTO bookings (occurrence_id, request_id, passenger_id, ask_id, seats, price_eur, pickup_point, dropoff_point)
 		SELECT $2::uuid, a.request_id, $1::uuid, a.id, 1, 1, a.pickup_point, a.dropoff_point
 		FROM asks a WHERE a.status = 'accepted'`, passengerID, occurrence)
-	h.mustExec(`INSERT INTO ratings (booking_id, rater_id, ratee_id, stars)
-		SELECT b.id, $1::uuid, $3::uuid, 5 FROM bookings b
-		UNION ALL SELECT b.id, $2::uuid, $3::uuid, 4 FROM bookings b`, driverID, raterID, passengerID)
+	h.mustExec(`INSERT INTO ratings (booking_id, rater_id, ratee_id, stars, created_at)
+		SELECT b.id, $1::uuid, $3::uuid, 5, now() - interval '8 days' FROM bookings b
+		UNION ALL SELECT b.id, $2::uuid, $3::uuid, 4, now() - interval '8 days' FROM bookings b`, driverID, raterID, passengerID)
 
 	// A group both belong to, and one only the passenger belongs to.
 	h.mustExec(`INSERT INTO groups (name, join_code) VALUES ('Ομάδα Α', 'AAAAAA'), ('Ομάδα Β', 'BBBBBB')`)

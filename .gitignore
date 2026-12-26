@@ -13,12 +13,8 @@
 *.osm.pbf
 *.osrm*
 
-# Node / Expo
+# Node
 node_modules/
-.expo/
 dist/
 
-# Expo
-app/.expo/
-app/node_modules/
 __pycache__/

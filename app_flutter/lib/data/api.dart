@@ -8,6 +8,11 @@ import 'package:http/http.dart' as http;
 
 import '../core/geo.dart';
 import 'models.dart';
+import 'money.dart';
+
+export 'money.dart';
+
+part 'guest.dart';
 
 /// The session tokens, as the app keeps them.
 abstract class TokenStore {
@@ -259,7 +264,11 @@ class Api {
     if (session != null && session != _session) throw _over;
     final request = http.Request(method, Uri.parse('$_base$path'));
     if (access != null) request.headers['authorization'] = 'Bearer $access';
-    if (body != null) {
+    if (body is Uint8List) {
+      // A photo goes as it is; the server reads the first bytes too.
+      request.headers['content-type'] = body.length > 1 && body[0] == 0x89 ? 'image/png' : 'image/jpeg';
+      request.bodyBytes = body;
+    } else if (body != null) {
       request.headers['content-type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(body);
     }
@@ -293,8 +302,17 @@ class Api {
     return ApiException(response.statusCode, 'unknown', 'the request failed');
   }
 
-  /// Sends a request, refreshing the session once if the server says 401.
   Future<Object?> _call(
+    String method,
+    String path, {
+    Object? body,
+    bool anonymous = false,
+  }) async => _decode(
+    await _exchange(method, path, body: body, anonymous: anonymous),
+  );
+
+  /// Sends a request, refreshing the session once if the server says 401.
+  Future<http.Response> _exchange(
     String method,
     String path, {
     Object? body,
@@ -317,8 +335,16 @@ class Api {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _exception(response);
     }
-    return _decode(response);
+    return response;
   }
+
+  /// A file behind the session, such as a photo.
+  Future<Uint8List> bytes(String path) async =>
+      (await _exchange('GET', path)).bodyBytes;
+
+  /// The same call, for the reads and writes kept in their own files.
+  Future<Object?> request(String method, String path, {Object? body}) =>
+      _call(method, path, body: body);
 
   static const _over = ApiException(401, 'unauthorized', 'the session is over');
 
@@ -517,6 +543,9 @@ class Api {
 
   // ------------------------------------------------------------------- auth
 
+  /// When the last code asked for stops working, if the server said.
+  DateTime? otpExpiresAt;
+
   Future<String?> requestOtp(String phone) async {
     final body = _map(
       await _call(
@@ -526,6 +555,7 @@ class Api {
         anonymous: true,
       ),
     );
+    otpExpiresAt = DateTime.tryParse(body['expires_at'] as String? ?? '');
     return body['dev_code'] as String?;
   }
 
@@ -601,6 +631,17 @@ class Api {
     }
   }
 
+  /// The home signs for a position. Two decimals, about a kilometre: the
+  /// radius is 15 km, and a query string ends up in logs.
+  Future<List<PopularPlace>> popularPlaces(double lat, double lon) async {
+    final body = _map(await _call('GET',
+        '/v1/places/popular?lat=${lat.toStringAsFixed(2)}&lon=${lon.toStringAsFixed(2)}'));
+    return [
+      for (final p in body['places'] as List? ?? const [])
+        PopularPlace.fromJson((p as Map).cast<String, dynamic>()),
+    ];
+  }
+
   /// The SMS code that deletes the account, when the server is in dev mode.
   Future<String?> requestDeleteCode() async {
     final body = _map(await _call('POST', '/v1/me/delete-code'));
@@ -609,6 +650,84 @@ class Api {
 
   Future<void> deleteAccount(String code) async {
     await _call('DELETE', '/v1/me', body: {'code': code});
+  }
+
+  // ------------------------------------------------------- google and apple
+
+  /// A session (`access_token`, stored here) or, for somebody new, a
+  /// `signup_token`. See docs/plan/signin-contract.md.
+  Future<Map<String, dynamic>> signInWithIdentity(
+    String provider,
+    String identityToken,
+  ) async {
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/identity/$provider',
+        body: {'identity_token': identityToken},
+        anonymous: true,
+      ),
+    );
+    await _startSession(body);
+    return body;
+  }
+
+  Future<void> completeIdentitySignup({
+    required String signupToken,
+    required String name,
+    required String homePlaceId,
+    required String dateOfBirth,
+    String? inviteCode,
+  }) async {
+    final body = _map(
+      await _call(
+        'POST',
+        '/v1/auth/identity/signup/complete',
+        body: {
+          'signup_token': signupToken,
+          'name': name,
+          'home_place_id': homePlaceId,
+          'date_of_birth': dateOfBirth,
+          'invite_code': ?inviteCode,
+        },
+        anonymous: true,
+      ),
+    );
+    await _startSession(body);
+  }
+
+  Future<void> _startSession(Map<String, dynamic> body) async {
+    final access = body['access_token'] as String?;
+    final refresh = body['refresh_token'] as String?;
+    if (access == null || refresh == null) return;
+    await _settled();
+    _session++;
+    await tokens.write(access, refresh);
+  }
+
+  Future<void> linkIdentity(String provider, String identityToken) async {
+    await _call(
+      'POST',
+      '/v1/me/identities/$provider',
+      body: {'identity_token': identityToken},
+    );
+  }
+
+  /// The number to be called on; null removes it.
+  Future<void> setContactPhone(String? phone) async {
+    await _call('PUT', '/v1/me/contact-phone', body: {'phone': phone});
+  }
+
+  /// Erasure for an account with no login phone.
+  Future<void> deleteAccountWithIdentity(
+    String provider,
+    String identityToken,
+  ) async {
+    await _call(
+      'DELETE',
+      '/v1/me',
+      body: {'provider': provider, 'identity_token': identityToken},
+    );
   }
 
   // --------------------------------------------------------------- blocking
@@ -663,12 +782,38 @@ class Api {
     String tripId, {
     required String rateeId,
     required int stars,
+    List<String> tags = const [],
   }) async {
     await _call(
       'POST',
       '/v1/trips/$tripId/rate',
-      body: {'stars': stars, 'ratee_id': rateeId},
+      body: {'stars': stars, 'ratee_id': rateeId, if (tags.isNotEmpty) 'tags': tags},
     );
+  }
+
+  // ---------------------------------------------------------------- money
+
+  /// What the caller's own car spends between two places, before sharing.
+  Future<TripCost> myTripCost(Place origin, Place destination) async {
+    final body = _map(await _call('POST', '/v1/estimates', body: {
+      'origin_lon': origin.lon,
+      'origin_lat': origin.lat,
+      'destination_lon': destination.lon,
+      'destination_lat': destination.lat,
+      'my_car': true,
+    }));
+    return TripCost(
+      fuelCents: (body['fuel_total_cents'] as num).toInt(),
+      tollCents: (body['toll_total_cents'] as num).toInt(),
+    );
+  }
+
+  Future<PaymentHandles> payment() async =>
+      PaymentHandles.fromJson(_map(await _call('GET', '/v1/me/payment')));
+
+  Future<void> setPayment({required String revolutTag, required String irisPhone}) async {
+    await _call('PUT', '/v1/me/payment',
+        body: {'revolut_tag': revolutTag, 'iris_phone': irisPhone});
   }
 
   Future<void> cancelBooking(String bookingId) async {
@@ -689,6 +834,10 @@ class Api {
   Future<void> setNudge(String id, bool on) async {
     await _call('PUT', '/v1/me/routes/$id/nudge', body: {'on': on});
   }
+
+  /// The public link of one of the caller's routes, made on first use.
+  Future<String> shareRoute(String id) async =>
+      _map(await _call('POST', '/v1/me/routes/$id/share'))['url'] as String;
 
   Future<void> retireRoute(String id) async {
     await _call('DELETE', '/v1/me/routes/$id');
@@ -789,6 +938,15 @@ class Api {
   Future<PendingAsk> ask(String id) async =>
       PendingAsk.fromJson(_map(await _call('GET', '/v1/asks/$id')));
 
+  /// Who is waiting for an answer from this driver.
+  Future<List<PendingAsk>> pendingAsks() async {
+    final body = _map(await _call('GET', '/v1/asks/pending'));
+    return [
+      for (final a in body['asks'] as List? ?? const [])
+        PendingAsk.fromJson((a as Map).cast<String, dynamic>()),
+    ];
+  }
+
   Future<String> acceptAsk(String id) async {
     final body = _map(await _call('POST', '/v1/asks/$id/accept'));
     return body['booking_id'] as String? ?? '';
@@ -796,6 +954,27 @@ class Api {
 
   Future<void> declineAsk(String id) async {
     await _call('POST', '/v1/asks/$id/decline');
+  }
+
+  /// The known stops of the settlement a point is in.
+  Future<List<MeetingSpot>> meetingSpotsNear({required double lon, required double lat}) async {
+    final near = _map(await _call('POST', '/v1/places/near', body: {'lon': lon, 'lat': lat}));
+    final place = Place.fromJson(_map(near['place']));
+    final body = await _call('GET', '/v1/places/points?place=${Uri.encodeQueryComponent(place.id)}');
+    return [for (final p in _list(body, 'points')) MeetingSpot.fromJson(p)];
+  }
+
+  Future<void> proposePoint(String askId, MeetingSpot spot) async {
+    await _call('POST', '/v1/asks/$askId/proposal',
+        body: {'lon': spot.lon, 'lat': spot.lat, 'label': spot.name});
+  }
+
+  Future<void> acceptPoint(String requestId, String proposalId) async {
+    await _call('POST', '/v1/requests/$requestId/proposal/accept', body: {'proposal_id': proposalId});
+  }
+
+  Future<void> rejectPoint(String requestId) async {
+    await _call('DELETE', '/v1/requests/$requestId/proposal');
   }
 
   // --------------------------------------------------------------- requests
@@ -809,31 +988,111 @@ class Api {
     return [for (final p in _list(body, 'places')) Place.fromJson(p)];
   }
 
-  Future<CreateRequestResult> createRequest({
-    required Place origin,
-    required Place destination,
-    required DateTime windowStart,
-    required DateTime windowEnd,
-    required int seats,
+  /// The cars that could take [journey], asking nobody.
+  Future<({List<CarOption> cars, Wider? wider})> options(JourneyQuery journey) async {
+    final body = await _call('POST', '/v1/options', body: journey.toJson());
+    final wider = body is Map ? body['wider'] : null;
+    return (
+      cars: [for (final o in _list(body, 'options')) CarOption.fromJson(o)],
+      wider: wider is Map ? Wider.fromJson(wider.cast<String, dynamic>()) : null,
+    );
+  }
+
+  // ------------------------------------------------------------ the circle
+
+  /// The page a group's link and QR open.
+  String groupLink(String code) => '$_base/j/$code';
+  Future<Privacy> privacy() async =>
+      Privacy.fromJson(_map(await _call('GET', '/v1/me/privacy')));
+
+  /// Only the fields named change.
+  Future<Privacy> setPrivacy(Map<String, dynamic> change) async =>
+      Privacy.fromJson(_map(await _call('PUT', '/v1/me/privacy', body: change)));
+
+  /// Gender and women-only live on the profile.
+  Future<Me> updateProfile(Map<String, dynamic> change) async =>
+      Me.fromJson(_map(await _call('PATCH', '/v1/me', body: change)));
+
+  Future<void> setFavorite(String userId, {required bool on}) async {
+    await _call(on ? 'PUT' : 'DELETE', '/v1/me/favorites/$userId');
+  }
+
+  Future<Set<String>> favoriteIds() async => {
+    for (final f in _list(await _call('GET', '/v1/me/favorites'), 'favorites'))
+      f['id'] as String,
+  };
+
+  Future<List<TravelPref>> travelPrefs() async => [
+    for (final p in _list(await _call('GET', '/v1/me/travel-prefs'), 'prefs'))
+      TravelPref.fromJson(p),
+  ];
+
+  /// The whole list: a topic left out is forgotten.
+  Future<void> setTravelPrefs(List<TravelPref> prefs) async {
+    await _call('PUT', '/v1/me/travel-prefs',
+        body: {'prefs': [for (final p in prefs) p.toJson()]});
+  }
+
+  /// [path] is `routes/{id}` or `requests/{id}`.
+  Future<Audience> audience(String path) async =>
+      Audience.fromJson(_map(await _call('GET', '/v1/$path/announce')));
+
+  Future<void> announce(String path,
+      {required bool favorites, required List<String> groupIds}) async {
+    await _call('POST', '/v1/$path/announce',
+        body: {'favorites': favorites, 'group_ids': groupIds});
+  }
+
+  Future<List<Group>> myGroups() async => [
+    for (final g in _list(await _call('GET', '/v1/groups/mine'), 'groups'))
+      Group.fromJson(g),
+  ];
+
+  Future<Group> createGroup(String name) async => Group.fromJson(
+      _map(await _call('POST', '/v1/groups', body: {'name': name})));
+
+  Future<Group> joinGroup(String code) async => Group.fromJson(
+      _map(await _call('POST', '/v1/groups/join', body: {'code': code})));
+
+  Future<void> leaveGroup(String id) async {
+    await _call('DELETE', '/v1/groups/$id/membership');
+  }
+
+  Future<void> muteGroup(String id, {required bool muted}) async {
+    await _call('PUT', '/v1/groups/$id/mute', body: {'muted': muted});
+  }
+
+  /// Asks for a seat. [preferOccurrenceId] is the car picked from the options:
+  /// it is asked first, not alone.
+  Future<CreateRequestResult> createRequest(
+    JourneyQuery journey, {
+    String? preferOccurrenceId,
   }) async {
     final body = _map(
       await _call(
         'POST',
         '/v1/requests',
         body: {
-          'origin_lon': origin.lon,
-          'origin_lat': origin.lat,
-          'destination_lon': destination.lon,
-          'destination_lat': destination.lat,
-          'origin_label': origin.name,
-          'destination_label': destination.name,
-          'window_start': windowStart.toUtc().toIso8601String(),
-          'window_end': windowEnd.toUtc().toIso8601String(),
-          'seats': seats,
+          ...journey.toJson(),
+          if (journey.things.wheelchair) 'wheelchair': true,
+          'prefer_occurrence_id': ?preferOccurrenceId,
         },
       ),
     );
     return CreateRequestResult.fromJson(body);
+  }
+
+  Future<Pet?> pet() async {
+    final pet = _map(await _call('GET', '/v1/me/pet'))['pet'];
+    return pet is Map<String, dynamic> ? Pet.fromJson(pet) : null;
+  }
+
+  Future<void> savePet(Pet pet) async {
+    await _call('PUT', '/v1/me/pet', body: pet.toJson());
+  }
+
+  Future<void> deletePet() async {
+    await _call('DELETE', '/v1/me/pet');
   }
 
   Future<List<OpenRequest>> myRequests() async {

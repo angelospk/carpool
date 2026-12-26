@@ -88,8 +88,8 @@ void main() {
     expect(find.text('Δες το σημείο'), findsOneWidget);
     expect(find.text('Μήνυμα'), findsOneWidget);
     expect(find.text('Ακύρωση'), findsOneWidget);
-    expect(find.text('ΚΙ ΑΛΛΗ ΔΙΑΔΡΟΜΗ;'), findsOneWidget);
-    expect(find.text('Πού πάμε αύριο;'), findsNothing);
+    expect(find.text('Θέλω θέση'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsNothing);
   });
 
   testWidgets('a driver card shows the next pickup time and calls it a pickup', (tester) async {
@@ -132,7 +132,7 @@ void main() {
     await refresh(tester, h.key);
     expect(find.text('Έχεις θέση'), findsNothing);
     expect(find.text('Λιμάνι'), findsNothing);
-    expect(find.text('Πού πάμε αύριο;'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsOneWidget);
     expect(find.text('Θέλω θέση'), findsOneWidget);
     expect(find.text('Έχω θέση'), findsOneWidget);
   });
@@ -141,7 +141,7 @@ void main() {
     final h = await open(tester, const Fail(500, 'internal'));
     expect(find.text('Δεν ενημερώθηκε'), findsOneWidget);
     expect(find.text('Δοκίμασε ξανά'), findsOneWidget);
-    expect(find.text('Πού πάμε αύριο;'), findsNothing, reason: 'a failure is not an empty day');
+    expect(find.text('Πού πας;'), findsNothing, reason: 'a failure is not an empty day');
 
     h.routes[homeKey] = homeBookedJson;
     await tester.tap(find.text('Δοκίμασε ξανά'));
@@ -202,7 +202,7 @@ void main() {
       'GET /v1/requests/mine': {'requests': <Object>[]},
       'GET /v1/trips/past': {'trips': <Object>[]},
     });
-    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.tap(find.text('Διαδρομές'));
     await tester.pumpAndSettle();
     expect(find.byType(JourneysScreen), findsOneWidget);
     expect(h.calls, contains('GET /v1/trips/past'));
@@ -216,7 +216,7 @@ void main() {
       'GET /v1/requests/mine': {'requests': <Object>[]},
       'GET /v1/trips/past': {'trips': <Object>[]},
     });
-    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.tap(find.text('Διαδρομές'));
     await tester.pumpAndSettle();
     expect(count(h.calls, 'GET /v1/trips/past'), 1);
     final state = tester.state(find.byType(JourneysScreen));
@@ -228,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.tap(find.text('Διαδρομές'));
     await tester.pumpAndSettle();
     expect(
       count(h.calls, 'GET /v1/trips/past'),
@@ -245,6 +245,8 @@ void main() {
   testWidgets('cancelling a booked seat asks first, then frees it and reads again', (tester) async {
     final h = await open(tester, homeBookedJson);
     h.routes['DELETE /v1/bookings/22222222-2222-4222-8222-222222222222'] = const NoContent();
+    await tester.ensureVisible(find.text('Ακύρωση'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ακύρωση'));
     await tester.pumpAndSettle();
     expect(find.text('Η θέση σου επιστρέφει και ο/η Μαρία θα ειδοποιηθεί.'), findsOneWidget);
@@ -253,7 +255,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Δεν θα έρθω')));
     await tester.pumpAndSettle();
     expect(h.calls, contains('DELETE /v1/bookings/22222222-2222-4222-8222-222222222222'));
-    expect(find.text('Πού πάμε αύριο;'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsOneWidget);
   });
 
   testWidgets('an older answer landing late does not replace a newer one', (tester) async {
@@ -315,5 +317,35 @@ void main() {
         });
       }
     }
+  });
+
+  testWidgets('a sign names a place; the month count only when the server sends one', (tester) async {
+    await bigPhone(tester);
+    final fake = fakeApi({
+      'GET /v1/home': {
+        'server_time': '2026-09-29T21:00:00+03:00',
+        'user': {'id': 'u1', 'name': 'Άννα'},
+        'next_trip': null, 'pending_actions': [], 'open_request': null, 'recent_routes': [],
+      },
+      'GET /v1/places/popular': {
+        'places': [
+          {'label': 'Κομοτηνή', 'lat': 41.1, 'lon': 25.4, 'km': 65, 'rides_last_month': 12},
+          {'label': 'Θεσσαλονίκη', 'lat': 40.6, 'lon': 22.9, 'km': 340, 'rides_last_month': null},
+        ],
+      },
+    });
+    await tester.pumpWidget(scaledApp(HomeScreen(
+      api: fake.api,
+      locate: () async => (lat: 40.8491234, lon: 25.8743999),
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Κομοτηνή'), findsOneWidget);
+    expect(find.text('Komotini'), findsOneWidget);
+    expect(find.text('12 ταξίδια/μήνα'), findsOneWidget);
+    // About a kilometre is enough for the signs: the exact spot stays on the phone.
+    expect(fake.queries['GET /v1/places/popular'], 'lat=40.85&lon=25.87');
+    expect(find.text('Θεσσαλονίκη'), findsOneWidget);
+    expect(find.textContaining('ταξίδια/μήνα'), findsOneWidget);
   });
 }

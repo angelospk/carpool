@@ -23,11 +23,11 @@ void main() {
     e.backend.requiredInvite = 'AB12CD';
     await e.startSignedOut();
 
-    await waitFor(t, find.text('Ο αριθμός σου'));
+    await tapOn(t, find.text('Ξεκίνα'));
     await typeInto(t, find.byType(TextField), '6900000001');
     await dismissKeyboard(t);
-    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
-    await waitFor(t, find.text('Ο κωδικός'));
+    await tapOn(t, buttonWithText('Στείλε κωδικό'));
+    await waitFor(t, find.text('Γράψε τον κωδικό'));
     expect(
       t.widget<TextField>(find.byType(TextField)).controller!.text,
       '123456',
@@ -35,14 +35,14 @@ void main() {
     );
     await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
 
-    await waitFor(t, find.text('Πες μας λίγα για σένα'));
+    await waitFor(t, find.text('Πώς σε λένε;'));
     await typeInto(t, find.byType(TextField).first, 'Ελένη Τεστ');
     await dismissKeyboard(t);
-    await tapOn(t, find.text('Αναζήτηση'));
+    await tapOn(t, find.text('Πόλη ή χωριό'));
     await pickPlace(t, typed: 'Φερ', name: 'Φέρες');
     await waitFor(t, find.text('Φέρες · Έβρος'));
 
-    await scrollAndTap(t, find.text('Διάλεξε'));
+    await scrollAndTap(t, find.text('Ημερομηνία γέννησης, δεν φαίνεται πουθενά'));
     await waitFor(t, find.text('ΟΚ'));
     await tapOn(t, find.text('ΟΚ'));
     await dismissKeyboard(t);
@@ -51,14 +51,14 @@ void main() {
     await bringIntoView(t, invite);
     await typeInto(t, invite, 'ab12cd');
     await dismissKeyboard(t);
-    await scrollAndTap(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
+    await scrollAndTap(t, buttonWithText('Έτοιμο'));
 
     await waitFor(t, find.text('Θέλω θέση'));
     expect(e.backend.usersByPhone['+306900000001']?.name, 'Ελένη Τεστ');
     expect(e.backend.usersByPhone['+306900000001']?.homePlaceId, 'pl-feres');
 
     // Sign out through the profile, then sign in again: wrong code first.
-    await openTab(t, 'Προφίλ');
+    await openTab(t, 'Εγώ');
     await waitFor(t, find.text('Το προφίλ σου'));
     await scrollAndTap(t, find.text('Αποσύνδεση'));
     await waitFor(t, find.byType(AlertDialog));
@@ -69,12 +69,12 @@ void main() {
         matching: find.widgetWithText(FilledButton, 'Αποσύνδεση'),
       ),
     );
-    await waitFor(t, find.text('Ο αριθμός σου'));
+    await tapOn(t, find.text('Έχω λογαριασμό'));
 
     await typeInto(t, find.byType(TextField), '6900000001');
     await dismissKeyboard(t);
-    await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
-    await waitFor(t, find.text('Ο κωδικός'));
+    await tapOn(t, buttonWithText('Στείλε κωδικό'));
+    await waitFor(t, find.text('Γράψε τον κωδικό'));
     await typeInto(t, find.byType(TextField), '000000');
     await dismissKeyboard(t);
     await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
@@ -89,7 +89,31 @@ void main() {
     await idle(t, const Duration(milliseconds: 300));
     await tapOn(t, find.widgetWithText(FilledButton, 'Συνέχεια'));
     await waitFor(t, find.text('Θέλω θέση'));
-    expect(find.text('Ελένη'), findsWidgets);
+    await openTab(t, 'Εγώ');
+    await waitFor(t, find.textContaining('Ελένη'));
+
+    // Sign out again, and come in as somebody new through Google.
+    await scrollAndTap(t, find.text('Αποσύνδεση'));
+    await waitFor(t, find.byType(AlertDialog));
+    await tapOn(
+      t,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Αποσύνδεση'),
+      ),
+    );
+    await tapOn(t, find.text('Ξεκίνα'));
+    await dismissKeyboard(t);
+    await scrollAndTap(t, buttonWithText('Google'));
+    await waitFor(t, find.text('Πώς σε λένε;'));
+    await typeInto(t, find.byType(TextField).first, 'Μαρία Τεστ');
+    await dismissKeyboard(t);
+    await tapOn(t, find.text('Πόλη ή χωριό'));
+    await pickPlace(t, typed: 'Φερ', name: 'Φέρες');
+    await scrollAndTap(t, find.text('Ημερομηνία γέννησης, δεν φαίνεται πουθενά'));
+    await tapOn(t, find.text('ΟΚ'));
+    await scrollAndTap(t, buttonWithText('Έτοιμο'));
+    await waitFor(t, find.text('Θέλω θέση'));
 
     expectNoMissing(e.net);
     await endFilm(t);

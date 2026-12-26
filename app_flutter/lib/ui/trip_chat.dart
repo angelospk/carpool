@@ -5,7 +5,9 @@ import 'package:flutter/material.dart' hide Ink;
 import '../core/athens_time.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'road/widgets.dart';
 import 'theme.dart';
+import 'trip/chat_extras.dart';
 
 /// The chat of one trip: what was said, and a box to say more.
 ///
@@ -18,7 +20,11 @@ class TripChat extends StatefulWidget {
     required this.tripId,
     required this.myId,
     this.poll = const Duration(seconds: 10),
+    this.beforeComposer,
   });
+
+  /// What sits between the messages and the box.
+  final Widget? beforeComposer;
 
   final Api api;
   final String tripId;
@@ -117,8 +123,9 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
     return all;
   }
 
-  Future<void> _send() async {
-    final text = _draft.text.trim();
+  /// Sends [quick], or what is in the box.
+  Future<void> _send([String? quick]) async {
+    final text = quick ?? _draft.text.trim();
     if (text.isEmpty || _sending) return;
     setState(() {
       _sending = true;
@@ -129,7 +136,7 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _messages = _merge(_messages, [sent]);
-        _draft.clear();
+        if (quick == null) _draft.clear();
         _error = null;
       });
     } catch (_) {
@@ -179,6 +186,17 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
         if (!_loaded) const _ChatState(message: 'Φόρτωση…'),
         for (final message in _messages) _bubble(message),
         const SizedBox(height: 6),
+        ?widget.beforeComposer,
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final reply in quickReplies)
+              RoadChip(reply, on: false, onTap: _sending ? null : () => _send(reply)),
+          ],
+        ),
+        const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
@@ -247,7 +265,7 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
           borderRadius: BorderRadius.circular(Ink.radiusControl),
         ),
       ),
-      onPressed: canSend ? _send : null,
+      onPressed: canSend ? () => _send() : null,
       child: const Text('Στείλε'),
     );
   }

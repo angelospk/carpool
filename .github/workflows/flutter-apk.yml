@@ -1,11 +1,10 @@
 # Builds the Flutter app (app_flutter/) on every push that touches it: analyze,
 # test, then a signed release APK against the public API, kept as a workflow
-# artifact for 14 days. It installs next to the Expo app (gr.carpool.app.flutter),
-# so both can sit on one phone during the two-phone test.
+# artifact for 14 days. A build of master is also published on the VM, where
+# https://carpool.haroldpoi.dev/get serves the newest one.
 #
 # Also runs the Flutter E2E smoke subset on an Android emulator on every PR/push
-# (the full integration_test suite runs nightly), and checks that the Expo app
-# in app/ still passes its own check on the shared API while the two coexist.
+# (the full integration_test suite runs nightly).
 name: flutter-apk
 
 on:
@@ -24,7 +23,8 @@ on:
     - cron: "0 2 * * *"
 
 concurrency:
-  group: flutter-apk-${{ github.ref }}
+  # By event too, so that the nightly run never cancels a publish from master.
+  group: flutter-apk-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -66,8 +66,9 @@ jobs:
             echo "no GOOGLE_SERVICES_JSON_B64 secret: this APK has push notifications off"
           fi
 
-      # The same key as the Expo app. A pull request from a fork has no
-      # secrets and gets a debug-signed APK instead.
+      # Our own release key: an APK signed by any other key cannot update an
+      # installed one. A pull request from a fork has no secrets and gets a
+      # debug-signed APK instead.
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -103,6 +104,22 @@ jobs:
           path: app_flutter/out/*.apk
           retention-days: 14
 
+      # Only an APK signed with our key goes out, so a master build without the
+      # key fails here instead of publishing a debug-signed one.
+      - name: Publish to the VM
+        if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          SSH_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          [ -n "$CARPOOL_KEY_PROPERTIES" ] || { echo "no signing key: not publishing" >&2; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "deploy@${HOST}" "apk $((100000 + GITHUB_RUN_NUMBER))" \
+            < "out/carpool-flutter-${GITHUB_RUN_NUMBER}.apk"
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -113,6 +130,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -125,6 +143,17 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
+
+      # The wrapper downloads Gradle from GitHub, which sometimes answers 403
+      # for a few minutes. Built here, outside the emulator's clock, with retries.
+      - name: Build once, with retries
+        working-directory: app_flutter
+        run: |
+          for i in 1 2 3 4 5; do
+            flutter build apk --debug --target-platform android-x64 && exit 0
+            sleep $((i * 60))
+          done
+          exit 1
 
       - name: Enable KVM
         run: |
@@ -146,23 +175,3 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
           script: |
             cd app_flutter && if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then ./tool/e2e.sh; else E2E_SMOKE=1 ./tool/e2e.sh; fi
-
-  expo-compat:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      - name: Install the Expo app
-        working-directory: app
-        run: npm ci --legacy-peer-deps
-
-      - name: Expo typecheck and tests on the shared API
-        working-directory: app
-        run: npm run check

@@ -1,7 +1,7 @@
 import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/platform/deep_links.dart';
 import 'package:carpool/platform/push.dart';
-import 'package:carpool/ui/auth_screens.dart';
+import 'package:carpool/ui/auth/phone_screen.dart';
 import 'package:carpool/ui/home_screen.dart';
 import 'package:carpool/ui/publish_screen.dart';
 import 'package:carpool/ui/search_screen.dart';
@@ -170,7 +170,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(
           tester
-              .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+              .widget<ListView>(find.byType(ListView))
               .keyboardDismissBehavior,
           ScrollViewKeyboardDismissBehavior.onDrag,
         );

@@ -86,7 +86,7 @@ func (s *Service) Alternatives(
 		if s.router != nil {
 			_, _, _, err := s.evaluate(ctx, c, req)
 			if errors.Is(err, match.ErrPartyCapReached) || errors.Is(err, geo.ErrNoRoute) ||
-				errors.Is(err, match.ErrNoViableInsertion) {
+				errors.Is(err, match.ErrNoViableInsertion) || errors.Is(err, errOverBudget) || errors.Is(err, errLate) {
 				continue
 			}
 			if err != nil {
@@ -132,15 +132,18 @@ func (s *Service) Alternatives(
 // asking the next driver and listing who could be asked cannot drift apart.
 func (s *Service) grossQuery(req request) match.GrossQuery {
 	return match.GrossQuery{
-		Origin:       match.Point{Lon: req.Origin.Lon, Lat: req.Origin.Lat},
-		Destination:  match.Point{Lon: req.Destination.Lon, Lat: req.Destination.Lat},
-		WindowStart:  req.WindowStart,
-		WindowEnd:    req.WindowEnd,
-		Seats:        req.Seats,
-		Luggage:      req.Luggage,
-		LuggageCount: req.LuggageCount,
-		RequestKm:    req.RequestKm,
-		PassengerID:  req.PassengerID,
+		Origin:        match.Point{Lon: req.Origin.Lon, Lat: req.Origin.Lat},
+		Destination:   match.Point{Lon: req.Destination.Lon, Lat: req.Destination.Lat},
+		WindowStart:   req.WindowStart,
+		WindowEnd:     req.WindowEnd,
+		Seats:         req.Seats,
+		Luggage:       req.Luggage,
+		Pet:           req.Pet,
+		LatestArrival: req.LatestArrival,
+		Visibility:    req.Visibility,
+		LuggageCount:  req.LuggageCount,
+		RequestKm:     req.RequestKm,
+		PassengerID:   req.PassengerID,
 		// Both of these used to be applied to the results of this call. The
 		// gross stage limits its candidates in SQL, so filtering afterwards
 		// discards rows that had already displaced the ones being looked for.

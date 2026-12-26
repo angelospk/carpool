@@ -5,6 +5,7 @@ import '../data/models.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
+import 'appearance.dart';
 
 /// Everybody the caller has blocked, and the way back.
 class BlockedScreen extends StatefulWidget {
@@ -66,7 +67,9 @@ class _BlockedScreenState extends State<BlockedScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Αποκλεισμένοι')),
       body: SafeArea(

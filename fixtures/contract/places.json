@@ -1,0 +1,73 @@
+{
+  "places": [
+    {
+      "area": "Περιφερειακή Ενότητα Έβρου",
+      "area_en": "Evros Regional Unit",
+      "id": "node/139260653",
+      "kind": "town",
+      "lat": 40.894191,
+      "lon": 26.174071,
+      "name": "Φέρες",
+      "name_en": "Feres"
+    },
+    {
+      "area": "Περιφερειακή Ενότητα Έβρου",
+      "area_en": "Evros Regional Unit",
+      "id": "node/13621785438",
+      "kind": "village",
+      "lat": 41.545728,
+      "lon": 26.235557,
+      "name": "Νεφέλη",
+      "name_en": "Nefeli"
+    },
+    {
+      "area": "Ρόδου",
+      "area_en": "Municipality of Rhodes",
+      "id": "node/273447936",
+      "kind": "village",
+      "lat": 36.166801,
+      "lon": 28.093687,
+      "name": "Χαράκι",
+      "name_en": "Charaki"
+    },
+    {
+      "area": "Περιφερειακή Ενότητα Λασιθίου",
+      "area_en": "Lasithi Regional Unit",
+      "id": "node/272289884",
+      "kind": "hamlet",
+      "lat": 35.019921,
+      "lon": 25.857797,
+      "name": "Φέρμα",
+      "name_en": "Ferma"
+    },
+    {
+      "area": "Τήνου",
+      "area_en": "Municipality of Tinos",
+      "id": "node/1847070465",
+      "kind": "hamlet",
+      "lat": 37.555023,
+      "lon": 25.227844,
+      "name": "Φερό Χωριό"
+    },
+    {
+      "area": "Περιφερειακή Ενότητα Κεφαλληνίας",
+      "area_en": "Kefallonia Regional Unit",
+      "id": "node/1770625703",
+      "kind": "hamlet",
+      "lat": 38.318413,
+      "lon": 20.569189,
+      "name": "Φερεντινάτα",
+      "name_en": "Ferentinata"
+    },
+    {
+      "area": "Περιφερειακή Ενότητα Μαγνησίας",
+      "area_en": "Regional Unit of Magnesia",
+      "id": "node/297389206",
+      "kind": "village",
+      "lat": 39.369353,
+      "lon": 22.777162,
+      "name": "Άγιος Γεώργιος Φερών",
+      "name_en": "Agios Georgios Feron"
+    }
+  ]
+}

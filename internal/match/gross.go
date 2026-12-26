@@ -18,6 +18,12 @@ import (
 // costs OSRM calls in the fine stage, so this bound is what keeps fan-out sane.
 const maxCandidates = 20
 
+// MaxNotifyRadiusM is the widest a driver's notify radius can be, in metres:
+// the CHECK on driver_profiles.notify_radius_km. A search filters on this
+// constant first, so the spatial index is read once, and on the driver's own
+// radius after. A radius read from the joined row probes the index per driver.
+const MaxNotifyRadiusM = "3000"
+
 // Point is a WGS84 coordinate.
 type Point struct {
 	Lon float64
@@ -66,6 +72,13 @@ type GrossQuery struct {
 	// rather than the database's so that the filter and the code that acts on it
 	// agree about the time, which is also what lets a test move it.
 	Now time.Time
+	// Pet says an animal comes along: a driver who takes none is left out.
+	Pet bool
+	// LatestArrival, when set, leaves out a car that gets to the drop-off later.
+	LatestArrival *time.Time
+	// Visibility is what this search says differently from the passenger's
+	// profile about who it reaches.
+	Visibility *domain.Visibility
 }
 
 // Candidate is an occurrence that survived the gross filter.
@@ -99,19 +112,20 @@ type Candidate struct {
 // exceptAsk leaves one offer out (the one being accepted); "NULL" for none.
 func PassengerHolds(occurrence, passenger, now, exceptAsk string) string {
 	o := occurrence
+	// Start from what the passenger holds, not from every occurrence: asked
+	// once per candidate, the other direction reads the whole table each time.
 	return `EXISTS (
-	        SELECT 1 FROM trip_occurrences ho
+	        SELECT 1 FROM (
+	          SELECT hb.occurrence_id FROM bookings hb
+	           WHERE hb.passenger_id = ` + passenger + ` AND hb.status = 'confirmed'
+	          UNION ALL
+	          SELECT ha.occurrence_id FROM ride_requests hr JOIN asks ha ON ha.request_id = hr.id
+	           WHERE hr.passenger_id = ` + passenger + `
+	             AND ha.status = 'pending' AND ha.expires_at > ` + now + `
+	             AND ha.id IS DISTINCT FROM ` + exceptAsk + `) held
+	        JOIN trip_occurrences ho ON ho.id = held.occurrence_id
 	        WHERE ho.depart_earliest < ` + o + `.depart_latest + ` + o + `.route_min * interval '1 minute'
-	          AND ` + o + `.depart_earliest < ho.depart_latest + ho.route_min * interval '1 minute'
-	          AND (EXISTS (
-	                 SELECT 1 FROM bookings hb
-	                 WHERE hb.occurrence_id = ho.id AND hb.passenger_id = ` + passenger + `
-	                   AND hb.status = 'confirmed')
-	               OR EXISTS (
-	                 SELECT 1 FROM asks ha JOIN ride_requests hr ON hr.id = ha.request_id
-	                 WHERE ha.occurrence_id = ho.id AND hr.passenger_id = ` + passenger + `
-	                   AND ha.status = 'pending' AND ha.expires_at > ` + now + `
-	                   AND ha.id IS DISTINCT FROM ` + exceptAsk + `)))`
+	          AND ` + o + `.depart_earliest < ho.depart_latest + ho.route_min * interval '1 minute')`
 }
 
 // PassengerLockSQL serialises everything that gives one passenger a seat or an
@@ -273,7 +287,12 @@ var driveFromAt, driveFromF = DriveFrom("o", "$13")
 // explicit ordering predicate stays because it states the intent directly and
 // survives any future reformulation of the floor.
 var grossSQL = `
-WITH cand AS (
+WITH near AS MATERIALIZED (
+	SELECT id FROM trip_occurrences
+	 WHERE status = 'scheduled'
+	   AND ST_DWithin(route_geom::geography, $1::geography, ` + MaxNotifyRadiusM + `)
+	   AND ST_DWithin(route_geom::geography, $2::geography, ` + MaxNotifyRadiusM + `)
+), cand AS (
 	SELECT o.id                AS occurrence_id,
 	       t.driver_id         AS driver_id,
 	       o.route_geom        AS route_geom,
@@ -282,6 +301,7 @@ WITH cand AS (
 	       o.seats_free        AS seats_free,
 	       o.itinerary_version AS itinerary_version,
 	       d.notify_radius_km  AS notify_radius_km,
+	       o.depart_earliest   AS depart_earliest,
 	       o.allow_stops       AS allow_stops,
 	       o.detour_km         AS detour_km,
 	       o.detour_min        AS detour_min,
@@ -289,7 +309,8 @@ WITH cand AS (
 	       o.drive_detour_min  AS drive_detour_min,
 	       ` + driveFromAt + ` AS from_at,
 	       ` + driveFromF + ` AS from_f
-	FROM trip_occurrences o
+	FROM near
+	JOIN trip_occurrences o ON o.id = near.id
 	JOIN route_templates  t ON t.id = o.template_id
 	JOIN driver_profiles  d ON d.user_id = t.driver_id
 	-- Somebody who is suspended or gone is not a driver anybody can be sent to.
@@ -310,15 +331,7 @@ WITH cand AS (
 	  -- Excluded rather than ranked down. An ask a driver will certainly
 	  -- refuse costs them a notification and the passenger a wait, and the
 	  -- enum's own order is what "will certainly refuse" means.
-	  AND o.luggage >= $9::luggage_size
-	  -- And enough places for that many of them. Advisory only: what a search
-	  -- shows can be out of date by the time somebody acts on it, and the
-	  -- booking recomputes this under the occurrence lock. Here it stops the
-	  -- driver being asked about a boot that is already full.
-	  AND o.luggage_capacity - COALESCE((
-	        SELECT sum(b.luggage_count) FROM bookings b
-	        WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')
-	      ), 0) >= $10
+	  AND luggage_fits(o.id, $9::luggage_size, $10)
 	  -- A drive is held to DriveReady below instead, which compares the
 	  -- passenger's window with when the car reaches them. Comparing it with
 	  -- the departure would turn away everybody further down the road whose
@@ -350,11 +363,10 @@ WITH cand AS (
 	  -- Nor one that overlaps a trip the passenger already has a seat on or is
 	  -- being asked about. createAsk asks again under the passenger's lock.
 	  AND ($7::uuid IS NULL OR NOT ` + PassengerHolds("o", "$7::uuid", "$13", "NULL") + `)
-	  -- A passenger who asked for women drivers only is not offered anybody
-	  -- else. The profile showed the setting as on long before anything read
-	  -- it, which for a safety setting is worse than not having one.
-	  AND ($7::uuid IS NULL OR du.gender = 'female' OR NOT EXISTS (
-	        SELECT 1 FROM users pu WHERE pu.id = $7::uuid AND pu.women_only))
+	  -- The whole car, including already booked passengers, must satisfy every
+	  -- women-only preference. The same function is used at admission.
+	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id, $16::jsonb))
+	  AND pet_allowed(t.driver_id, $14::boolean)
 	  -- A route offered to one group is offered to its live members and nobody
 	  -- else. Without a passenger there is nobody to be a member, so it is not
 	  -- offered at all. Inside the filter for the same reason as the two below.
@@ -370,7 +382,7 @@ WITH cand AS (
 	  AND ($12::uuid IS NULL OR o.id = $12::uuid)
 ), located AS (
 	SELECT occurrence_id, driver_id, route_km, route_min, seats_free, itinerary_version,
-	       allow_stops, detour_km, detour_min, drive_set_at, drive_detour_min, from_at, from_f,
+	       allow_stops, detour_km, detour_min, drive_set_at, drive_detour_min, from_at, from_f, depart_earliest,
 	       ST_LineLocatePoint(route_geom, ST_ClosestPoint(route_geom, $1)) AS f_o,
 	       ST_LineLocatePoint(route_geom, ST_ClosestPoint(route_geom, $2)) AS f_d,
 	       ST_Distance(route_geom::geography, $1::geography) AS walk_m
@@ -386,6 +398,9 @@ WHERE f_o < f_d
   -- the scheduled window cannot express: the passenger is there first and is
   -- still there when it comes. Without a drive the window overlap above is all
   -- there is to go on, and it stays the whole test.
+  -- "Να φτάσω έως": where the driver's road puts the car at the drop-off.
+  AND ($15::timestamptz IS NULL
+       OR depart_earliest + f_d * route_min * interval '1 minute' <= $15::timestamptz)
   AND (drive_set_at IS NULL OR ` + DriveReady("from_at", "route_min", "(f_o - from_f)", "walk_m", "GREATEST($3, $13)", "$4", DriveLateBy("")) + `)
 ORDER BY (f_d - f_o) * route_km DESC, occurrence_id
 LIMIT $8
@@ -456,6 +471,9 @@ func grossArgs(q GrossQuery) []any {
 		request,                  // $11
 		q.Target,                 // $12
 		q.Now,                    // $13
+		q.Pet,                    // $14
+		q.LatestArrival,          // $15
+		q.Visibility,             // $16
 	}
 }
 

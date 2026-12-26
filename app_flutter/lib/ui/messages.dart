@@ -9,6 +9,16 @@ import '../data/api.dart';
 String failureText(Object error) {
   if (error is ApiException) {
     switch (error.code) {
+      case 'allies_only_needs_ally':
+        return 'Πρώτα πες ότι είσαι σύμμαχος, στο «Ταξιδεύω έτσι».';
+      case 'gender_conflicts_with_booking':
+        return 'Έχεις θέση σε αμάξι μόνο για γυναίκες. Ακύρωσέ την πρώτα.';
+      case 'code_not_usable':
+        return 'Αυτός ο κωδικός δεν ανοίγει καμία ομάδα.';
+      case 'too_many_attempts':
+        return 'Πολλοί λάθος κωδικοί. Δοκίμασε αύριο.';
+      case 'too_many_groups':
+        return 'Είσαι ήδη σε όσες ομάδες χωράει ένας άνθρωπος.';
       case 'invalid_code':
         return 'Λάθος ή ληγμένος κωδικός';
       case 'bad_code':
@@ -25,8 +35,22 @@ String failureText(Object error) {
         return 'Δεν βρήκα αυτόν τον οικισμό. Διάλεξε έναν από τη λίστα.';
       case 'underage':
         return 'Η εφαρμογή είναι για ενήλικες. Πρέπει να είσαι 18 ετών.';
+      case 'invalid_iris':
+        return 'Το IRIS θέλει ένα ελληνικό κινητό (69…).';
+      case 'invalid_revolut':
+        return 'Έλεγξε το Revolut tag σου.';
+      case 'invalid_price':
+        return 'Η τιμή πρέπει να είναι από 0,50 € έως 200 €.';
+      case 'invalid_budget':
+        return 'Έλεγξε το ποσό.';
       case 'invalid_birth_date':
-        return 'Χρειάζεται ημερομηνία γέννησης.';
+        return 'Η ημερομηνία γέννησης δεν είναι σωστή.';
+      case 'invalid_identity':
+        return 'Η σύνδεση δεν έγινε. Δοκίμασε ξανά.';
+      case 'identity_in_use':
+        return 'Αυτός ο λογαριασμός Google ή Apple χρησιμοποιείται ήδη.';
+      case 'signup_closed':
+        return 'Νέος λογαριασμός ανοίγει μόνο με Google ή Apple.';
       case 'invalid_name':
         return 'Αυτό το όνομα δεν μπορεί να χρησιμοποιηθεί.';
       case 'invite_required':
@@ -77,6 +101,8 @@ String failureText(Object error) {
         return 'Έχεις ήδη δημοσιεύσει αυτή τη διαδρομή.';
       case 'routing_failed':
         return 'Δεν βρήκα δρόμο. Δοκίμασε ξανά σε λίγο.';
+      case 'position_not_shared':
+        return 'Δεν μοιράζεται πού είναι.';
       case 'passengers_only':
         return 'Μόνο ο επιβάτης μοιράζεται τη διαδρομή.';
       default:

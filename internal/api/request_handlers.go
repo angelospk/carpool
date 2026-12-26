@@ -29,26 +29,15 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		OriginLon        float64   `json:"origin_lon"`
-		OriginLat        float64   `json:"origin_lat"`
-		DestinationLon   float64   `json:"destination_lon"`
-		DestinationLat   float64   `json:"destination_lat"`
-		OriginLabel      string    `json:"origin_label"`
-		DestinationLabel string    `json:"destination_label"`
-		WindowStart      time.Time `json:"window_start"`
-		WindowEnd        time.Time `json:"window_end"`
-		Seats            *int      `json:"seats"`
-		// Luggage is what they are bringing. Absent means a bag they can hold,
-		// which is most people; the one bringing skis is the one who will
-		// happily say so.
-		Luggage string `json:"luggage"`
-		// LuggageCount is how many of them. Absent means one when a size was
-		// given and none when it was not, so a client that has not been updated
-		// keeps meaning what it used to.
-		LuggageCount *int `json:"luggage_count"`
+		journeyBody
+		OriginLabel      string `json:"origin_label"`
+		DestinationLabel string `json:"destination_label"`
 		// AlternativeOf is the request this one is another day of: the same
 		// journey, "or else on Friday". Accepting any day withdraws the rest.
 		AlternativeOf *string `json:"alternative_of"`
+		// PreferOccurrenceID is the car picked from the options list.
+		PreferOccurrenceID *uuid.UUID `json:"prefer_occurrence_id"`
+		Wheelchair         bool       `json:"wheelchair"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -62,50 +51,11 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		alternativeOf = &id
 	}
-
-	seats, problem := seatsProblem(body.Seats, 1, maxPartySeats)
-	if problem != nil {
-		writeError(w, http.StatusBadRequest, problem.code, problem.message)
+	journey, ok := d.checkJourney(w, r, body.journeyBody)
+	if !ok {
 		return
 	}
-	luggage := domain.LuggageNone
-	if body.Luggage != "" {
-		parsed, err := domain.ParseLuggage(body.Luggage)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_luggage",
-				"that is not a luggage size this app knows")
-			return
-		}
-		luggage = parsed
-	}
-
-	// The pair has to agree: "none" is nothing, and nothing is "none". The
-	// schema refuses the other combinations, and a 500 from a CHECK is a worse
-	// way to learn it than a 400 that says so.
-	count := 1
-	if luggage == domain.LuggageNone {
-		count = 0
-	}
-	if body.LuggageCount != nil {
-		count = *body.LuggageCount
-	}
-	if (luggage == domain.LuggageNone) != (count == 0) || count < 0 || count > maxLuggageItems {
-		writeError(w, http.StatusBadRequest, "invalid_luggage",
-			"say how many items you are bringing, between one and four, or say you have none")
-		return
-	}
-	if !body.WindowStart.Before(body.WindowEnd) {
-		writeError(w, http.StatusBadRequest, "invalid_request", "window_start must precede window_end")
-		return
-	}
-	if problem := d.windowProblem(body.WindowStart, body.WindowEnd); problem != nil {
-		writeError(w, http.StatusBadRequest, problem.code, problem.message)
-		return
-	}
-	if problem := distanceProblem(body.OriginLon, body.OriginLat, body.DestinationLon, body.DestinationLat); problem != nil {
-		writeError(w, http.StatusBadRequest, problem.code, problem.message)
-		return
-	}
+	seats, luggage, count := journey.seats, journey.luggage, journey.count
 
 	// Both labels are what somebody else will read: on a trip card, and — since
 	// the demand count — aggregated into a line put in front of every driver in
@@ -122,37 +72,6 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request",
 			"the destination needs a name somebody can read")
 		return
-	}
-
-	// Both ends have to be in the country. Nothing narrower.
-	//
-	// This used to require one end inside the passenger's own prefecture, which
-	// was the pilot's geofence: the app served Έβρος, so a trip with neither end
-	// there was a trip the app could not match. With the whole country open that
-	// rule stops describing anything real — it refuses Θεσσαλονίκη → Αθήνα to
-	// somebody who lives in Ξάνθη, which is exactly the journey a carpool is
-	// for — and it quietly made a profile field into an authorisation boundary,
-	// which it was never designed to be.
-	//
-	// What is left is the honest limit: there is no map, no toll data and no
-	// routing outside Greece.
-	for _, end := range []struct {
-		what     string
-		lon, lat float64
-	}{
-		{"pickup", body.OriginLon, body.OriginLat},
-		{"destination", body.DestinationLon, body.DestinationLat},
-	} {
-		_, err := store.RegionAt(r.Context(), d.Pool, end.lon, end.lat)
-		if errors.Is(err, store.ErrOutsideGreece) {
-			writeError(w, http.StatusBadRequest, "outside_country",
-				"the "+end.what+" is outside Greece, which is as far as this app goes")
-			return
-		}
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "could not locate the trip")
-			return
-		}
 	}
 
 	// The same journey asked for twice is one request. A double tap or a retry
@@ -237,6 +156,11 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		   AND rr.status IN ('open', 'asking')
 		   AND rr.seats = $2
 		   AND rr.luggage = $9::luggage_size AND rr.luggage_count = $10
+		   AND rr.pet = $12 AND rr.wheelchair = $13
+		   AND rr.latest_arrival IS NOT DISTINCT FROM $14::timestamptz
+		   -- One narrowed differently is a different search.
+		   AND rr.visibility IS NOT DISTINCT FROM $15::jsonb
+		   AND rr.budget_eur IS NOT DISTINCT FROM $16::numeric(6,2)
 		   AND rr.window_start < $4 AND rr.window_end > $3
 		   -- One whose time has passed is over, whatever its status still says
 		   -- before the sweeper comes round.
@@ -248,6 +172,7 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		userID, seats, body.WindowStart, body.WindowEnd,
 		body.OriginLon, body.OriginLat, body.DestinationLon, body.DestinationLat,
 		string(luggage), count, d.now(),
+		body.Pet, body.Wheelchair, body.LatestArrival, body.Visibility.OrNil(), body.BudgetEUR,
 	).Scan(&existing.id, &existing.status, &existing.askID, &existing.root, &existing.linked)
 	switch {
 	case err == nil && root != nil && existing.root != *root:
@@ -275,6 +200,17 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		fallthrough
 	case err == nil:
+		// The same journey posted again with another car picked: that car is
+		// the one to try next. A question already on a driver's phone stands.
+		if body.PreferOccurrenceID != nil {
+			if _, err := tx.Exec(r.Context(), `
+				UPDATE ride_requests SET preferred_occurrence_id = $2
+				 WHERE id = $1 AND EXISTS (SELECT 1 FROM trip_occurrences WHERE id = $2)`,
+				existing.id, *body.PreferOccurrenceID); err != nil {
+				writeError(w, http.StatusInternalServerError, "internal", "could not save the request")
+				return
+			}
+		}
 		if err := tx.Commit(r.Context()); err != nil {
 			writeError(w, http.StatusInternalServerError, "internal", "could not check your open requests")
 			return
@@ -314,19 +250,40 @@ func (d Deps) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The car picked from the options has no room left: say so, instead of
+	// quietly asking somebody else. After the look for an existing request, so
+	// a retry of one that got through is still answered with it.
+	if body.PreferOccurrenceID != nil {
+		var full bool
+		if err := tx.QueryRow(r.Context(),
+			`SELECT EXISTS (SELECT 1 FROM trip_occurrences WHERE id = $1 AND seats_free < $2)`,
+			*body.PreferOccurrenceID, seats).Scan(&full); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not save the request")
+			return
+		}
+		if full {
+			writeError(w, http.StatusConflict, "no_seats", "the trip has no free seats left")
+			return
+		}
+	}
+
 	var requestID uuid.UUID
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO ride_requests (passenger_id, origin, destination, origin_label, destination_label,
 		                           window_start, window_end, seats, kind, status, luggage, luggage_count,
-		                           alternative_of)
+		                           alternative_of, pet, wheelchair, latest_arrival, preferred_occurrence_id, visibility, budget_eur)
 		VALUES ($1,
 		        ST_SetSRID(ST_MakePoint($2, $3), 4326),
 		        ST_SetSRID(ST_MakePoint($4, $5), 4326),
-		        $6, $7, $8, $9, $10, 'open', 'open', $11::luggage_size, $12, $13)
+		        $6, $7, $8, $9, $10, 'open', 'open', $11::luggage_size, $12, $13,
+		        $14, $15, $16,
+		        (SELECT id FROM trip_occurrences WHERE id = $17), $18, $19)
 		RETURNING id`,
 		userID, body.OriginLon, body.OriginLat, body.DestinationLon, body.DestinationLat,
 		originLabel, destinationLabel, body.WindowStart, body.WindowEnd, seats,
-		string(luggage), count, root).Scan(&requestID)
+		string(luggage), count, root,
+		body.Pet, body.Wheelchair, body.LatestArrival, body.PreferOccurrenceID,
+		body.Visibility.OrNil(), body.BudgetEUR).Scan(&requestID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "the request was rejected")
 		return
@@ -466,6 +423,20 @@ func (d Deps) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	body := d.requestStatusJSON(got)
+	asked, err := d.askedJSON(r, requestID)
+	if err != nil {
+		slog.Error("reading who was asked", "request", requestID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal", "could not read the request")
+		return
+	}
+	body["asked"] = asked
+	proposal, err := store.ProposalFor(r.Context(), d.Pool, requestID, now)
+	if err != nil {
+		slog.Error("reading the meeting point", "request", requestID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal", "could not read the request")
+		return
+	}
+	body["proposal"] = proposal
 	body["server_time"] = d.inZone(now)
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, body)

@@ -27,7 +27,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Η θέση σου χρειάζεται για να διαλέξεις σημείο συνάντησης, να δεις πού βρίσκεσαι στον χάρτη και, όταν οδηγείς και πατήσεις «Φεύγω», για να ξέρουν οι επιβάτες πότε περνάς.</string>
+	<string>Η θέση σου χρειάζεται για να διαλέξεις σημείο συνάντησης, να δεις πού βρίσκεσαι στον χάρτη και, όταν οδηγείς και πατήσεις «Φεύγω», για να ξέρουν οι επιβάτες πότε περνάς. Ως επιβάτης, την ώρα της παραλαβής ο οδηγός βλέπει πόσο απέχεις από το σημείο.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Για να πεις μια εντολή όταν πατήσεις το μικρόφωνο.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Για να καταλαβαίνει τις εντολές σου. Η αναγνώριση γίνεται στο κινητό.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Για να βάλεις φωτογραφία σε ένα σημείο συνάντησης.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

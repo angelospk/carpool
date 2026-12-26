@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -18,10 +19,13 @@ var ErrNotFound = errors.New("store: not found")
 
 // User is an account.
 type User struct {
-	ID       uuid.UUID
-	Phone    string
-	Name     string
-	PhotoURL *string
+	ID    uuid.UUID
+	Phone string
+	// ContactPhone is the number the person chose to be called on. Loaded by
+	// GetUser and UpdateUser only, for their own profile.
+	ContactPhone *string
+	Name         string
+	PhotoURL     *string
 	// PhotoVersion is a prefix of the stored photo's hash, present only when
 	// there is one. The API composes the URL from it, so a replaced photo lands
 	// at a new address and no cache goes on serving the old one.
@@ -29,6 +33,7 @@ type User struct {
 	Gender          *string
 	HomeRegionID    uuid.UUID
 	WomenOnly       bool
+	WomenOnlyNB     bool
 	Status          string
 	FacebookHandle  *string
 	InstagramHandle *string
@@ -77,12 +82,12 @@ func EnsureUserTx(ctx context.Context, q querier, phone, name string, regionID u
 		INSERT INTO users (phone, name, home_region_id, date_of_birth)
 		VALUES ($1, $2, $3, make_date($4, $5, $6))
 		ON CONFLICT (phone) DO UPDATE SET updated_at = now()
-		RETURNING id, phone, name, photo_url,
+		RETURNING id, COALESCE(phone, ''), name, photo_url,
 		          (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		          gender, home_region_id, women_only, status,
+		          gender, home_region_id, women_only, women_only_nb, status,
 		          facebook_handle, instagram_handle`,
 		phone, name, regionID, born.Year, int(born.Month), born.Day).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
 		&u.FacebookHandle, &u.InstagramHandle)
 	if err != nil {
 		return User{}, fmt.Errorf("store: ensuring user: %w", err)
@@ -94,13 +99,13 @@ func EnsureUserTx(ctx context.Context, q querier, phone, name string, regionID u
 func GetUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (User, error) {
 	var u User
 	err := pool.QueryRow(ctx, `
-		SELECT id, phone, name, photo_url,
+		SELECT id, COALESCE(phone, ''), name, photo_url,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		       gender, home_region_id, women_only, status,
-		       facebook_handle, instagram_handle, bio
+		       gender, home_region_id, women_only, women_only_nb, status,
+		       facebook_handle, instagram_handle, bio, contact_phone
 		FROM users WHERE id = $1`, id).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
-		&u.FacebookHandle, &u.InstagramHandle, &u.Bio)
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
+		&u.FacebookHandle, &u.InstagramHandle, &u.Bio, &u.ContactPhone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -152,12 +157,12 @@ func preferencesOf(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) ([]str
 func UserByPhone(ctx context.Context, pool *pgxpool.Pool, phone string) (User, error) {
 	var u User
 	err := pool.QueryRow(ctx, `
-		SELECT id, phone, name, photo_url,
+		SELECT id, COALESCE(phone, ''), name, photo_url,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		       gender, home_region_id, women_only, status,
+		       gender, home_region_id, women_only, women_only_nb, status,
 		       facebook_handle, instagram_handle, bio
 		FROM users WHERE phone = $1`, phone).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
 		&u.FacebookHandle, &u.InstagramHandle, &u.Bio)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -184,6 +189,7 @@ type UserUpdate struct {
 	InstagramHandle *string
 	Gender          *string
 	WomenOnly       *bool
+	WomenOnlyNB     *bool
 	RegionID        *uuid.UUID
 	// Bio follows the handles' rule: nil leaves it, an empty string clears it.
 	Bio *string
@@ -194,10 +200,75 @@ type UserUpdate struct {
 	// AsksPaused stops the matcher asking this driver without retiring a
 	// route. Somebody with no car has nothing to pause: ErrNotADriver.
 	AsksPaused *bool
+	// Now is the moment a gender change is judged against booked trips.
+	Now time.Time
 }
+
+// ErrGenderConflictsWithBooking refuses a gender change that would leave the
+// person booked in a car with somebody who does not take it.
+var ErrGenderConflictsWithBooking = errors.New("store: gender conflicts with a booking")
 
 // ErrNotADriver refuses a driver-only setting for somebody with no car.
 var ErrNotADriver = errors.New("store: not a driver")
+
+// checkGenderChange refuses a change that a booked women-only car would not
+// take: somebody with a booked seat in it cannot stop being somebody it takes.
+//
+// It runs under the locks Accept takes, in Accept's order, so a booking being
+// written is either seen here or judged against the new gender: the person's
+// own row (Accept holds it FOR SHARE), then the trips they are in (Accept holds
+// the trip while it adds another rider). NO KEY UPDATE, so that inserts which
+// only reference the user are not held up.
+func checkGenderChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, gender string, now time.Time) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
+		return fmt.Errorf("store: locking the user: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		SELECT 1
+		  FROM trip_occurrences o
+		  JOIN route_templates t ON t.id = o.template_id
+		 WHERE o.status = 'scheduled' AND o.depart_latest > $2
+		   AND (t.driver_id = $1 OR EXISTS (SELECT 1 FROM bookings b
+		         WHERE b.occurrence_id = o.id AND b.passenger_id = $1 AND b.status = 'confirmed'))
+		 ORDER BY o.id
+		   FOR UPDATE OF o`, id, now); err != nil {
+		return fmt.Errorf("store: locking the user's trips: %w", err)
+	}
+	// A statement of its own, so that it reads what was committed while the
+	// locks were waited for.
+	var conflict bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			  FROM trip_occurrences o
+			  JOIN route_templates t ON t.id = o.template_id
+			  CROSS JOIN LATERAL (
+			      SELECT t.driver_id AS id, t.visibility AS vis
+			      UNION ALL
+			      SELECT b.passenger_id, rr.visibility FROM bookings b
+			        JOIN ride_requests rr ON rr.id = b.request_id
+			       WHERE b.occurrence_id = o.id AND b.status = 'confirmed'
+			  ) me
+			  CROSS JOIN LATERAL (
+			      SELECT t.driver_id AS id, t.visibility AS vis
+			      UNION ALL
+			      SELECT b.passenger_id, rr.visibility FROM bookings b
+			        JOIN ride_requests rr ON rr.id = b.request_id
+			       WHERE b.occurrence_id = o.id AND b.status = 'confirmed'
+			  ) other
+			  JOIN users u ON u.id = other.id
+			 WHERE o.status = 'scheduled' AND o.depart_latest > $3
+			   AND me.id = $1 AND other.id <> $1
+			   AND COALESCE((other.vis->>'women_only')::boolean, u.women_only)
+			   AND NOT ($2 = 'female' OR ($2 = 'non_binary' AND u.women_only_nb)))`,
+		id, gender, now).Scan(&conflict); err != nil {
+		return fmt.Errorf("store: reading booked trips: %w", err)
+	}
+	if conflict {
+		return ErrGenderConflictsWithBooking
+	}
+	return nil
+}
 
 // UpdateUser applies a partial profile update and returns the new state.
 //
@@ -211,28 +282,40 @@ func UpdateUser(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, up UserUp
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if up.Gender != nil {
+		if err := checkGenderChange(ctx, tx, id, *up.Gender, up.Now); err != nil {
+			return User{}, err
+		}
+	}
+
 	var u User
 	err = tx.QueryRow(ctx, `
 		UPDATE users SET
 			name             = COALESCE($2, name),
 			gender           = COALESCE($3, gender),
-			-- Only a woman may ask for women drivers only, and changing the
-			-- gender away from female turns it off rather than failing.
-			women_only       = CASE WHEN COALESCE($3, gender) = 'female'
-			                        THEN COALESCE($4, women_only) ELSE false END,
-			home_region_id   = COALESCE($5, home_region_id),
-			facebook_handle  = CASE WHEN $6::text IS NULL THEN facebook_handle  ELSE NULLIF($6, '') END,
-			instagram_handle = CASE WHEN $7::text IS NULL THEN instagram_handle ELSE NULLIF($7, '') END,
-			bio              = CASE WHEN $8::text IS NULL THEN bio              ELSE NULLIF($8, '') END,
+			-- A gender change away from the settings' vocabulary clears both
+			-- switches. A non-binary profile needs the modifier to have the
+			-- first one.
+			women_only       = CASE
+				WHEN COALESCE($3, gender) = 'female' THEN COALESCE($4, women_only)
+				WHEN COALESCE($3, gender) = 'non_binary' THEN
+					CASE WHEN COALESCE($4, women_only) THEN COALESCE($5, women_only_nb) ELSE false END
+				ELSE false END,
+			women_only_nb    = CASE WHEN COALESCE($3, gender) IN ('female', 'non_binary')
+				THEN COALESCE($5, women_only_nb) ELSE false END,
+			home_region_id   = COALESCE($6, home_region_id),
+			facebook_handle  = CASE WHEN $7::text IS NULL THEN facebook_handle  ELSE NULLIF($7, '') END,
+			instagram_handle = CASE WHEN $8::text IS NULL THEN instagram_handle ELSE NULLIF($8, '') END,
+			bio              = CASE WHEN $9::text IS NULL THEN bio              ELSE NULLIF($9, '') END,
 			updated_at       = now()
 		WHERE id = $1
-		RETURNING id, phone, name, photo_url,
+		RETURNING id, COALESCE(phone, ''), name, photo_url,
 		          (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = users.id),
-		          gender, home_region_id, women_only, status,
-		          facebook_handle, instagram_handle, bio`,
-		id, up.Name, up.Gender, up.WomenOnly, up.RegionID, up.FacebookHandle, up.InstagramHandle, up.Bio).Scan(
-		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.Status,
-		&u.FacebookHandle, &u.InstagramHandle, &u.Bio)
+		          gender, home_region_id, women_only, women_only_nb, status,
+		          facebook_handle, instagram_handle, bio, contact_phone`,
+		id, up.Name, up.Gender, up.WomenOnly, up.WomenOnlyNB, up.RegionID, up.FacebookHandle, up.InstagramHandle, up.Bio).Scan(
+		&u.ID, &u.Phone, &u.Name, &u.PhotoURL, &u.PhotoVersion, &u.Gender, &u.HomeRegionID, &u.WomenOnly, &u.WomenOnlyNB, &u.Status,
+		&u.FacebookHandle, &u.InstagramHandle, &u.Bio, &u.ContactPhone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}

@@ -1,42 +1,42 @@
 import 'package:flutter/material.dart' hide Ink;
 import 'package:flutter/services.dart';
 
-/// The colours and type the app draws with: a night drive.
-///
-/// Navy is what is settled (a booked seat, a driver), amber is what still
-/// waits for somebody to act, green is confirmed. Everything sits on cream.
+import 'road/tokens.dart';
+
+/// The names the older screens draw with, carrying the road palette of
+/// `road/tokens.dart`: blue is settled, yellow waits for somebody to act.
 class Ink {
   const Ink._();
 
   // The palette.
 
   /// Settled things: the ticket, the driver, primary buttons.
-  static const Color night = Color(0xFF0F1B2D);
+  static const Color night = Color(0xFF0B4FB3);
 
   /// The lighter end of the night gradient, and avatars.
-  static const Color night2 = Color(0xFF1D3152);
+  static const Color night2 = Color(0xFF12336B);
 
   /// Waiting, and the passenger's action.
-  static const Color amber = Color(0xFFF5A524);
-  static const Color amberSoft = Color(0xFFFFF2D9);
+  static const Color amber = Color(0xFFFFCF24);
+  static const Color amberSoft = Color(0xFFE7EFFB);
 
   /// Amber dark enough to read as text on [amberSoft].
-  static const Color amberInk = Color(0xFF9A5B00);
+  static const Color amberInk = Color(0xFF0B4FB3);
 
   /// Icons on [amberSoft].
-  static const Color amberIcon = Color(0xFFB26B00);
+  static const Color amberIcon = Color(0xFF0B4FB3);
 
   /// The app background.
-  static const Color cream = Color(0xFFF7F4EE);
+  static const Color cream = Color(0xFFFFFFFF);
 
   /// Cards.
   static const Color paper = Color(0xFFFFFFFF);
 
   /// The track behind segmented choices.
-  static const Color segment = Color(0xFFECE7DD);
+  static const Color segment = Color(0xFFEEF2F7);
 
   /// An empty seat.
-  static const Color seatOff = Color(0xFFCFC8BA);
+  static const Color seatOff = Color(0xFFC4CEDC);
 
   /// Confirmed.
   static const Color green = Color(0xFF14A06A);
@@ -45,25 +45,25 @@ class Ink {
   /// Green that reads on [night].
   static const Color greenOnNight = Color(0xFF5BE0A8);
 
-  static const Color red = Color(0xFFD92D20);
+  static const Color red = Color(0xFFB42318);
   static const Color redSoft = Color(0xFFFDECEA);
 
   /// The blue strip of a Greek number plate.
   static const Color plate = Color(0xFF1747B5);
 
   /// A map that has not drawn yet.
-  static const Color map = Color(0xFFE8EDF3);
+  static const Color map = Color(0xFFE6ECF4);
 
   // The roles the screens draw with. Older screens use these names.
 
   /// Text and the marks that are not the accent.
-  static const Color ink = Color(0xFF121826);
+  static const Color ink = Color(0xFF0E1726);
 
   /// Secondary text.
-  static const Color muted = Color(0xFF667085);
+  static const Color muted = Color(0xFF4B5668);
 
   /// Hairline dividers and control borders.
-  static const Color line = Color(0xFFE8E2D6);
+  static const Color line = Color(0xFFE1E7EF);
 
   /// The app background.
   static const Color surface = cream;
@@ -86,10 +86,10 @@ class Ink {
   // Type.
 
   /// The UI face. Bundled, with Greek.
-  static const String sans = 'Commissioner';
+  static const String sans = 'SofiaSans';
 
   /// Times, prices and plates.
-  static const String mono = 'JetBrainsMono';
+  static const String mono = 'SofiaSansCondensed';
 
   // Shape.
 
@@ -114,7 +114,12 @@ ThemeData carpoolTheme() {
     outlineVariant: Ink.line,
   );
 
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: Ink.sans);
+  final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      fontFamily: Ink.sans,
+      // The Sofia faces have no prime (′), which every minute count uses.
+      fontFamilyFallback: const ['Commissioner']);
   final text = base.textTheme.apply(bodyColor: Ink.ink, displayColor: Ink.ink);
 
   const buttonShape = RoundedRectangleBorder(
@@ -126,6 +131,7 @@ ThemeData carpoolTheme() {
   const buttonText = TextStyle(fontFamily: Ink.sans, fontSize: 15, fontWeight: FontWeight.w800);
 
   return base.copyWith(
+    extensions: const [Road.light],
     scaffoldBackgroundColor: Ink.cream,
     textTheme: text,
     appBarTheme: const AppBarTheme(

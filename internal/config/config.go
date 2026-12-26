@@ -62,24 +62,47 @@ type Config struct {
 	PublicBaseURL string
 	InstallURL    string
 
-	// WebDir is where the Expo web build lies, served under /app. The image
-	// sets it; empty serves no web app.
-	WebDir string
+	// SupportCosts is the running cost per month, «label:euro» separated by
+	// semicolons. Empty means the app shows no figures.
+	SupportCosts     string
+	SupportDonateURL string
+	SupportCodeURL   string
+
+	// OpencarURL is the vehicle registry, https://opencar.data.gov.gr. Empty
+	// means the mock where mocks are allowed, and no plate lookup elsewhere.
+	OpencarURL string
 
 	// DevMode enables developer conveniences that must never be reachable in
 	// production — most importantly printing the OTP to the console instead of
 	// sending an SMS. It defaults to false so production is the safe default.
 	DevMode bool
+	// AllowMockServices explicitly permits fake external providers in a deployment.
+	AllowMockServices bool
+	// OTPSignupDisabled is OTP_SIGNUP=false: phone codes sign old accounts in
+	// but create none. Open by default: with no real identity verifier yet, it is the only way
+	// to make an account.
+	OTPSignupDisabled bool
 }
+
+// MocksAllowed reports whether fake external services may start. Only the
+// explicit flag: the pilot server runs with DEV_MODE, and a fake sign-in or a
+// fake plate answer must not reach it by that road.
+func (c Config) MocksAllowed() bool { return c.AllowMockServices }
+
+// OTPSignupOpen reports whether a phone code may create an account.
+func (c Config) OTPSignupOpen() bool { return c.DevMode || !c.OTPSignupDisabled }
 
 // Load reads configuration via lookup, applying defaults and validating that
 // required variables are present.
 func Load(lookup LookupFunc) (Config, error) {
 	cfg := Config{
-		OSRMURL:    optional(lookup, "OSRM_URL", "http://localhost:5000"),
-		HTTPAddr:   optional(lookup, "HTTP_ADDR", ":8080"),
-		DevMode:    optional(lookup, "DEV_MODE", "false") == "true",
-		InviteOnly: optional(lookup, "INVITE_ONLY", "false") == "true",
+		OSRMURL:           optional(lookup, "OSRM_URL", "http://localhost:5000"),
+		HTTPAddr:          optional(lookup, "HTTP_ADDR", ":8080"),
+		DevMode:           optional(lookup, "DEV_MODE", "false") == "true",
+		AllowMockServices: optional(lookup, "ALLOW_MOCK_SERVICES", "false") == "true",
+		OTPSignupDisabled: optional(lookup, "OTP_SIGNUP", "true") == "false",
+		OpencarURL:        optional(lookup, "OPENCAR_URL", ""),
+		InviteOnly:        optional(lookup, "INVITE_ONLY", "false") == "true",
 
 		DevOTPLogOnly: optional(lookup, "DEV_OTP_LOG_ONLY", "false") == "true",
 
@@ -94,7 +117,10 @@ func Load(lookup LookupFunc) (Config, error) {
 
 		PublicBaseURL: optional(lookup, "PUBLIC_BASE_URL", ""),
 		InstallURL:    optional(lookup, "INSTALL_URL", ""),
-		WebDir:        optional(lookup, "WEB_DIR", ""),
+
+		SupportCosts:     optional(lookup, "SUPPORT_COSTS", ""),
+		SupportDonateURL: optional(lookup, "SUPPORT_DONATE_URL", ""),
+		SupportCodeURL:   optional(lookup, "SUPPORT_CODE_URL", "https://github.com/angelospk/carpool"),
 
 		RegionFixture:   optional(lookup, "REGION_FIXTURE", ""),
 		FuelPriceSource: optional(lookup, "FUEL_PRICE_SOURCE", "configured at deploy"),

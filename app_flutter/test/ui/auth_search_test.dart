@@ -1,7 +1,7 @@
 import 'package:carpool/core/athens_time.dart';
 import 'package:carpool/data/api.dart';
 import 'package:carpool/ui/app_scope.dart';
-import 'package:carpool/ui/auth_screens.dart';
+import 'package:carpool/ui/auth/phone_screen.dart';
 import 'package:carpool/ui/place_search.dart';
 import 'package:carpool/ui/search_screen.dart';
 import 'package:carpool/ui/theme.dart';
@@ -42,7 +42,13 @@ Future<void> _tapButton(WidgetTester tester, Finder finder) async {
 Future<void> _enterPhone(WidgetTester tester, String digits) async {
   await tester.enterText(find.byType(TextField), digits);
   await tester.pump();
-  await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
+  await _tapButton(tester, find.widgetWithText(FilledButton, 'Στείλε κωδικό'));
+}
+
+/// From the search, through the options, to the request.
+Future<void> _askForASeat(WidgetTester tester) async {
+  await _tapButton(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
+  await _tapButton(tester, find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
 }
 
 /// The test font is far wider than the real one, so the phone is made wide
@@ -75,16 +81,16 @@ Future<FakeSession> _toSignup(WidgetTester tester, Map<String, Object> extra) as
   await tester.pumpWidget(_app(session, PhoneScreen(api: f.api)));
   await _enterPhone(tester, '6900000000');
   await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
-  expect(find.text('Πες μας λίγα για σένα'), findsOneWidget);
+  expect(find.text('Πώς σε λένε;'), findsOneWidget);
   return session;
 }
 
 Future<void> _fillSignup(WidgetTester tester, {String invite = ''}) async {
   await tester.enterText(find.byType(TextField).first, 'Ελένη Τεστ');
   await tester.pump();
-  await _tapButton(tester, find.text('Αναζήτηση'));
+  await _tapButton(tester, find.text('Πόλη ή χωριό'));
   await _pickPlace(tester, typed: 'Φερ', name: 'Φέρες');
-  await _tapButton(tester, find.text('Διάλεξε'));
+  await _tapButton(tester, find.text('Ημερομηνία γέννησης, δεν φαίνεται πουθενά'));
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();
   if (invite.isNotEmpty) {
@@ -108,7 +114,7 @@ void main() {
       await _enterPhone(tester, '6900000000');
 
       expect(f.bodies['POST /v1/auth/otp/request'], {'phone': '+306900000000'});
-      expect(find.text('Ο κωδικός'), findsOneWidget);
+      expect(find.text('Γράψε τον κωδικό'), findsOneWidget);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '123456');
       expect(session.signedIn, 0);
 
@@ -128,7 +134,7 @@ void main() {
       await tester.pumpWidget(_app(session, PhoneScreen(api: f.api)));
       await _enterPhone(tester, '6900000000');
 
-      expect(find.text('Ο κωδικός'), findsOneWidget);
+      expect(find.text('Γράψε τον κωδικό'), findsOneWidget);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Συνέχεια')).onPressed, isNull);
     });
@@ -145,7 +151,7 @@ void main() {
       await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
 
       expect(find.text('Λάθος ή ληγμένος κωδικός'), findsOneWidget);
-      expect(find.text('Ο κωδικός'), findsOneWidget);
+      expect(find.text('Γράψε τον κωδικό'), findsOneWidget);
       expect(session.signedIn, 0);
       final stored = await f.api.tokens.read();
       expect(stored?.access, 'a');
@@ -159,7 +165,7 @@ void main() {
       await _enterPhone(tester, '6900000000');
 
       expect(find.text('Πολλές προσπάθειες. Δοκίμασε σε λίγο.'), findsOneWidget);
-      expect(find.text('Ο αριθμός σου'), findsOneWidget);
+      expect(find.text('Ποιο είναι το κινητό σου;'), findsOneWidget);
       expect(session.signedIn, 0);
     });
   });
@@ -172,7 +178,7 @@ void main() {
 
       final born = DateTime.now();
       final expectedBirth = '${born.year - 25}-${born.month.toString().padLeft(2, '0')}-${born.day.toString().padLeft(2, '0')}';
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
+      await _tapButton(tester, find.widgetWithText(FilledButton, 'Έτοιμο'));
 
       expect(session.bodies['POST /v1/auth/signup/complete'], {
         'signup_token': 'ticket-1',
@@ -190,7 +196,7 @@ void main() {
       await widePhone(tester);
       final session = await _toSignup(tester, {'POST /v1/auth/signup/complete': _tokens});
       await _fillSignup(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
+      await _tapButton(tester, find.widgetWithText(FilledButton, 'Έτοιμο'));
 
       final body = session.bodies['POST /v1/auth/signup/complete'] as Map<String, dynamic>;
       expect(body.containsKey('invite_code'), isFalse);
@@ -207,10 +213,10 @@ void main() {
         await widePhone(tester);
         final session = await _toSignup(tester, {'POST /v1/auth/signup/complete': Fail(403, entry.key)});
         await _fillSignup(tester, invite: 'WRONG1');
-        await _tapButton(tester, find.widgetWithText(FilledButton, 'Συνέχεια'));
+        await _tapButton(tester, find.widgetWithText(FilledButton, 'Έτοιμο'));
 
         expect(find.text(entry.value), findsOneWidget);
-        expect(find.text('Πες μας λίγα για σένα'), findsOneWidget);
+        expect(find.text('Πώς σε λένε;'), findsOneWidget);
         expect(session.signedIn, 0);
         final stored = await session.api.tokens.read();
         expect(stored?.access, 'a');
@@ -244,13 +250,13 @@ void main() {
         }),
       ));
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτησε θέση')).onPressed, isNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Δες επιλογές')).onPressed, isNull);
 
       await pickBoth(tester);
       expect(find.text('Αλεξανδρούπολη · Έβρος'), findsOneWidget);
       expect(find.text('Φέρες · Έβρος'), findsOneWidget);
 
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body['origin_lon'], 25.87);
@@ -279,7 +285,7 @@ void main() {
       ));
       await pickBoth(tester);
       await _tapButton(tester, find.byTooltip('Μία περισσότερη'));
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       expect((f.bodies['POST /v1/requests'] as Map<String, dynamic>)['seats'], 2);
     });
@@ -293,12 +299,12 @@ void main() {
         home: SearchScreen(api: f.api, onRequested: (_) => requested++),
       ));
       await pickBoth(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       expect(f.calls, contains('POST /v1/requests'));
       expect(find.text('Το σημείο είναι εκτός Ελλάδας.'), findsOneWidget);
       expect(requested, 0);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Ζήτησε θέση')).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Πες μου όταν βγει')).onPressed, isNotNull);
     });
 
     testWidgets('invalid_request says to check the details', (tester) async {
@@ -310,7 +316,7 @@ void main() {
         home: SearchScreen(api: f.api, onRequested: (_) => requested++),
       ));
       await pickBoth(tester);
-      await _tapButton(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _askForASeat(tester);
 
       expect(find.text('Έλεγξε τα στοιχεία και δοκίμασε ξανά.'), findsOneWidget);
       expect(requested, 0);

@@ -11,16 +11,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/clock"
+	"carpool/internal/guest"
 	"carpool/internal/match"
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
 	"carpool/internal/push"
+	"carpool/internal/radar"
 )
 
 // Router dispatches an outbox message to the right effect based on its kind.
@@ -85,10 +88,13 @@ type pushPayload struct {
 	DetourMin   float64    `json:"detour_min"`
 
 	OccurrenceID *uuid.UUID `json:"occurrence_id"`
+	GuestID      *uuid.UUID `json:"guest_id"`
 	Count        int        `json:"count"`
 	// Drive marks an offer on a drive, which is answered from the
 	// notification itself.
 	Drive bool `json:"drive"`
+	// Text is the body of an announcement.
+	Text string `json:"text"`
 }
 
 // retiredEvents are the notices of the three features removed in December 2026:
@@ -159,6 +165,26 @@ func (r *Router) handlePush(ctx context.Context, m outbox.Message) error {
 		if !still {
 			slog.Info("dropping a nudge that is no longer true", p.logArgs(m.IdempotencyKey)...)
 			return nil
+		}
+	}
+
+	// Somebody at a stop may have gone, or been taken, while this waited.
+	if p.Event == notices.GuestWaiting {
+		still, err := guest.Waiting(ctx, r.pool, *p.GuestID, recipient, r.clock.Now())
+		if err != nil {
+			return fmt.Errorf("dispatch: checking a guest still waits: %w", err)
+		}
+		if !still {
+			slog.Info("dropping a guest notice that is no longer true", p.logArgs(m.IdempotencyKey)...)
+			return nil
+		}
+	}
+
+	// A question the driver's own rules have answered is not asked.
+	if p.Event == notices.AskCreated && p.AskID != nil {
+		drop, err := r.answeredByRule(ctx, *p.AskID)
+		if drop || err != nil {
+			return err
 		}
 	}
 
@@ -291,6 +317,9 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	// complete, so that an event nobody has written words for is reported as
 	// exactly that rather than as a missing field.
 	title, body, ok := say(p.Event, p.Count)
+	if ok && p.Event == notices.Announced {
+		body = p.Text
+	}
 	if ok && p.Event == notices.AskCreated {
 		if p.Drive {
 			// Read at a glance, in a car: who is where costs what, and what
@@ -306,7 +335,9 @@ func (p pushPayload) notification() (recipient uuid.UUID, title, body string, er
 	}
 	if err := (notices.Payload{
 		Event: p.Event, RecipientID: p.RecipientID,
-		BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
+		RequestID: p.RequestID, BookingID: p.BookingID, OccurrenceID: p.OccurrenceID, AskID: p.AskID, Count: p.Count,
+		GuestID: p.GuestID,
+		Text:    p.Text,
 	}).Validate(); err != nil {
 		return uuid.Nil, "", "", err
 	}
@@ -329,12 +360,14 @@ func (p *pushPayload) upgradeLegacy() {
 	}
 }
 
-// hasContract reports whether the event is one of the four that reach the phone
+// hasContract reports whether the event is one of those that reach the phone
 // as the single booking contract.
 func (p pushPayload) hasContract() bool {
 	switch p.Event {
-	case notices.AskCreated, notices.BookingConfirmed,
-		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
+	case notices.AskCreated, notices.BookingConfirmed, notices.MeetingProposed,
+		notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver,
+		notices.StopRequested, notices.DriverComing, notices.DriverNotComing,
+		notices.GuestWaiting, notices.GuestCancelled:
 		return true
 	}
 	return false
@@ -431,6 +464,28 @@ func say(event notices.Event, count int) (title, body string, ok bool) {
 		// The body names the detour, which only the payload knows: see
 		// notification.
 		return "Νέο αίτημα διαδρομής", "", true
+	case notices.MeetingProposed:
+		return "Ο οδηγός πρότεινε άλλο σημείο",
+			"Πες ναι ή όχι για να κλείσει η θέση.", true
+	case notices.WatchHit:
+		return "Το ραντάρ σου βρήκε διαδρομή", "Άνοιξέ το για να δεις πότε.", true
+	case notices.RuleAccepted:
+		return "Ο κανόνας σου είπε ναι", "Έχεις νέο συνεπιβάτη.", true
+	case notices.Announced:
+		// The body is the sender's message, which only the payload has.
+		return "Από τους δικούς σου", "", true
+	case notices.StopRequested:
+		return "Ο επιβάτης σου θέλει να κατέβει",
+			"Σταμάτα μόλις μπορέσεις με ασφάλεια.", true
+	case notices.DriverComing:
+		return "Ο οδηγός έρχεται σε σένα", "Μείνε εκεί που είσαι.", true
+	case notices.DriverNotComing:
+		return "Πήγαινε στο σημείο", "Ο οδηγός δεν θα έρθει σε σένα τελικά.", true
+	case notices.GuestWaiting:
+		// No name and no place: this is read on a lock screen.
+		return "Επισκέπτης περιμένει σε στάση", "Άνοιξε να δεις πού πάει και αν τον παίρνεις.", true
+	case notices.GuestCancelled:
+		return "Ο επισκέπτης δεν θα έρθει", "Η θέση είναι πάλι ελεύθερη.", true
 	case notices.PassengerHere:
 		return "Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.", true
@@ -547,6 +602,11 @@ func (r *Router) handleWake(ctx context.Context, m outbox.Message) error {
 	}
 	if p.OccurrenceID == uuid.Nil {
 		return fmt.Errorf("%w: wake_waiting payload names no occurrence", outbox.ErrPermanent)
+	}
+
+	// Whoever's radar was looking for this is told as well.
+	if err := radar.Notify(ctx, r.pool, p.OccurrenceID, r.clock.Now()); err != nil {
+		return err
 	}
 
 	waiting, err := match.Waiting(ctx, r.pool, match.WaitingQuery{
@@ -727,4 +787,29 @@ func (r *Router) handleReopen(ctx context.Context, m outbox.Message) error {
 		return fmt.Errorf("dispatch: commit reopen: %w", err)
 	}
 	return nil
+}
+
+// answering is how long a rule's answer may take before a marker with the ask
+// still pending is taken for the leftover of a crash.
+const answering = time.Minute
+
+// answeredByRule says whether the ask's push is to be dropped. The marker is
+// written before the answer, so a pending ask may yet be refused to the rule and
+// need its question: an error keeps the message for a retry.
+func (r *Router) answeredByRule(ctx context.Context, askID uuid.UUID) (bool, error) {
+	var status string
+	var at time.Time
+	err := r.pool.QueryRow(ctx, `SELECT a.status, m.answered_at FROM ask_rule_answers m
+		JOIN asks a ON a.id = m.ask_id WHERE m.ask_id = $1`, askID).Scan(&status, &at)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("dispatch: checking the rules: %w", err)
+	case status != "pending":
+		return true, nil
+	case r.clock.Now().Sub(at) < answering:
+		return false, fmt.Errorf("dispatch: ask %s is being answered by a rule", askID)
+	}
+	return false, nil
 }

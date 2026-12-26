@@ -2,6 +2,7 @@
 // departure off from the trip screen; both confirm first and both reach the
 // server.
 import 'package:carpool/core/athens_time.dart';
+import 'package:carpool/ui/road/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -45,13 +46,12 @@ void main() {
     await waitFor(t, find.text('Η κράτηση ακυρώθηκε'));
     await waitGone(t, find.text('Έχεις θέση'));
     expect(booking.cancelled, isTrue);
-    expect(find.text('Πού πάμε αύριο;'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsOneWidget);
 
     await e.switchTo('+306900000021', name: 'Νίκος');
     await waitFor(t, find.text('Η διαδρομή δημοσιεύτηκε'));
-    await openTab(t, 'Διαδρομές μου');
-    await waitFor(t, find.text('ΕΠΟΜΕΝΕΣ'));
-    await tapOn(t, find.text('Αλεξανδρούπολη → Φέρες'));
+    await openTab(t, 'Διαδρομές');
+    await tapOn(t, find.widgetWithText(RoadSign, 'Φέρες'));
     await waitFor(t, find.text('Η διαδρομή σου'));
     await waitFor(t, find.text('Κανείς ακόμα'));
     await scrollAndTap(t, find.text('Ακύρωση'));

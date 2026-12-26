@@ -61,11 +61,12 @@ func Supply(
 		  AND t.driver_id <> $1
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 		                  WHERE b.blocker_id = t.driver_id AND b.blocked_id = $1)
-		  AND (du.gender = 'female' OR NOT EXISTS (
-		        SELECT 1 FROM users pu WHERE pu.id = $1 AND pu.women_only))
+		  AND ride_allowed(t.driver_id, $1, o.id, NULL)
 		  AND (t.group_id IS NULL OR EXISTS (
 		        SELECT 1 FROM group_members gm
 		        WHERE gm.group_id = t.group_id AND gm.user_id = $1 AND gm.left_at IS NULL))
+		  AND ST_DWithin(o.route_geom::geography, p.o::geography, `+match.MaxNotifyRadiusM+`)
+		  AND ST_DWithin(o.route_geom::geography, p.d::geography, `+match.MaxNotifyRadiusM+`)
 		  AND ST_DWithin(o.route_geom::geography, p.o::geography, dp.notify_radius_km * 1000)
 		  AND ST_DWithin(o.route_geom::geography, p.d::geography, dp.notify_radius_km * 1000)
 		  AND (ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, p.d))

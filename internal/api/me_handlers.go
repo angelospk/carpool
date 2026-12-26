@@ -29,7 +29,7 @@ func (d Deps) handleGetMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := userResponse(user)
-	if !d.addAsksPaused(r, out) {
+	if !d.addAsksPaused(r, out) || !d.addRating(r, out) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not load the profile")
 		return
 	}
@@ -53,6 +53,7 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 		InstagramHandle *string   `json:"instagram_handle"`
 		Gender          *string   `json:"gender"`
 		WomenOnly       *bool     `json:"women_only"`
+		WomenOnlyNB     *bool     `json:"women_only_nb"`
 		RegionID        *string   `json:"home_region_id"`
 		Bio             *string   `json:"bio"`
 		Preferences     *[]string `json:"preferences"`
@@ -65,31 +66,45 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	up := store.UserUpdate{
-		Gender:    body.Gender,
-		WomenOnly: body.WomenOnly,
+		Gender:      body.Gender,
+		WomenOnly:   body.WomenOnly,
+		WomenOnlyNB: body.WomenOnlyNB,
 	}
 
 	if body.Gender != nil {
 		switch *body.Gender {
-		case "female", "male", "other":
+		case "female", "male", "non_binary", "other":
 		default:
-			writeError(w, http.StatusBadRequest, "invalid_gender", "gender is female, male or other")
+			writeError(w, http.StatusBadRequest, "invalid_gender", "gender is female, male, non_binary or other")
 			return
 		}
 	}
-	// Women drivers only is for a woman to turn on. Asked for by anybody else it
-	// is refused rather than stored: a switch that shows "on" and does nothing
-	// is what this setting used to be.
-	if body.WomenOnly != nil && *body.WomenOnly {
-		gender := body.Gender
-		if gender == nil {
-			if err := d.Pool.QueryRow(r.Context(),
-				`SELECT gender FROM users WHERE id = $1`, userID).Scan(&gender); err != nil {
-				writeError(w, http.StatusInternalServerError, "internal", "could not read your profile")
-				return
-			}
+	// Validate the two switches together before the database constraint so the
+	// legacy app receives the same generic profile error shape as before.
+	var currentNB bool
+	effectiveGender := body.Gender
+	if (body.WomenOnly != nil && *body.WomenOnly) || body.WomenOnlyNB == nil || effectiveGender == nil {
+		var storedGender *string
+		if err := d.Pool.QueryRow(r.Context(),
+			`SELECT gender, women_only_nb FROM users WHERE id = $1`, userID).Scan(&storedGender, &currentNB); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not read your profile")
+			return
 		}
-		if gender == nil || *gender != "female" {
+		if effectiveGender == nil {
+			effectiveGender = storedGender
+		}
+	}
+	effectiveNB := currentNB
+	if body.WomenOnlyNB != nil {
+		effectiveNB = *body.WomenOnlyNB
+	}
+	if effectiveNB && (effectiveGender == nil || (*effectiveGender != "non_binary" && *effectiveGender != "female")) {
+		writeError(w, http.StatusBadRequest, "women_only_nb_needs_non_binary",
+			"the non-binary option is for a woman or a non-binary person")
+		return
+	}
+	if body.WomenOnly != nil && *body.WomenOnly {
+		if effectiveGender == nil || (*effectiveGender != "female" && !(*effectiveGender == "non_binary" && effectiveNB)) {
 			writeError(w, http.StatusBadRequest, "women_only_needs_female",
 				"women drivers only is a setting for women; set your gender first")
 			return
@@ -171,7 +186,13 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 
 	up.AsksPaused = body.AsksPaused
 
+	up.Now = d.now()
 	user, err := store.UpdateUser(r.Context(), d.Pool, userID, up)
+	if errors.Is(err, store.ErrGenderConflictsWithBooking) {
+		writeError(w, http.StatusConflict, "gender_conflicts_with_booking",
+			"cancel your booked trips with a women-only car first")
+		return
+	}
 	if errors.Is(err, store.ErrNotADriver) {
 		writeError(w, http.StatusConflict, "not_a_driver", "only a driver has asks to pause")
 		return
@@ -186,7 +207,7 @@ func (d Deps) handlePatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := userResponse(user)
-	if !d.addAsksPaused(r, out) {
+	if !d.addAsksPaused(r, out) || !d.addRating(r, out) {
 		writeError(w, http.StatusInternalServerError, "internal", "could not load the profile")
 		return
 	}
@@ -237,11 +258,13 @@ func userResponse(u store.User) map[string]any {
 	return map[string]any{
 		"id":             u.ID,
 		"phone":          u.Phone,
+		"contact_phone":  u.ContactPhone,
 		"name":           u.Name,
 		"photo_url":      avatarURL(u.ID, u.PhotoVersion),
 		"gender":         u.Gender,
 		"home_region_id": u.HomeRegionID,
 		"women_only":     u.WomenOnly,
+		"women_only_nb":  u.WomenOnlyNB,
 		"status":         u.Status,
 		"bio":            u.Bio,
 		// Never nil, so a client can render a list without a null check and
@@ -265,6 +288,23 @@ func nonNil(in []string) []string {
 		return []string{}
 	}
 	return in
+}
+
+// addRating puts what others see of the caller's ratings on their own profile:
+// null until there is one to show.
+func (d Deps) addRating(r *http.Request, out map[string]any) bool {
+	userID, ok := callerID(r.Context())
+	if !ok {
+		return false
+	}
+	var rating *float64
+	if err := d.Pool.QueryRow(r.Context(),
+		`SELECT round(avg(stars)::numeric, 2)::float8 FROM visible_ratings WHERE ratee_id = $1`,
+		userID).Scan(&rating); err != nil {
+		return false
+	}
+	out["rating"] = rating
+	return true
 }
 
 // addAsksPaused puts the driver's pause switch on a profile response, and

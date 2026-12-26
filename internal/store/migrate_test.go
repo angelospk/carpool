@@ -10,7 +10,7 @@ import (
 )
 
 func TestMigrateCreatesTheSchema(t *testing.T) {
-	pool := testdb.Fresh(t)
+	pool := testdb.Empty(t)
 	ctx := context.Background()
 
 	if err := store.Migrate(ctx, pool); err != nil {
@@ -37,7 +37,7 @@ func TestMigrateCreatesTheSchema(t *testing.T) {
 }
 
 func TestMigrateIsIdempotent(t *testing.T) {
-	pool := testdb.Fresh(t)
+	pool := testdb.Empty(t)
 	ctx := context.Background()
 
 	if err := store.Migrate(ctx, pool); err != nil {
@@ -51,7 +51,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 // Every API instance runs migrations at boot, so two starting at once must not
 // race into a duplicate-object error.
 func TestConcurrentMigratorsBothSucceed(t *testing.T) {
-	pool := testdb.Fresh(t)
+	pool := testdb.Empty(t)
 	ctx := context.Background()
 
 	const runners = 4

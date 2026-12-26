@@ -60,13 +60,13 @@ func TestACompletedBookingIsLoggedWithItsIds(t *testing.T) {
 	slog.SetDefault(slog.New(logs))
 	t.Cleanup(func() { slog.SetDefault(old) })
 
-	if err := store.ConfirmTrip(ctx, w.pool, occurrence, w.driver, store.RoleDriver, statusNow); err != nil {
+	if err := store.ConfirmTrip(ctx, w.pool, occurrence, w.driver, store.RoleDriver, statusNow, nil); err != nil {
 		t.Fatalf("driver confirms: %v", err)
 	}
 	if got := logs.named("booking.completed"); len(got) != 0 {
 		t.Fatalf("logged booking.completed with only one side confirmed: %v", got)
 	}
-	if err := store.ConfirmTrip(ctx, w.pool, occurrence, w.passenger, store.RolePassenger, statusNow); err != nil {
+	if err := store.ConfirmTrip(ctx, w.pool, occurrence, w.passenger, store.RolePassenger, statusNow, nil); err != nil {
 		t.Fatalf("passenger confirms: %v", err)
 	}
 

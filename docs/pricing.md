@@ -18,28 +18,35 @@ its amendment history and what is still unsettled.
 
 ## The formula
 
+Two steps: a ceiling when the seat is agreed, and one bill when they arrive.
+
 ```
 cost    = consumption/100 × fuel_price × trip_km × wear_factor
-per_pax = floor(cost / (offered_seats + 1), 0.50 €) + toll_share
+ceiling = floor(cost / (party_seats + 1), 0.50 €) + toll_share      (at agreement)
+bill    = each stretch of road ÷ (seats aboard + 1), summed,
+          floored to 0.50 €, + tolls; never above the ceiling       (on arrival)
 ```
 
-Four inputs, and the history of this file is the history of drivers being able
-to move three of them.
+A driver's own figure (`own_price_eur`) caps both and can never raise them.
 
-### The divisor is the whole car, not who is aboard
+### The bill comes once, at the end
 
-It used to be the passengers already booked, plus the new one, plus the driver.
-Prices freeze at accept, so seats sold one at a time went cost/2, cost/3,
-cost/4. Each figure looks like a share. On a trip costing €12.60 a four-seat car
-collected €16.00, and the driver was 27% ahead of their own fuel.
+The divisor used to be the passengers already booked, plus the new one, plus the
+driver, and each price froze at accept: cost/2, cost/3, cost/4. Each figure
+looks like a share. On a trip costing €12.60 a four-seat car collected €16.00.
 
-Now it is every published seat plus the driver, and it does not move as the car
-fills. `n` seats at `cost/(n+1)` is `n/(n+1)` of the cost: short of it by
-construction, for every `n`.
+Then it became every published seat plus the driver, frozen at accept, which was
+safe but left the driver a fifth of their fuel when one seat of four filled.
 
-The cost of that: a driver who fills one seat of four recovers a fifth of their
-fuel rather than half. A driver who wants a larger share offers fewer seats,
-which is honest — fewer seats genuinely does mean each passenger covers more.
+Now the price at accept is only a ceiling, "up to X €". On arrival
+(`internal/settle`) each stretch of road is shared by whoever was aboard for it,
+the driver counting one share, and everybody pays the smaller of that and their
+ceiling. Over any set of passengers the sum stays below the cost: the driver
+keeps a share of every metre.
+
+This holds only because **nobody pays before the end**. The app shows the figure
+and how to pay it; it does not collect, check or punish. One question for a
+lawyer is still open (`specs/IDEAS.md` §6 and §15).
 
 ### Rounding goes down
 

@@ -10,6 +10,30 @@ backend δεν άλλαξαν σε αυτό τον γύρο. Η μόνη αλλ�
 στο `flutter test`. «Ανεπιβεβαίωτο» σημαίνει ότι δεν υπάρχει test ή εκτέλεση
 σε συσκευή.
 
+## Cutover (slice 10): τι έγινε με κάθε Expo-only
+
+Ελέγχθηκε στον κώδικα του Flutter. Οι πίνακες πιο κάτω είναι της 09/12 και
+μένουν ως ιστορικό.
+
+| Expo | Απόφαση | Πού / γιατί |
+|---|---|---|
+| Deep links `carpool://r/`, `/r/`, `/app/r/`, `/j/` και οθόνη κοινής διαδρομής | ported | `platform/deep_links.dart`, `shared_route_screen.dart`, `AndroidManifest.xml` |
+| Ομάδες (`profile/groups.tsx`): δημιουργία, συμμετοχή, αποχώρηση | ported | `ui/circle/groups_screen.dart` |
+| Ομάδες: στατιστικά, export CSV, νέος κωδικός | dropped on purpose | εργαλεία διαχειριστή, καμία ομάδα-πελάτης ακόμη. Το API μένει |
+| Οχήματα (`profile/vehicles.tsx`): λίστα, προσθήκη | ported | `ui/trip/car_screen.dart`, `car_add_screen.dart` |
+| Οχήματα: απόσυρση, αλλαγή προεπιλογής | dropped on purpose | σπάνιο, θέλει νέα UI. Για τον ιδιοκτήτη |
+| Οι διαδρομές μου, μπλοκ, διαγραφή λογαριασμού | ported | `my_routes_screen.dart`, `blocked_screen.dart`, `delete_account_screen.dart` |
+| Θέση του επιβάτη προς τον οδηγό | ported | `trip_screen.dart _sharePosition`, κοντά στην ώρα |
+| Αλλαγή αριθμού σύνδεσης (`profile/phone.tsx`) | dropped on purpose | η είσοδος πάει σε Google/Apple, το τηλέφωνο είναι πια στοιχείο επαφής. Για τον ιδιοκτήτη |
+| Ανέβασμα/σβήσιμο φωτογραφίας προφίλ | dropped on purpose | θέλει νέα εξάρτηση και άδειες. Για τον ιδιοκτήτη |
+| `driving.tsx`, ανίχνευση οδήγησης (Shortcuts/CarPlay, `drive-detect`) | dropped on purpose | νέα native δουλειά |
+| Σχέδιο Σαββατοκύριακου, εβδομαδιαία επανάληψη (arrangements) | dropped on purpose | εκτός σχεδίου v2. Όσα υπάρχουν στον server τρέχουν χωρίς οθόνη να σταματήσουν |
+| Οδηγός προσφέρει θέση σε αναμένοντα (waiting/offers), ζήτηση, χάρτης live | dropped on purpose | το v2 έχει ραντάρ. Προσφορά από παλιά εφαρμογή δεν φαίνεται στη νέα |
+| Αίτημα για πολλές μέρες, εναλλακτικές `/alternatives` | dropped on purpose | το v2 έχει δικές του οθόνες «δεν βρέθηκε» |
+| Κουμπιά «Πάρ' τον / Όχι» στην ειδοποίηση | dropped on purpose | το πάτημα ανοίγει την πρόταση. Για τον ιδιοκτήτη |
+| Σημείωση «ως το λιμάνι», αγγλικά | dropped on purpose | το v2 είναι ελληνικό· τη σημείωση ας την κρίνει ο ιδιοκτήτης |
+| Web app `/app` (και για iPhone) | dropped on purpose | βλ. `docs/CUTOVER.md` |
+
 ## Πίνακας ισοδυναμίας
 
 | Ροή | Expo | Flutter | Απόδειξη (Flutter test) | Κατάσταση |

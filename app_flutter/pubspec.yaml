@@ -51,6 +51,11 @@ dependencies:
   url_launcher: ^6.3.3
   share_plus: ^13.3.1
   timezone: ^0.11.2
+  flutter_svg: ^2.6.0
+  qr_flutter: ^4.1.0
+  image_picker: ^1.2.4
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +85,12 @@ flutter:
   # Bundled, not fetched at run time. Both are variable fonts under the SIL
   # Open Font License; the licence texts sit next to them in assets/fonts.
   fonts:
+    - family: SofiaSans
+      fonts:
+        - asset: assets/fonts/SofiaSans.ttf
+    - family: SofiaSansCondensed
+      fonts:
+        - asset: assets/fonts/SofiaSansCondensed.ttf
     - family: Commissioner
       fonts:
         - asset: assets/fonts/Commissioner.ttf

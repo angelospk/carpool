@@ -28,11 +28,13 @@ import (
 	"carpool/internal/drives"
 	"carpool/internal/geo"
 	"carpool/internal/groups"
+	"carpool/internal/guest"
 	"carpool/internal/invites"
 	"carpool/internal/jobs"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
 	"carpool/internal/outbox"
+	"carpool/internal/plates"
 	"carpool/internal/push"
 	"carpool/internal/store"
 	"carpool/internal/ws"
@@ -131,6 +133,26 @@ func run() error {
 	clk := clock.Real{}
 	issuer := auth.NewTokenIssuer(cfg.JWTSecret, clk)
 	router := geo.NewOSRM(cfg.OSRMURL, nil)
+	// TODO(real-service): replace the fake verifier with Google/Apple SDK verification.
+	// Until then there is only the mock; without permission for mocks the
+	// Google and Apple routes do not exist.
+	var identityVerifier auth.IdentityTokenVerifier
+	if mock, err := auth.NewFakeIdentityVerifier(cfg.MocksAllowed()); err != nil {
+		slog.Warn("google and apple sign-in are off", "reason", err)
+	} else {
+		slog.Warn("google and apple sign-in use the mock verifier: anybody can claim any identity")
+		identityVerifier = mock
+	}
+
+	var registry plates.Lookup
+	if cfg.OpencarURL != "" {
+		registry = plates.NewOpencar(cfg.OpencarURL)
+	} else if mock, err := plates.NewMock(cfg.MocksAllowed()); err != nil {
+		slog.Warn("plate lookup is off: set OPENCAR_URL", "reason", err)
+	} else {
+		slog.Warn("plate lookup uses the mock registry: every car is invented")
+		registry = mock
+	}
 
 	askSvc := asks.NewService(pool, clk, nil).WithRouter(router)
 
@@ -197,6 +219,15 @@ func run() error {
 
 	sessions := auth.NewSessionService(pool, clk, issuer)
 
+	support := api.Support{DonateURL: cfg.SupportDonateURL, CodeURL: cfg.SupportCodeURL}
+	costs, err := config.ParseCosts(cfg.SupportCosts)
+	if err != nil {
+		slog.Warn("support.costs_not_shown", "error", err)
+	}
+	for _, c := range costs {
+		support.Costs = append(support.Costs, api.Cost(c))
+	}
+
 	srv := api.NewServer(cfg.HTTPAddr, api.NewRouter(api.Deps{
 		Ready:         pool.Ping,
 		Pool:          pool,
@@ -220,16 +251,21 @@ func run() error {
 
 		PublicBaseURL: cfg.PublicBaseURL,
 		InstallURL:    cfg.InstallURL,
-		WebDir:        cfg.WebDir,
+		Support:       support,
 		Account:       account.NewService(pool, clk),
 		Drivers:       drivers.NewService(pool, clk),
 		Moderation:    moderation.NewService(pool, clk),
+		Guest:         &guest.Service{Pool: pool, Clock: clk, Location: athens},
 		// Keyed on the JWT secret: the phone-change codes are stored as an HMAC
 		// rather than a bare hash, and this is the key that makes a leaked
 		// table useless without it.
-		PhoneChange: auth.NewPhoneChangeService(pool, clk, sms, sessions, []byte(cfg.JWTSecret)).WithAsyncSMS(),
-		DeleteCode:  auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		PhoneChange:      auth.NewPhoneChangeService(pool, clk, sms, sessions, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		DeleteCode:       auth.NewDeleteCodeService(pool, clk, sms, []byte(cfg.JWTSecret)).WithAsyncSMS(),
+		Identity:         auth.NewIdentityService(pool, clk),
+		IdentityVerifier: identityVerifier,
+		OTPSignupClosed:  !cfg.OTPSignupOpen(),
 
+		Plates:          registry,
 		Router:          router,
 		Materializer:    materializer,
 		OSRMDataVersion: cfg.OSRMDataVersion,

@@ -85,11 +85,14 @@ type pendingOffer struct {
 	version          int
 	pickup, dropoff  geo.Point
 	tripKm           *float64
+	seats            int
 }
 
 // planRequotes routes the accepted ask (if stale) and every other pending ask
 // on the occurrence against the plan they would join.
-func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUID, version int) (requotePlan, error) {
+func (s *Service) planRequotes(
+	ctx context.Context, occurrenceID, askID uuid.UUID, version int, pickup *geo.Point,
+) (requotePlan, error) {
 	plan := requotePlan{version: version, others: map[uuid.UUID]quote{}, passengers: map[uuid.UUID]bool{}}
 
 	var budget match.Budget
@@ -103,7 +106,7 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	rows, err := s.pool.Query(ctx, `
 		SELECT a.id, a.request_id, rr.passenger_id, a.itinerary_version,
 		       ST_X(a.pickup_point), ST_Y(a.pickup_point), ST_X(a.dropoff_point), ST_Y(a.dropoff_point),
-		       (a.pricing_basis->>'trip_km')::float8
+		       (a.pricing_basis->>'trip_km')::float8, rr.seats
 		  FROM asks a JOIN ride_requests rr ON rr.id = a.request_id
 		 WHERE a.occurrence_id = $1 AND a.status = 'pending' AND (a.id = $2 OR a.expires_at > $3)
 		 ORDER BY a.created_at, a.id`, occurrenceID, askID, s.clock.Now())
@@ -115,7 +118,7 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	for rows.Next() {
 		var o pendingOffer
 		if err := rows.Scan(&o.askID, &o.requestID, &o.passengerID, &o.version,
-			&o.pickup.Lon, &o.pickup.Lat, &o.dropoff.Lon, &o.dropoff.Lat, &o.tripKm); err != nil {
+			&o.pickup.Lon, &o.pickup.Lat, &o.dropoff.Lon, &o.dropoff.Lat, &o.tripKm, &o.seats); err != nil {
 			rows.Close()
 			return plan, fmt.Errorf("asks: scanning a pending offer: %w", err)
 		}
@@ -137,6 +140,10 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 		return plan, nil
 	}
 
+	if pickup != nil {
+		self.pickup, self.version = *pickup, -1
+	}
+
 	itin, err := s.itinerary(ctx, occurrenceID)
 	if err != nil {
 		return plan, err
@@ -144,7 +151,7 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	booked := bookedParties(itin.Stops)
 
 	if self.version != version {
-		q, err := s.quote(ctx, occurrenceID, itin, nil, *self, budget)
+		q, err := s.quote(ctx, occurrenceID, itin, *self, budget)
 		if err != nil {
 			return plan, err
 		}
@@ -159,12 +166,11 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	if err != nil {
 		return plan, err
 	}
-	aboard := &rider{id: self.askID.String(), pickup: self.pickup, dropoff: self.dropoff}
 	for _, o := range offers {
 		if o.askID == askID {
 			continue
 		}
-		q, err := s.quote(ctx, occurrenceID, after, aboard, o, budget)
+		q, err := s.quote(ctx, occurrenceID, after, o, budget)
 		if err != nil {
 			// Left quoted against the old plan: its own accept re-quotes it.
 			slog.Warn("re-quoting a pending offer", "ask", o.askID, "error", err)
@@ -175,10 +181,9 @@ func (s *Service) planRequotes(ctx context.Context, occurrenceID, askID uuid.UUI
 	return plan, nil
 }
 
-// quote routes one offer into itin, within the driver's budget, and prices it
-// with whoever is in also aboard as well as the bookings.
+// quote routes one offer into itin, within the driver's budget, and prices it.
 func (s *Service) quote(
-	ctx context.Context, occurrenceID uuid.UUID, itin match.Itinerary, also *rider,
+	ctx context.Context, occurrenceID uuid.UUID, itin match.Itinerary,
 	o pendingOffer, budget match.Budget,
 ) (quote, error) {
 	if s.router == nil {
@@ -192,6 +197,18 @@ func (s *Service) quote(
 	if err != nil {
 		return quote{}, err
 	}
+	var latest *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT latest_arrival FROM ride_requests WHERE id = $1`,
+		o.requestID).Scan(&latest); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return quote{}, fmt.Errorf("asks: reading the deadline: %w", err)
+	}
+	ok, err := s.inTime(ctx, occurrenceID, o.dropoff, latest, delayAtDropoff(ins))
+	if err != nil {
+		return quote{}, err
+	}
+	if !ok {
+		return quote{fits: false}, nil
+	}
 	q := quote{fits: true, detourMin: ins.DetourMin, detourKm: ins.DetourKm}
 	if o.tripKm == nil {
 		return q, nil
@@ -200,12 +217,9 @@ func (s *Service) quote(
 	if err != nil {
 		return quote{}, err
 	}
-	var extra []rider
-	if also != nil {
-		extra = append(extra, *also)
-	}
+	pricing.PartySeats = o.seats
 	share, err := s.tollShare(ctx, occurrenceID,
-		request{ID: o.requestID, Origin: o.pickup, Destination: o.dropoff}, extra...)
+		request{ID: o.requestID, Origin: o.pickup, Destination: o.dropoff, Seats: o.seats})
 	if err != nil {
 		return quote{}, err
 	}
@@ -299,7 +313,8 @@ func applyQuote(ctx context.Context, tx pgx.Tx, askID uuid.UUID, q quote, versio
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE asks SET itinerary_version = $2, detour_min = $3, detour_km = $4,
-		       suggested_price_eur = COALESCE($5, suggested_price_eur),
+		       -- The passenger was told "up to": it never goes up.
+		       suggested_price_eur = LEAST(suggested_price_eur, COALESCE($5, suggested_price_eur)),
 		       pricing_basis = COALESCE($6::jsonb, pricing_basis)
 		 WHERE id = $1`, askID, version, q.detourMin, q.detourKm, q.price, q.basis); err != nil {
 		return fmt.Errorf("asks: re-quoting an offer: %w", err)
@@ -333,11 +348,12 @@ func (s *Service) refuse(ctx context.Context, tx pgx.Tx, askID, requestID, occur
 
 // requoteOthers moves the occurrence's other pending offers onto the plan the
 // accept just made (version), or withdraws the ones it no longer has room for.
-// seatsLeft and luggageLeft are what the accept left free. Called with the
+// seatsLeft is what the accept left free; the boot is asked of luggage_fits,
+// which already counts the booking just made. Called with the
 // occurrence locked.
 func (s *Service) requoteOthers(
 	ctx context.Context, tx pgx.Tx, occurrenceID, acceptedAsk uuid.UUID, plan requotePlan,
-	version, seatsLeft, luggageLeft int, now time.Time,
+	version, seatsLeft int, now time.Time,
 ) error {
 	// A lapsed offer holds nothing: it is the sweeper's, and counting its
 	// seats here would withdraw a live offer behind it.
@@ -364,26 +380,37 @@ func (s *Service) requoteOthers(
 		return fmt.Errorf("asks: reading the other offers: %w", err)
 	}
 
+	// What the offers kept so far would put in the boot.
+	var heldSizes []string
+	var heldCounts []int32
+	hold := func(size string, count int) {
+		if count > 0 {
+			heldSizes, heldCounts = append(heldSizes, size), append(heldCounts, int32(count))
+		}
+	}
+
 	for _, p := range others {
 		if !plan.passengers[p.passengerID] {
 			// Made after the plan, so its passenger's lock is not held: its
 			// request is not ours to touch. It keeps its seats against the
 			// rest and is re-quoted at its own accept.
-			var seats, luggage int
+			var seats, count int
+			var size string
 			if err := tx.QueryRow(ctx,
-				`SELECT seats, luggage_count FROM ride_requests WHERE id = $1`, p.requestID).
-				Scan(&seats, &luggage); err != nil {
+				`SELECT seats, luggage::text, luggage_count FROM ride_requests WHERE id = $1`, p.requestID).
+				Scan(&seats, &size, &count); err != nil {
 				return fmt.Errorf("asks: reading an offer's request: %w", err)
 			}
 			seatsLeft -= seats
-			luggageLeft -= luggage
+			hold(size, count)
 			continue
 		}
 		// Canonical order: request, then ask.
-		var seats, luggage int
+		var seats, count int
+		var size string
 		if err := tx.QueryRow(ctx,
-			`SELECT seats, luggage_count FROM ride_requests WHERE id = $1 FOR UPDATE`, p.requestID).
-			Scan(&seats, &luggage); err != nil {
+			`SELECT seats, luggage::text, luggage_count FROM ride_requests WHERE id = $1 FOR UPDATE`, p.requestID).
+			Scan(&seats, &size, &count); err != nil {
 			return fmt.Errorf("asks: locking an offer's request: %w", err)
 		}
 		var state string
@@ -394,9 +421,15 @@ func (s *Service) requoteOthers(
 		if state != "pending" {
 			continue
 		}
+		var room bool
+		if err := tx.QueryRow(ctx,
+			`SELECT luggage_fits($1, $2::luggage_size, $3, $4::text[]::luggage_size[], $5::int[])`,
+			occurrenceID, size, count, heldSizes, heldCounts).Scan(&room); err != nil {
+			return fmt.Errorf("asks: checking the boot for an offer: %w", err)
+		}
 		q, routed := plan.others[p.askID]
 		switch {
-		case plan.overCap, routed && !q.fits, seats > seatsLeft, luggage > luggageLeft:
+		case plan.overCap, routed && !q.fits, seats > seatsLeft, !room:
 			if err := s.withdraw(ctx, tx, p.askID, p.requestID, occurrenceID, now); err != nil {
 				return err
 			}
@@ -405,12 +438,12 @@ func (s *Service) requoteOthers(
 				return err
 			}
 			seatsLeft -= seats
-			luggageLeft -= luggage
+			hold(size, count)
 		default:
 			// Not routed: stays on the old version until its own accept. It
 			// still holds its seats against the rest.
 			seatsLeft -= seats
-			luggageLeft -= luggage
+			hold(size, count)
 		}
 	}
 	return nil

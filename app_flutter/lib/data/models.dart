@@ -1,6 +1,11 @@
+import 'trip_models.dart';
 import '../core/athens_time.dart';
 import '../core/geo.dart';
 import '../core/polyline.dart';
+import 'circle.dart';
+
+export 'circle.dart';
+export 'trip_models.dart';
 
 double _d(Object? value) => (value as num).toDouble();
 
@@ -30,29 +35,46 @@ class Me {
     required this.id,
     required this.phone,
     required this.name,
+    this.contactPhone,
     this.photoUrl,
     this.homeRegionId,
     this.bio,
     this.rating,
+    this.gender,
+    this.womenOnly = false,
+    this.womenOnlyNB = false,
   });
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
     id: json['id'] as String,
     phone: json['phone'] as String? ?? '',
+    contactPhone: _s(json['contact_phone']),
     name: json['name'] as String? ?? '',
     photoUrl: _s(json['photo_url']),
     homeRegionId: _s(json['home_region_id']),
     bio: _s(json['bio']),
     rating: _dn(json['rating']),
+    gender: _s(json['gender']),
+    womenOnly: json['women_only'] as bool? ?? false,
+    womenOnlyNB: json['women_only_nb'] as bool? ?? false,
   );
 
   final String id;
   final String phone;
+
+  /// The number chosen to be called on. [phone] is empty for an account made
+  /// with Google or Apple.
+  final String? contactPhone;
   final String name;
   final String? photoUrl;
   final String? homeRegionId;
   final String? bio;
   final double? rating;
+
+  /// female, male, non_binary or other; asked only for women-only cars.
+  final String? gender;
+  final bool womenOnly;
+  final bool womenOnlyNB;
 }
 
 /// A settlement, with the municipality that tells two of the same name apart.
@@ -101,6 +123,16 @@ class Participant {
     this.seats,
     this.canRate = false,
     this.rated = false,
+    this.finalPriceEur,
+    this.revolutTag,
+    this.irisPhone,
+    this.bookingId,
+    this.board,
+    this.toPointM,
+    this.comeToYou = false,
+    this.trustMarked = false,
+    this.channels = const [],
+    this.channelPhone,
   });
 
   factory Participant.fromJson(Map<String, dynamic> json) => Participant(
@@ -108,7 +140,10 @@ class Participant {
     name: json['name'] as String? ?? '',
     photoUrl: _s(json['photo_url']),
     rating: _dn(json['rating']),
-    phone: _s(json['phone']),
+    // A number the two did not both open for calls is not offered for one.
+    phone: (json['phone_channels'] as List?)?.contains('call') == false
+        ? null
+        : _s(json['phone']),
     carModel: _s(json['car_model']),
     carColor: _s(json['car_color']),
     carPlate: _s(json['car_plate']),
@@ -117,7 +152,35 @@ class Participant {
     seats: (json['seats'] as num?)?.toInt(),
     canRate: json['can_rate'] as bool? ?? false,
     rated: json['rated'] as bool? ?? false,
+    finalPriceEur: _dn(json['final_price_eur']),
+    revolutTag: _s(json['revolut_tag']),
+    irisPhone: _s(json['iris_phone']),
+    bookingId: _s(json['booking_id']),
+    board: WordPair.fromJson(json['board']),
+    toPointM: (json['to_point_m'] as num?)?.round(),
+    comeToYou: json['come_to_you'] == true,
+    trustMarked: json['trust_marked'] == true,
+    channels: [for (final c in json['phone_channels'] as List? ?? const []) '$c'],
+    channelPhone: _s(json['phone']),
   );
+
+  /// A passenger as their driver sees them.
+  final String? bookingId;
+  final WordPair? board;
+  final int? toPointM;
+  final bool comeToYou;
+  final bool trustMarked;
+
+  /// The ways this number is open, and the number for them.
+  final List<String> channels;
+  final String? channelPhone;
+
+  /// The bill per seat once they arrived, when the caller may see it.
+  final double? finalPriceEur;
+
+  /// How a driver is paid, sent to their own passengers.
+  final String? revolutTag;
+  final String? irisPhone;
 
   final String id;
   final String name;
@@ -233,6 +296,13 @@ class TripDetail {
     this.pickupAt,
     this.driveSetAt,
     this.driveEndedAt,
+    this.finalPriceEur,
+    this.paidSeats,
+    this.board,
+    this.plateConfirmed = false,
+    this.comeToYou,
+    this.trustMarked = false,
+    this.raw = const {},
   });
 
   factory TripDetail.fromJson(Map<String, dynamic> json) {
@@ -257,8 +327,30 @@ class TripDetail {
       pickupAt: _tn(json['pickup_at']),
       driveSetAt: _tn(json['drive_set_at']),
       driveEndedAt: _tn(json['drive_ended_at']),
+      finalPriceEur: _dn(json['final_price_eur']),
+      paidSeats: json['final_breakdown'] is Map
+          ? (_m(json['final_breakdown'])['passengers'] as num?)?.toInt()
+          : null,
+      board: WordPair.fromJson(json['board']),
+      plateConfirmed: json['plate_confirmed'] == true,
+      comeToYou: ComeToYou.fromJson(json['come_to_you']),
+      trustMarked: json['trust_marked'] == true,
+      raw: json,
     );
   }
+
+  /// The passenger's own words, plate answer, fetch and check of this trip.
+  final WordPair? board;
+  final bool plateConfirmed;
+  final ComeToYou? comeToYou;
+  final bool trustMarked;
+
+  /// The server's answer as it came, for the copy kept on the phone.
+  final Map<String, dynamic> raw;
+
+  /// The caller's own bill per seat, and how many seats shared the road.
+  final double? finalPriceEur;
+  final int? paidSeats;
 
   final TripSummary summary;
   final String routePolyline;
@@ -411,6 +503,7 @@ class PendingAsk {
     this.pickupLon,
     this.pickupLat,
     this.pickupAt,
+    this.proposedLabel = '',
   });
 
   factory PendingAsk.fromJson(Map<String, dynamic> json) => PendingAsk(
@@ -433,8 +526,11 @@ class PendingAsk {
     pickupLon: _dn(json['pickup_lon']),
     pickupLat: _dn(json['pickup_lat']),
     pickupAt: _tn(json['pickup_at']),
+    proposedLabel: json['proposed_label'] as String? ?? '',
   );
 
+  /// A meeting point proposed and not answered yet; empty for none.
+  final String proposedLabel;
   final String id;
   final String occurrenceId;
   final String passengerName;
@@ -471,6 +567,7 @@ class OpenRequest {
     required this.status,
     required this.driversAsked,
     required this.askingNow,
+    this.askExpiresAt,
   });
 
   factory OpenRequest.fromJson(Map<String, dynamic> json) => OpenRequest(
@@ -483,6 +580,7 @@ class OpenRequest {
     status: json['status'] as String? ?? 'open',
     driversAsked: (json['drivers_asked'] as num?)?.toInt() ?? 0,
     askingNow: json['asking_now'] as bool? ?? false,
+    askExpiresAt: _tn(json['ask_expires_at']),
   );
 
   final String id;
@@ -494,6 +592,7 @@ class OpenRequest {
   final String status;
   final int driversAsked;
   final bool askingNow;
+  final DateTime? askExpiresAt;
 }
 
 /// What the server says about one request: its exact state, and, once a driver
@@ -517,6 +616,8 @@ class RequestStatus {
     this.bookingId,
     this.occurrenceId,
     this.serverTime,
+    this.asked = const [],
+    this.proposal,
   });
 
   factory RequestStatus.fromJson(Map<String, dynamic> json) => RequestStatus(
@@ -537,6 +638,11 @@ class RequestStatus {
     bookingId: json['booking_id'] as String?,
     occurrenceId: json['occurrence_id'] as String?,
     serverTime: _tn(json['server_time']),
+    proposal: json['proposal'] == null ? null : Proposal.fromJson(_m(json['proposal'])),
+    asked: [
+      for (final a in (json['asked'] as List? ?? const []))
+        AskedDriver.fromJson(_m(a)),
+    ],
   );
 
   /// A place name, or [fallback] when the server sent none.
@@ -562,6 +668,10 @@ class RequestStatus {
   final String? bookingId;
   final String? occurrenceId;
   final DateTime? serverTime;
+
+  /// Who was asked, oldest first.
+  final List<AskedDriver> asked;
+  final Proposal? proposal;
 
   Place? get originPlace => originLat != null && originLon != null
       ? Place(
@@ -632,7 +742,16 @@ class RouteDraft {
     this.clearVia = false,
     this.oneoffDate,
     this.weekdays,
+    this.luggage,
+    this.keep = const {},
   });
+
+  /// The boot size by size, when the driver said it.
+  final LuggageItems? luggage;
+
+  /// Terms an edit has to send back as they were: the server reads a missing
+  /// field as its default, which would open a group's route to everybody.
+  final Map<String, dynamic> keep;
 
   final Place origin;
   final Place destination;
@@ -649,6 +768,8 @@ class RouteDraft {
   Map<String, dynamic> toJson() {
     final recurring = weekdays != null && weekdays!.isNotEmpty;
     return {
+      ...keep,
+      if (luggage != null) 'luggage_items': luggage!.toJson(),
       'origin_lon': origin.lon,
       'origin_lat': origin.lat,
       'destination_lon': destination.lon,
@@ -811,6 +932,9 @@ class ChatMessage {
 /// A route the caller published, as their own list shows it.
 class MyRoute {
   const MyRoute({
+    this.luggageItems,
+    this.terms = const {},
+    this.next,
     required this.id,
     required this.originLabel,
     required this.destinationLabel,
@@ -854,7 +978,37 @@ class MyRoute {
       _d(json['destination_lon'] ?? 0),
     ),
     via: _point(json['via']),
+    luggageItems: json['luggage_items'] is Map
+        ? LuggageItems.fromJson((json['luggage_items'] as Map).cast<String, dynamic>())
+        : null,
+    terms: {
+      for (final key in _termKeys)
+        if (json[key] != null) key: json[key],
+    },
+    next: json['next_departure'] is Map
+        ? NextDeparture.fromJson((json['next_departure'] as Map).cast<String, dynamic>())
+        : null,
   );
+
+  static const _termKeys = [
+    'pricing_mode',
+    'group_id',
+    'visibility',
+    'vehicle_id',
+    'luggage',
+    'luggage_capacity',
+    'contribution_share',
+    'own_price_eur',
+    'allow_stops',
+    'detour_km',
+    'detour_min',
+  ];
+
+  final LuggageItems? luggageItems;
+
+  /// What an edit sends back unchanged.
+  final Map<String, dynamic> terms;
+  final NextDeparture? next;
 
   final String id;
   final String originLabel;
@@ -885,6 +1039,9 @@ class MyRoute {
   /// The same route with the nudge switched on or off, for the local echo of
   /// the call that just went out.
   MyRoute withNudge(bool on) => MyRoute(
+    luggageItems: luggageItems,
+    terms: terms,
+    next: next,
     id: id,
     originLabel: originLabel,
     destinationLabel: destinationLabel,
@@ -1129,4 +1286,303 @@ class Vehicle {
   final String? colour;
   final String? plate;
   final bool isDefault;
+}
+
+/// A home sign: a place real routes reach from where the phone is.
+class PopularPlace {
+  const PopularPlace({
+    required this.label,
+    required this.lat,
+    required this.lon,
+    required this.km,
+    this.ridesLastMonth,
+  });
+
+  factory PopularPlace.fromJson(Map<String, dynamic> json) => PopularPlace(
+        label: json['label'] as String,
+        lat: (json['lat'] as num).toDouble(),
+        lon: (json['lon'] as num).toDouble(),
+        km: (json['km'] as num).toInt(),
+        ridesLastMonth: (json['rides_last_month'] as num?)?.toInt(),
+      );
+
+  final String label;
+  final double lat;
+  final double lon;
+  final int km;
+
+  /// Null under three different people: then no number is shown.
+  final int? ridesLastMonth;
+
+  Place get place =>
+      Place(id: 'popular-$label', name: label, area: '', lat: lat, lon: lon);
+}
+
+/// What somebody is bringing, as the items screen counts it.
+class Things {
+  const Things({
+    this.pack = 0,
+    this.carry = 0,
+    this.suitcase = 0,
+    this.bulky = 0,
+    this.pet = false,
+    this.wheelchair = false,
+  });
+
+  final int pack;
+  final int carry;
+  final int suitcase;
+  final int bulky;
+  final bool pet;
+  final bool wheelchair;
+
+  /// What goes in the boot: a rucksack stays at the feet.
+  int get bootCount => carry + suitcase + bulky;
+
+  /// The biggest thing, which is what a driver says they can take.
+  String get luggage => bulky > 0
+      ? 'bulky'
+      : suitcase > 0
+          ? 'suitcase'
+          : carry > 0
+              ? 'cabin'
+              : 'none';
+}
+
+/// A journey as the search sends it.
+class JourneyQuery {
+  const JourneyQuery({
+    required this.origin,
+    required this.destination,
+    required this.windowStart,
+    required this.windowEnd,
+    required this.seats,
+    this.things = const Things(),
+    this.latestArrival,
+    this.visibility = const RideVisibility(),
+    this.budget,
+  });
+
+  final Place origin;
+  final Place destination;
+  final DateTime windowStart;
+  final DateTime windowEnd;
+  final int seats;
+  final Things things;
+  final DateTime? latestArrival;
+
+  /// Who this one search looks among, when not as the profile says.
+  final RideVisibility visibility;
+
+  /// The most a seat may cost: null anything, 0 only free cars.
+  final double? budget;
+
+  JourneyQuery withBudget(double? budget) => JourneyQuery(
+        origin: origin,
+        destination: destination,
+        windowStart: windowStart,
+        windowEnd: windowEnd,
+        seats: seats,
+        things: things,
+        latestArrival: latestArrival,
+        visibility: visibility,
+        budget: budget,
+      );
+
+  /// The same journey at other instants, for another day.
+  JourneyQuery moved(DateTime start, DateTime end, DateTime? arrival) => JourneyQuery(
+        origin: origin,
+        destination: destination,
+        windowStart: start,
+        windowEnd: end,
+        seats: seats,
+        things: things,
+        latestArrival: arrival,
+        visibility: visibility,
+        budget: budget,
+      );
+
+  JourneyQuery copyWith({Things? things, RideVisibility? visibility}) => JourneyQuery(
+        origin: origin,
+        destination: destination,
+        windowStart: windowStart,
+        windowEnd: windowEnd,
+        seats: seats,
+        latestArrival: latestArrival,
+        things: things ?? this.things,
+        visibility: visibility ?? this.visibility,
+        budget: budget,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'origin_lon': origin.lon,
+        'origin_lat': origin.lat,
+        'destination_lon': destination.lon,
+        'destination_lat': destination.lat,
+        'origin_label': origin.name,
+        'destination_label': destination.name,
+        'window_start': windowStart.toUtc().toIso8601String(),
+        'window_end': windowEnd.toUtc().toIso8601String(),
+        'seats': seats,
+        if (things.bootCount > 0) 'luggage': things.luggage,
+        if (things.bootCount > 0) 'luggage_count': things.bootCount.clamp(1, 4),
+        if (things.pet) 'pet': true,
+        if (!visibility.isEmpty) 'visibility': visibility.toJson(),
+        'budget_eur': ?budget,
+        if (latestArrival != null) 'latest_arrival': latestArrival!.toUtc().toIso8601String(),
+      };
+}
+
+/// One car that could take a journey. Nobody is named before they are asked.
+class CarOption {
+  const CarOption({
+    required this.occurrenceId,
+    required this.departAt,
+    required this.arriveAt,
+    required this.fits,
+    this.maxPriceEur,
+    this.ratingAverage,
+    this.ratingCount = 0,
+  });
+
+  factory CarOption.fromJson(Map<String, dynamic> json) => CarOption(
+        occurrenceId: json['occurrence_id'] as String,
+        departAt: _t(json['depart_at']),
+        arriveAt: _t(json['arrive_at']),
+        fits: json['fits'] as bool? ?? true,
+        maxPriceEur: _dn(json['max_price_eur']),
+        ratingAverage: _dn(json['rating_average']),
+        ratingCount: (json['rating_count'] as num?)?.toInt() ?? 0,
+      );
+
+  final String occurrenceId;
+  final DateTime departAt;
+  final DateTime arriveAt;
+
+  /// The most the seat costs; null is free.
+  final double? maxPriceEur;
+  final bool fits;
+  final double? ratingAverage;
+  final int ratingCount;
+}
+
+/// The card of the animal that travels with somebody.
+class Pet {
+  const Pet({
+    required this.species,
+    required this.size,
+    this.name = '',
+    this.caged = false,
+    this.note = '',
+  });
+
+  factory Pet.fromJson(Map<String, dynamic> json) => Pet(
+        species: json['species'] as String? ?? 'other',
+        size: json['size'] as String? ?? 'small',
+        name: json['name'] as String? ?? '',
+        caged: json['caged'] as bool? ?? false,
+        note: json['note'] as String? ?? '',
+      );
+
+  /// `dog`, `cat` or `other`.
+  final String species;
+
+  /// `small`, `medium` or `large`.
+  final String size;
+  final String name;
+  final bool caged;
+  final String note;
+
+  Map<String, dynamic> toJson() =>
+      {'species': species, 'size': size, 'name': name, 'caged': caged, 'note': note};
+}
+
+/// One driver a request was put to, without a name.
+/// Another place to meet, proposed by a driver who was asked.
+class Proposal {
+  const Proposal({required this.id, required this.label, required this.walkM});
+
+  factory Proposal.fromJson(Map<String, dynamic> json) => Proposal(
+        id: json['id'] as String,
+        label: json['label'] as String? ?? '',
+        walkM: (json['walk_m'] as num?)?.toInt() ?? 0,
+      );
+
+  final String id;
+  final String label;
+  final int walkM;
+}
+
+/// A landmark of a settlement where a car can stop.
+class MeetingSpot {
+  const MeetingSpot({required this.name, required this.lat, required this.lon, this.id, this.photoUrl});
+
+  factory MeetingSpot.fromJson(Map<String, dynamic> json) => MeetingSpot(
+        id: _s(json['id']),
+        photoUrl: _s(json['photo_url']),
+        name: json['name'] as String? ?? '',
+        lat: _d(json['lat']),
+        lon: _d(json['lon']),
+      );
+
+  final String name;
+  final double lat;
+  final double lon;
+  final String? id;
+  final String? photoUrl;
+}
+
+class AskedDriver {
+  const AskedDriver({required this.status, required this.departAt});
+
+  factory AskedDriver.fromJson(Map<String, dynamic> json) => AskedDriver(
+        status: json['status'] as String? ?? 'pending',
+        departAt: _t(json['depart_at']),
+      );
+
+  /// `pending`, `accepted`, `declined`, `expired` or `cancelled`.
+  final String status;
+  final DateTime departAt;
+}
+
+/// A boot, size by size. A smaller bag may go in a larger place.
+class LuggageItems {
+  const LuggageItems({this.suitcases = 0, this.cabins = 0, this.bulky = 0});
+
+  factory LuggageItems.fromJson(Map<String, dynamic> json) => LuggageItems(
+        suitcases: (json['suitcases'] as num?)?.toInt() ?? 0,
+        cabins: (json['cabins'] as num?)?.toInt() ?? 0,
+        bulky: (json['bulky'] as num?)?.toInt() ?? 0,
+      );
+
+  final int suitcases;
+  final int cabins;
+  final int bulky;
+
+  Map<String, dynamic> toJson() =>
+      {'suitcases': suitcases, 'cabins': cabins, 'bulky': bulky};
+}
+
+/// The first departure of a route still to come, and who is in it.
+class NextDeparture {
+  const NextDeparture({
+    required this.occurrenceId,
+    required this.departsAt,
+    required this.seatsFree,
+    this.passengers = const [],
+  });
+
+  factory NextDeparture.fromJson(Map<String, dynamic> json) => NextDeparture(
+        occurrenceId: json['occurrence_id'] as String,
+        departsAt: DateTime.parse(json['departs_at'] as String),
+        seatsFree: (json['seats_free'] as num?)?.toInt() ?? 0,
+        passengers: [
+          for (final name in (json['passengers'] as List? ?? const [])) '$name',
+        ],
+      );
+
+  final String occurrenceId;
+  final DateTime departsAt;
+  final int seatsFree;
+  final List<String> passengers;
 }

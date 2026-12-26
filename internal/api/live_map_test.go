@@ -101,6 +101,18 @@ func TestTheLiveMapShowsTripsUnderwayAndNothingAboutWhoIsInThem(t *testing.T) {
 		t.Errorf("a group-only route is on the public map: %+v", got.Trips)
 	}
 
+	// Nor is a car carrying a rider who chose who may know where they are.
+	h.mustExec(`UPDATE route_templates SET group_id = NULL WHERE id = $1::uuid`, templateID)
+	h.mustExec(`UPDATE bookings SET occurrence_id = $2::uuid WHERE occurrence_id = $1::uuid`, tripID, underway)
+	h.mustExec(`INSERT INTO user_privacy (user_id, find_layer) SELECT passenger_id, 1 FROM bookings WHERE occurrence_id = $1::uuid`, underway)
+	rec = h.do(http.MethodGet, "/v1/live/map", nil, viewer)
+	got = liveMap{}
+	h.decode(rec, &got)
+	if len(got.Trips) != 0 {
+		t.Errorf("a restricted rider's trip is on the public map: %+v", got.Trips)
+	}
+	h.mustExec(`DELETE FROM user_privacy`)
+
 	// Nor is a departure that was called off.
 	h.mustExec(`UPDATE route_templates SET group_id = NULL WHERE id = $1::uuid`, templateID)
 	h.mustExec(`UPDATE trip_occurrences SET status = 'cancelled' WHERE id = $1::uuid`, underway)

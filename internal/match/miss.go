@@ -29,9 +29,7 @@ WITH near AS (
 	SELECT ST_DWithin(o.route_geom::geography, $1::geography, d.notify_radius_km * 1000)
 	   AND ST_DWithin(o.route_geom::geography, $2::geography, d.notify_radius_km * 1000) AS in_radius,
 	       o.seats_free - ` + SeatsSpokenFor("o.id", "$13") + ` >= $5 AS seats_ok,
-	       o.luggage >= $9::luggage_size AND o.luggage_capacity - COALESCE((
-	           SELECT sum(b.luggage_count) FROM bookings b
-	            WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')), 0) >= $10 AS luggage_ok,
+	       luggage_fits(o.id, $9::luggage_size, $10) AS luggage_ok,
 	       (SELECT count(*) FROM bookings b
 	         WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')) AS parties,
 	       GREATEST(ST_Distance(o.route_geom::geography, $1::geography),
@@ -69,8 +67,10 @@ WITH near AS (
 	        SELECT 1 FROM blocks b
 	        WHERE (b.blocker_id = t.driver_id AND b.blocked_id = $7::uuid)
 	           OR (b.blocker_id = $7::uuid    AND b.blocked_id = t.driver_id)))
-	  AND ($7::uuid IS NULL OR du.gender = 'female' OR NOT EXISTS (
-	        SELECT 1 FROM users pu WHERE pu.id = $7::uuid AND pu.women_only))
+	  AND ($7::uuid IS NULL OR ride_allowed(t.driver_id, $7::uuid, o.id, $16::jsonb))
+	  AND pet_allowed(t.driver_id, $14::boolean)
+	  AND ($15::timestamptz IS NULL OR o.depart_earliest
+	       + ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, $2)) * o.route_min * interval '1 minute' <= $15::timestamptz)
 	  AND (t.group_id IS NULL OR ($7::uuid IS NOT NULL AND EXISTS (
 	        SELECT 1 FROM group_members gm
 	        WHERE gm.group_id = t.group_id AND gm.user_id = $7::uuid AND gm.left_at IS NULL)))

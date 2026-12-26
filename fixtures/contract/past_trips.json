@@ -1,0 +1,24 @@
+{
+  "trips": [
+    {
+      "booking_id": "23770840-4560-4ab1-950f-335b37b17159",
+      "confirmed_by_me": true,
+      "depart_earliest": "2026-07-30T08:00:00+03:00",
+      "depart_latest": "2026-07-30T08:30:00+03:00",
+      "destination_label": "Φέρες",
+      "destination_lat": 40.85,
+      "destination_lon": 25.95,
+      "driver_name": "Δεύτερος Οδηγός",
+      "id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+      "origin_label": "Αλεξανδρούπολη",
+      "origin_lat": 40.85,
+      "origin_lon": 25.85,
+      "price_eur": 0,
+      "role": "passenger",
+      "route_km": 17,
+      "seats": 1,
+      "seats_free": 2,
+      "status": "completed"
+    }
+  ]
+}

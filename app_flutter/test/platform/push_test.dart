@@ -54,7 +54,7 @@ class Rig {
     router = TapRouter(readRequest: fake.api.requestStatus, open: opened.add);
   }
 
-  final ({Api api, List<String> calls, Map<String, Object?> bodies}) fake;
+  final ({Api api, List<String> calls, Map<String, Object?> bodies, Map<String, String> queries}) fake;
   final List<String> opened = [];
   late final TapRouter router;
   List<String> get calls => fake.calls;
@@ -144,6 +144,15 @@ void main() {
     await pumpEventQueue();
     expect(rig.opened, ['/ask/$ask']);
     expect(rig.calls, isEmpty);
+  });
+
+  test('aGuestNoticeOpensItsScreen', () async {
+    final rig = Rig({});
+    rig.router.sessionReady();
+    rig.router.handle(payload('guest_waiting', requestId: '', bookingId: '', key: 'gw'));
+    rig.router.handle(payload('guest_cancelled', requestId: '', bookingId: '', key: 'gc'));
+    await pumpEventQueue();
+    expect(rig.opened, ['/guest', '/trip/$occurrence']);
   });
 
   test('legacyPayloadStillRoutes', () async {

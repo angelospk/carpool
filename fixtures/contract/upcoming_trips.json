@@ -1,0 +1,18 @@
+{
+  "trips": [
+    {
+      "depart_earliest": "2026-07-30T08:00:00+03:00",
+      "depart_latest": "2026-07-30T08:30:00+03:00",
+      "destination_label": "Φέρες",
+      "id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+      "origin_label": "Αλεξανδρούπολη",
+      "price_eur": 0,
+      "role": "passenger",
+      "route_km": 17,
+      "seats": 1,
+      "seats_free": 2,
+      "status": "scheduled",
+      "template_id": "c4fecf2a-3673-46b4-bce8-6d89e5b330b4"
+    }
+  ]
+}

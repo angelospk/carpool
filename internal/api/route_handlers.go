@@ -63,6 +63,9 @@ type routeBody struct {
 	// Absent means three, which is an ordinary boot on a trip with three seats
 	// on offer.
 	LuggageCapacity *int `json:"luggage_capacity"`
+	// LuggageItems is the boot size by size. When sent it replaces the two
+	// fields above; when absent the route has no split.
+	LuggageItems *domain.LuggageItems `json:"luggage_items"`
 
 	// ContributionShare is how much of the computed cost share this driver
 	// asks for, between zero (exclusive) and one. Absent means all of it, which
@@ -76,6 +79,9 @@ type routeBody struct {
 	// figure — the wrong direction to be wrong in. Asking for nothing already
 	// has its own representation in pricing_mode = 'free'.
 	ContributionShare *float64 `json:"contribution_share"`
+	// OwnPriceEUR is the driver's own figure per seat. It can only lower what
+	// the app suggests. Absent: the suggestion.
+	OwnPriceEUR *float64 `json:"own_price_eur"`
 
 	// VehicleID names which of the driver's cars this route goes out in.
 	// Absent means their default, which is what somebody with one car sends and
@@ -87,6 +93,10 @@ type routeBody struct {
 	// a group you are not in would be a way to reach its members without them
 	// having let you in.
 	GroupID string `json:"group_id"`
+
+	// Visibility is who this route reaches, when not the profile's. Absent on
+	// an edit keeps what the route had.
+	Visibility *domain.Visibility `json:"visibility"`
 
 	// Via is one [lon, lat] the road has to pass through: the point the
 	// preview gave for the alternative the driver picked. Absent is the road
@@ -301,6 +311,10 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		}
 	}
 
+	if p := body.OwnPriceEUR; p != nil && !(*p >= 0.5 && *p <= maxBudgetEUR) {
+		return fail(http.StatusBadRequest, "invalid_price", "own_price_eur must be between 0.50 and 200")
+	}
+
 	// Checked here, with the rest of the body, rather than after the route has
 	// been snapped: a typo in one field should not cost an OSRM call.
 	luggage := domain.LuggageSuitcase
@@ -321,6 +335,14 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 	}
 	if body.LuggageCapacity != nil {
 		capacity = *body.LuggageCapacity
+	}
+	if items := body.LuggageItems; items != nil {
+		if min(items.Suitcases, items.Cabins, items.Bulky) < 0 ||
+			max(items.Suitcases, items.Cabins, items.Bulky) > maxLuggageCapacity {
+			return fail(http.StatusBadRequest, "invalid_luggage",
+				"say how many bags fit, between one and eight, or say the boot is full")
+		}
+		luggage, capacity = items.Largest(), items.Total()
 	}
 	if (luggage == domain.LuggageNone) != (capacity == 0) || capacity < 0 || capacity > maxLuggageCapacity {
 		return fail(http.StatusBadRequest, "invalid_luggage",
@@ -350,6 +372,10 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 	// nobody could later explain — see the receipt in domain.Basis.
 	if mode != domain.PricingFormula {
 		share = 1
+	}
+
+	if !d.checkVisibility(w, r, userID, body.Visibility) {
+		return store.CreateRouteTemplateParams{}, false
 	}
 
 	var groupID *uuid.UUID
@@ -503,8 +529,11 @@ func (d Deps) routeParams(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		Detour:            detour,
 		Luggage:           luggage,
 		LuggageCapacity:   capacity,
+		LuggageItems:      body.LuggageItems,
 		ContributionShare: share,
+		OwnPriceEUR:       body.OwnPriceEUR,
 		GroupID:           groupID,
+		Visibility:        body.Visibility,
 		Schedule:          schedule,
 		Via:               via,
 	}

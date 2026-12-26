@@ -2,8 +2,11 @@ import 'package:flutter/material.dart' hide Ink;
 import 'package:flutter/services.dart';
 
 import '../data/api.dart';
+import '../data/signin.dart';
+import 'auth/identity.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'appearance.dart';
 
 /// The last step of deletion: the SMS code, and the button that ends it.
 class DeleteAccountScreen extends StatefulWidget {
@@ -11,9 +14,13 @@ class DeleteAccountScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onDeleted,
+    this.identity = appIdentity,
   });
 
   final Api api;
+
+  /// For an account with no login phone, which no SMS code can delete.
+  final IdentitySource identity;
 
   /// Where a deleted account lands: the app's signed-out screen.
   final Future<void> Function() onDeleted;
@@ -31,6 +38,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   /// The server did not send a code, so the screen must not say it did.
   bool _sendFailed = false;
+
+  /// No login phone: the proof is a new Google or Apple token.
+  bool _byIdentity = false;
 
   @override
   void initState() {
@@ -57,8 +67,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _sendFailed = true;
-        _error = failureText(error);
+        _byIdentity =
+            error is ApiException && error.code == 'identity_required';
+        _sendFailed = !_byIdentity;
+        if (!_byIdentity) _error = failureText(error);
       });
     }
   }
@@ -67,12 +79,27 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   Future<void> _delete() async {
     if (!_ready) return;
+    await _erase(() => widget.api.deleteAccount(_code.text));
+  }
+
+  Future<void> _deleteWith(SignInProvider provider) async {
+    final credential = widget.identity(provider);
+    if (_busy || credential == null) return;
+    await _erase(
+      () async => widget.api.deleteAccountWithIdentity(
+        provider.name,
+        await credential.identityToken(),
+      ),
+    );
+  }
+
+  Future<void> _erase(Future<void> Function() call) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.api.deleteAccount(_code.text);
+      await call();
       if (!mounted) return;
       await widget.onDeleted();
     } on ApiException catch (e) {
@@ -86,8 +113,30 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     }
   }
 
+  List<Widget> _identityButtons() {
+    final buttons = <Widget>[
+      for (final (provider, name) in const [
+        (SignInProvider.google, 'Google'),
+        (SignInProvider.apple, 'Apple'),
+      ])
+        if (widget.identity(provider) != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: FilledButton(
+              onPressed: _busy ? null : () => _deleteWith(provider),
+              child: Text('Διαγραφή με $name'),
+            ),
+          ),
+    ];
+    return buttons.isEmpty
+        ? const [Text('Η διαγραφή από την εφαρμογή δεν είναι διαθέσιμη ακόμα.')]
+        : buttons;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Διαγραφή λογαριασμού')),
       body: SafeArea(
@@ -141,7 +190,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                         ],
                       ),
                     ),
-                    if (!_sendFailed) ...[
+                    if (!_sendFailed && !_byIdentity) ...[
                       const SizedBox(height: 14),
                       const Card(
                         child: Padding(
@@ -150,6 +199,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                         ),
                       ),
                     ],
+                    if (!_byIdentity) ...[
                     const SizedBox(height: 12),
                     Card(
                       child: Padding(
@@ -170,6 +220,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                         ),
                       ),
                     ),
+                    ],
                     if (_error != null) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -190,10 +241,13 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: _ready ? _delete : null,
-                      child: const Text('Διαγραφή λογαριασμού'),
-                    ),
+                    if (!_byIdentity)
+                      FilledButton(
+                        onPressed: _ready ? _delete : null,
+                        child: const Text('Διαγραφή λογαριασμού'),
+                      )
+                    else
+                      ..._identityButtons(),
                   ],
                 ),
               ),

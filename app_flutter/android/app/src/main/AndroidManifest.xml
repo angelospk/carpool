@@ -17,6 +17,10 @@
     <!-- A driver saying yes, seen on a locked phone. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
+    <!-- Asked only when the microphone is pressed; speech is recognised on the
+         phone itself. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+
     <application
         android:label="Carpool"
         android:name="${applicationName}"
@@ -47,6 +51,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="carpool" android:host="r" />
+                <data android:scheme="carpool" android:host="j" />
             </intent-filter>
             <!-- https route links open the app directly when Android verifies
                  the host against /.well-known/assetlinks.json. Without the app,
@@ -57,6 +62,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/r/" />
                 <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/app/r/" />
+                <data android:scheme="https" android:host="carpool.haroldpoi.dev" android:pathPrefix="/j/" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
@@ -78,6 +84,13 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- The phone's own speech recogniser and voice. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

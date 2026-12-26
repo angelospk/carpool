@@ -157,6 +157,29 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		// attributes of a person and nothing needs them once the account is
 		// closed.
 		`DELETE FROM user_preferences WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		// The card of the animal that travelled with them.
+		`DELETE FROM pets WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM user_privacy WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM travel_prefs WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM favorites WHERE (user_id = $1 OR favorite_id = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM trust_marks WHERE (user_id = $1 OR by_user = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM announcements WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		// What they said about a plate, what others said about theirs, what the
+		// registry answered for it, where they asked to get out, and the photos
+		// they took of meeting points. Before the garage is scrubbed, while the
+		// plates are still there to be found.
+		`DELETE FROM plate_confirmations WHERE (passenger_id = $1
+		   OR vehicle_id IN (SELECT id FROM vehicles WHERE owner_id = $1)) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM plate_lookups WHERE plate IN
+		   (SELECT translate(upper(plate), 'ABEZHIKMNOPTYX -', 'ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ') FROM vehicles WHERE owner_id = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM stop_requests WHERE booking_id IN
+		   (SELECT id FROM bookings WHERE passenger_id = $1) AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM meeting_point_photos WHERE by_user = $1 AND $2::timestamptz IS NOT NULL`,
+		// What they were looking for, what they told the app to answer for
+		// them, and who should know where they are.
+		`DELETE FROM ride_watches WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM answer_rules WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
+		`DELETE FROM safety_contacts WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
 		// Credentials and reachability go outright: they identify a living
 		// person and serve no purpose once the account is closed.
 		`DELETE FROM push_tokens WHERE user_id = $1 AND $2::timestamptz IS NOT NULL`,
@@ -269,6 +292,7 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 	if _, err := tx.Exec(ctx, `
 		UPDATE users SET
 			phone      = 'deleted:' || id::text,
+			contact_phone = NULL,
 			name       = 'Διαγραμμένος χρήστης',
 			photo_url  = NULL,
 			-- Five hundred characters somebody wrote about themselves, shown to
@@ -279,6 +303,13 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 			facebook_handle  = NULL,
 			instagram_handle = NULL,
 			gender     = NULL,
+			women_only = false,
+			women_only_nb = false,
+			revolut_tag = NULL,
+			iris_phone = NULL,
+			music      = '{}',
+			channels_off = '{}',
+			contact_hidden = false,
 			status     = 'deleted',
 			updated_at = now()
 		WHERE id = $1`, userID); err != nil {
@@ -323,6 +354,14 @@ func (s *Service) DeleteIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) err
 		return fmt.Errorf("account: clearing the vehicle: %w", err)
 	}
 
+	// Identity credentials go too, so a deleted account cannot be signed in to
+	// again. The tickets first: they are found through the identities.
+	if _, err := tx.Exec(ctx, `DELETE FROM identity_signup_tickets t USING user_identities i WHERE i.user_id = $1 AND t.provider = i.provider AND t.subject = i.subject`, userID); err != nil {
+		return fmt.Errorf("account: clearing identity tickets: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_identities WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("account: clearing identities: %w", err)
+	}
 	// And the garage, which is where the car has actually lived since a driver
 	// could have more than one of them. The scrubbing above was written when
 	// driver_profiles held the only copy, and the plate stayed readable here.
@@ -365,17 +404,19 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 	profile := map[string]any{}
 	var (
 		phone, name         string
+		contactPhone        *string
 		photo, gender       *string
 		facebook, instagram *string
 		womenOnly           bool
+		womenOnlyNB         bool
 		status              string
 		createdAt           time.Time
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT phone, name, photo_url, facebook_handle, instagram_handle,
-		       gender, women_only, status, created_at
+		SELECT COALESCE(phone, ''), name, contact_phone, photo_url, facebook_handle, instagram_handle,
+		       gender, women_only, women_only_nb, status, created_at
 		FROM users WHERE id = $1`, userID).
-		Scan(&phone, &name, &photo, &facebook, &instagram, &gender, &womenOnly, &status, &createdAt)
+		Scan(&phone, &name, &contactPhone, &photo, &facebook, &instagram, &gender, &womenOnly, &womenOnlyNB, &status, &createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -383,6 +424,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		return nil, fmt.Errorf("account: loading the profile: %w", err)
 	}
 	profile["phone"] = phone
+	profile["contact_phone"] = contactPhone
 	profile["name"] = name
 	profile["photo_url"] = photo
 	if err := s.addTheProfileTheyWrote(ctx, userID, profile); err != nil {
@@ -392,6 +434,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 	profile["instagram_handle"] = instagram
 	profile["gender"] = gender
 	profile["women_only"] = womenOnly
+	profile["women_only_nb"] = womenOnlyNB
 	profile["status"] = status
 	profile["created_at"] = createdAt.UTC().Format(time.RFC3339)
 	out["profile"] = profile
@@ -400,6 +443,7 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		name string
 		sql  string
 	}{
+		{"identities", `SELECT provider, created_at FROM user_identities WHERE user_id = $1 ORDER BY created_at`},
 		{"routes_published", `
 			SELECT origin_label, destination_label, route_km, seats, active, created_at
 			FROM route_templates WHERE driver_id = $1 ORDER BY created_at`},
@@ -419,9 +463,9 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 			   OR m.occurrence_id IN (SELECT occurrence_id FROM bookings WHERE passenger_id = $1)
 			ORDER BY created_at`},
 		{"ratings_given", `
-			SELECT stars, tag, created_at FROM ratings WHERE rater_id = $1 ORDER BY created_at`},
+			SELECT stars, tag, tags, created_at FROM ratings WHERE rater_id = $1 ORDER BY created_at`},
 		{"ratings_received", `
-			SELECT stars, tag, created_at FROM ratings WHERE ratee_id = $1 ORDER BY created_at`},
+			SELECT stars, tag, tags, created_at FROM visible_ratings WHERE ratee_id = $1 ORDER BY created_at`},
 		{"invite_codes", `
 			SELECT code, max_uses, used_count, created_at
 			FROM invite_codes WHERE created_by = $1 ORDER BY created_at`},
@@ -449,6 +493,24 @@ func (s *Service) Export(ctx context.Context, userID uuid.UUID) ([]byte, error) 
 		{"reports_made", `
 			SELECT reason, status, created_at FROM reports
 			WHERE reporter_id = $1 ORDER BY created_at`},
+		{"plates_confirmed", `
+			SELECT plate, matches, created_at FROM plate_confirmations
+			WHERE passenger_id = $1 ORDER BY created_at`},
+		{"stops_asked_for", `
+			SELECT s.label, s.lat, s.lon, s.created_at FROM stop_requests s
+			JOIN bookings b ON b.id = s.booking_id WHERE b.passenger_id = $1 ORDER BY s.created_at`},
+		{"meeting_point_photos", `
+			SELECT point_id, created_at FROM meeting_point_photos WHERE by_user = $1 ORDER BY created_at`},
+		{"radar_watches", `
+			SELECT origin_label, destination_label, days, after_min, before_min, max_road_min, active, created_at
+			FROM ride_watches WHERE user_id = $1 ORDER BY created_at`},
+		{"answer_rules", `
+			SELECT kind, action, who, minutes, after_min, enabled
+			FROM answer_rules WHERE user_id = $1 ORDER BY position`},
+		{"safety_contact", `
+			SELECT name, phone, on_start, on_arrive, on_late FROM safety_contacts WHERE user_id = $1`},
+		{"music_and_contact", `
+			SELECT music, channels_off, contact_hidden FROM users WHERE id = $1`},
 		{"meeting_points_proposed", `
 			SELECT place_id, name, kind, action, status, created_at
 			FROM meeting_point_requests WHERE proposed_by = $1 ORDER BY created_at`},
@@ -624,6 +686,35 @@ func (s *Service) addTheProfileTheyWrote(
 		return fmt.Errorf("account: loading the preferences: %w", err)
 	}
 	profile["preferences"] = preferences
+
+	for key, query := range map[string]string{
+		"privacy":      `SELECT to_jsonb(p) - 'user_id' FROM user_privacy p WHERE user_id = $1`,
+		"travel_prefs": `SELECT jsonb_agg(to_jsonb(p) - 'user_id' ORDER BY topic) FROM travel_prefs p WHERE user_id = $1`,
+		"favorites": `SELECT jsonb_agg(u.name ORDER BY u.name) FROM favorites f
+			  JOIN users u ON u.id = f.favorite_id WHERE f.user_id = $1`,
+	} {
+		var raw []byte
+		err := s.pool.QueryRow(ctx, query, userID).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("account: exporting %s: %w", key, err)
+		}
+		if raw != nil {
+			profile[key] = json.RawMessage(raw)
+		}
+	}
+
+	var pet []byte
+	err = s.pool.QueryRow(ctx,
+		`SELECT to_jsonb(p) - 'user_id' FROM pets p WHERE user_id = $1`, userID).Scan(&pet)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("account: loading the pet: %w", err)
+	}
+	if err == nil {
+		profile["pet"] = json.RawMessage(pet)
+	}
 
 	var data []byte
 	var contentType string

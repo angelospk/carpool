@@ -1,19 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Ink;
 
 import '../core/format.dart';
 import '../core/geo.dart';
 import '../data/api.dart';
 import '../data/models.dart';
+import 'money/price_screen.dart';
+import 'circle/notify_screen.dart';
+import 'circle/onion.dart';
+import 'circle/onion_screen.dart';
 import 'driver_setup_screen.dart';
-import 'glyphs.dart';
-import 'journey_fields.dart';
 import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'messages.dart';
-import 'theme.dart';
-import 'trip_ticket.dart';
+import 'place_search.dart';
+import 'road/place_field.dart';
+import 'road/tokens.dart';
+import 'road/widgets.dart';
+import 'trunk_screen.dart';
 
-/// Offer seats: two places, the road to pick, and when.
+const List<String> _shortDays = ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ'];
+
+/// Offer seats: two places, the road to pick, when, and what fits.
 class PublishScreen extends StatefulWidget {
   const PublishScreen({
     super.key,
@@ -29,8 +38,15 @@ class PublishScreen extends StatefulWidget {
     this.initialDepartEarliest,
     this.initialDepartLatest,
     this.initialVia,
+    this.initialLuggage,
+    this.keep = const {},
     this.onPublished,
   });
+
+  final LuggageItems? initialLuggage;
+
+  /// What an edit sends back unchanged, see [RouteDraft.keep].
+  final Map<String, dynamic> keep;
 
   final Api api;
   final MapBuilder mapBuilder;
@@ -66,15 +82,47 @@ class _PublishScreenState extends State<PublishScreen> {
   TimeOfDay _from = const TimeOfDay(hour: 7, minute: 30);
   TimeOfDay _to = const TimeOfDay(hour: 7, minute: 45);
   int _seats = 3;
+  LuggageItems? _luggage;
+  bool _seatsDown = false;
   bool _busy = false;
   String? _errorMessage;
 
   /// The driver's cars: null until read, or when they could not be read.
   List<Vehicle>? _vehicles;
 
+  /// The price as picked here; the route's own when untouched.
+  PriceChoice? _price;
+  PriceChoice get _priceNow => _price ?? PriceChoice.fromTerms(widget.keep);
+
+  /// What this drive costs in the driver's car; null until both are known.
+  TripCost? _cost;
+
+  Future<void> _loadCost() async {
+    final origin = _origin;
+    final destination = _destination;
+    setState(() => _cost = null);
+    if (origin == null || destination == null) return;
+    try {
+      final cost = await widget.api.myTripCost(origin, destination);
+      if (mounted && origin == _origin && destination == _destination) {
+        setState(() => _cost = cost);
+      }
+    } catch (_) {
+      // No car yet, or no price on record: the screen says no figure.
+    }
+  }
+
+  Future<void> _pickPrice() async {
+    final picked = await Navigator.of(context).push<PriceChoice>(MaterialPageRoute(
+      builder: (_) => PriceScreen(choice: _priceNow, cost: _cost),
+    ));
+    if (picked != null && mounted) setState(() => _price = picked);
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadPrivacy();
     _origin = widget.initialOrigin;
     _destination = widget.initialDestination;
     final today = widget.today ?? DateTime.now();
@@ -92,6 +140,7 @@ class _PublishScreenState extends State<PublishScreen> {
         ..addAll(widget.initialWeekdays!);
     }
     _seats = widget.initialSeats ?? _seats;
+    _luggage = widget.initialLuggage;
     _from = _parseTime(widget.initialDepartEarliest, _from);
     _to = _parseTime(widget.initialDepartLatest, _to);
     if (_origin != null && _destination != null) {
@@ -147,6 +196,7 @@ class _PublishScreenState extends State<PublishScreen> {
       ),
     );
     if (mounted) await _loadVehicles();
+    if (mounted) await _loadCost();
   }
 
   /// Which preview is current. An answer for ends the driver has since
@@ -158,6 +208,7 @@ class _PublishScreenState extends State<PublishScreen> {
     final destination = _destination;
     if (origin == null || destination == null) return;
     final generation = ++_previewGeneration;
+    unawaited(_loadCost());
     setState(() {
       _previewing = true;
       _routes = const [];
@@ -261,6 +312,11 @@ class _PublishScreenState extends State<PublishScreen> {
       weekdays: _weekly ? (_weekdays.toList()..sort()) : null,
       departEarliest: _hm(_from),
       departLatest: _hm(_to),
+      luggage: _luggage,
+      keep: {
+        ..._price?.applyTo(widget.keep) ?? widget.keep,
+        if (_circle != null) 'visibility': _circle!.toJson(),
+      },
     );
 
     setState(() {
@@ -272,7 +328,6 @@ class _PublishScreenState extends State<PublishScreen> {
           ? await widget.api.publishRoute(draft)
           : await widget.api.updateRoute(widget.editingRouteId!, draft);
       if (!mounted) return;
-      setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -282,6 +337,12 @@ class _PublishScreenState extends State<PublishScreen> {
           ),
         ),
       );
+      if (widget.editingRouteId == null) {
+        await offerNotify(context, widget.api, 'routes/${result.templateId}');
+        if (!mounted) return;
+      }
+      // Busy until here: a second tap would publish the route twice.
+      setState(() => _busy = false);
       widget.onPublished?.call(result);
       if (widget.editingRouteId != null && mounted) {
         Navigator.of(context).maybePop();
@@ -295,25 +356,49 @@ class _PublishScreenState extends State<PublishScreen> {
         setState(
           () => _errorMessage = 'Δεν αλλάζει ο δρόμος: υπάρχουν ήδη κρατήσεις ή εκκρεμή αιτήματα για μελλοντικά δρομολόγια.',
         );
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Δεν αλλάζει ο δρόμος: υπάρχουν ήδη κρατήσεις ή εκκρεμή αιτήματα για μελλοντικά δρομολόγια.',
-            ),
-          ),
-        );
       } else {
         setState(() => _errorMessage = failureText(e));
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(failureText(e))));
       }
     } catch (_) {
       if (!mounted) return;
-      setState(() => _busy = false);
-      setState(() => _errorMessage = 'Κάτι πήγε στραβά');
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Κάτι πήγε στραβά')));
+      setState(() {
+        _busy = false;
+        _errorMessage = 'Κάτι πήγε στραβά';
+      });
     }
+  }
+
+  /// The profile's circle, for the row; no row when it cannot be read.
+  Privacy? _privacy;
+
+  /// This route's own circle, once touched; else what an edit came with.
+  RideVisibility? _circle;
+
+  RideVisibility get _circleNow {
+    final kept = widget.keep['visibility'];
+    return _circle ??
+        (kept is Map
+            ? RideVisibility.fromJson(kept.cast<String, dynamic>())
+            : const RideVisibility());
+  }
+
+  Future<void> _loadPrivacy() async {
+    try {
+      final privacy = await widget.api.privacy();
+      if (mounted) setState(() => _privacy = privacy);
+    } catch (_) {
+      // Publishing works without the row.
+    }
+  }
+
+  Future<void> _pickCircle() async {
+    final picked = await Navigator.of(context).push<RideVisibility>(MaterialPageRoute(
+      builder: (_) => OnionScreen(
+          api: widget.api, ride: _circleNow, role: CircleRole.driver),
+    ));
+    if (picked == null || !mounted) return;
+    setState(() => _circle = picked);
+    await _loadPrivacy();
   }
 
   Future<void> _askForCar() async {
@@ -340,227 +425,256 @@ class _PublishScreenState extends State<PublishScreen> {
     await _editCar();
   }
 
+  Future<void> _pickPlace({required bool origin}) async {
+    final place = await pickPlace(context, widget.api, title: origin ? 'Από' : 'Προς');
+    if (place == null || !mounted) return;
+    await _placesChanged(origin ? place : _origin, origin ? _destination : place);
+  }
+
+  Future<void> _openTrunk() async {
+    final trunk = await Navigator.of(context).push<Trunk>(MaterialPageRoute(
+      builder: (_) => TrunkScreen(initial: _luggage, seatsDown: _seatsDown),
+    ));
+    if (trunk == null || !mounted) return;
+    setState(() {
+      _luggage = trunk.items;
+      _seatsDown = trunk.seatsDown;
+      if (trunk.seatsDown) _seats = 1;
+    });
+  }
+
+  /// «Καθημερινές στις 08:10».
+  String get _whenLine {
+    final at = _from == _to ? _hm(_from) : '${_hm(_from)} έως ${_hm(_to)}';
+    if (!_weekly) {
+      final days = _oneoffDate.difference(_today).inDays;
+      final day = switch (days) {
+        0 => 'Σήμερα',
+        1 => 'Αύριο',
+        _ => '${_shortDays[_oneoffDate.weekday - 1]} ${_oneoffDate.day}/${_oneoffDate.month}',
+      };
+      return '$day στις $at';
+    }
+    final days = _weekdays.toList()..sort();
+    final name = switch (days.join()) {
+      '1234567' => 'Κάθε μέρα',
+      '12345' => 'Καθημερινές',
+      '' => 'Διάλεξε μέρες',
+      _ => days.map((d) => _shortDays[d - 1]).join(', '),
+    };
+    return '$name στις $at';
+  }
+
+  Future<void> _pickWhen() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => StatefulBuilder(
+          builder: (context, redraw) {
+            void change(VoidCallback apply) {
+              setState(apply);
+              redraw(() {});
+            }
+
+            final tomorrow = DateTime(_today.year, _today.month, _today.day + 1);
+            final other = _oneoffDate != _today && _oneoffDate != tomorrow;
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Μία φορά')),
+                        ButtonSegment(value: true, label: Text('Κάθε εβδομάδα')),
+                      ],
+                      selected: {_weekly},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (v) => change(() => _weekly = v.first),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _weekly
+                          ? [
+                              for (var day = 1; day <= 7; day++)
+                                RoadChip(
+                                  _shortDays[day - 1],
+                                  on: _weekdays.contains(day),
+                                  onTap: () => change(() => _weekdays.contains(day)
+                                      ? _weekdays.remove(day)
+                                      : _weekdays.add(day)),
+                                ),
+                            ]
+                          : [
+                              RoadChip('Σήμερα',
+                                  key: const Key('journey-day-today'),
+                                  on: _oneoffDate == _today,
+                                  onTap: () => change(() => _oneoffDate = _today)),
+                              RoadChip('Αύριο',
+                                  key: const Key('journey-day-tomorrow'),
+                                  on: _oneoffDate == tomorrow,
+                                  onTap: () => change(() => _oneoffDate = tomorrow)),
+                              RoadChip(
+                                other ? '${_oneoffDate.day}/${_oneoffDate.month}' : 'Κι άλλες',
+                                key: const Key('journey-day-other'),
+                                on: other,
+                                onTap: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: _oneoffDate.isBefore(_today) ? _today : _oneoffDate,
+                                    firstDate: _today,
+                                    lastDate: DateTime(_today.year + 1, _today.month, _today.day),
+                                    helpText: 'Πότε',
+                                  );
+                                  if (picked == null || !context.mounted) return;
+                                  change(() => _oneoffDate =
+                                      DateTime(picked.year, picked.month, picked.day));
+                                },
+                              ),
+                            ],
+                    ),
+                    const SizedBox(height: 4),
+                    RoadRow(
+                      key: const Key('journey-window-times'),
+                      icon: 'Clock',
+                      title: 'Φεύγω ${_hm(_from)} έως ${_hm(_to)}',
+                      onTap: () async {
+                        final from = await showTimePicker(
+                            context: context, initialTime: _from, helpText: 'Φεύγω από');
+                        if (from == null || !context.mounted) return;
+                        final to = await showTimePicker(
+                            context: context, initialTime: _to, helpText: 'Έως');
+                        if (!context.mounted) return;
+                        change(() {
+                          _from = from;
+                          _to = to ?? _to;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    RoadButton('Έτοιμο', onPressed: () => Navigator.pop(context)),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final r = Road.of(context);
+    final destination = _destination;
     return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(child: widget.mapBuilder(context, _spec())),
-          Positioned(
-            top: 0,
-            left: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Material(
-                  color: Colors.white,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Ink.ink),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          DraggableScrollableSheet(
-            initialChildSize: 0.55,
-            minChildSize: 0.3,
-            maxChildSize: 0.9,
-            builder: (context, controller) => Container(
-              decoration: const BoxDecoration(
-                color: Ink.cream,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(Ink.radiusTile),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x22000000),
-                    blurRadius: 16,
-                    offset: Offset(0, -2),
-                  ),
-                ],
-              ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
               child: ListView(
-                controller: controller,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: Ink.line,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+                  RoadHead(widget.editingRouteId == null ? 'Προσφέρω θέση' : 'Αλλαγή διαδρομής'),
+                  const SizedBox(height: 8),
+                  PlaceField(
+                    key: const Key('offer-from'),
+                    icon: 'MapPin',
+                    label: 'Από',
+                    place: _origin,
+                    onTap: () => _pickPlace(origin: true),
                   ),
-                  Text(
-                    widget.editingRouteId == null
-                        ? 'Έχω θέση'
-                        : 'Αλλαγή διαδρομής',
-                    style: const TextStyle(
-                      color: Ink.ink,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
+                  const SizedBox(height: 8),
+                  if (destination == null)
+                    PlaceField(
+                      key: const Key('offer-to'),
+                      icon: 'Flag',
+                      label: 'Προς',
+                      place: null,
+                      onTap: () => _pickPlace(origin: false),
+                    )
+                  else
+                    RoadSign(
+                      key: const Key('offer-to'),
+                      place: destination.name,
+                      flat: true,
+                      onTap: () => _pickPlace(origin: false),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  JourneyFields(
-                    api: widget.api,
-                    from: _origin,
-                    to: _destination,
-                    onPlacesChanged: _placesChanged,
-                    today: _today,
-                    lastDay: DateTime(
-                      _today.year + 1,
-                      _today.month,
-                      _today.day,
-                    ),
-                    day: _oneoffDate,
-                    onDayChanged: (day) => setState(() => _oneoffDate = day),
-                    windowStart: _from,
-                    windowEnd: _to,
-                    onWindowChanged: (from, to) => setState(() {
-                      _from = from;
-                      _to = to;
-                    }),
-                    seats: _seats,
-                    maxSeats: 8,
-                    onSeatsChanged: (seats) => setState(() => _seats = seats),
-                    betweenPlacesAndDay: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ..._routeRows(),
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(
-                              value: false,
-                              label: Text('Μία φορά'),
-                            ),
-                            ButtonSegment(
-                              value: true,
-                              label: Text('Κάθε εβδομάδα'),
-                            ),
-                          ],
-                          selected: {_weekly},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (values) =>
-                              setState(() => _weekly = values.first),
-                        ),
-                      ],
-                    ),
-                    dayOverride: _weekly ? _weekdayChips() : null,
-                  ),
-                  if (_vehicles != null) ...[
-                    const SizedBox(height: 12),
-                    _carRow(),
-                  ],
-                  const SizedBox(height: 22),
-                  FilledButton(
-                    onPressed: _busy ? null : _publish,
-                    child: IconLabel(
-                      icon: WheelGlyph(color: _busy ? Ink.muted : Ink.amber),
-                      label: widget.editingRouteId == null
-                          ? 'Πρόσφερε θέση'
-                          : 'Αποθήκευση αλλαγών',
-                    ),
-                  ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: Ink.red, height: 1.35),
+                  if (_origin != null || _destination != null) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox(height: 160, child: widget.mapBuilder(context, _spec())),
                     ),
                   ],
+                  ..._routeRows(),
+                  const SizedBox(height: 4),
+                  RoadRow(
+                    key: const Key('offer-when'),
+                    icon: 'Repeat',
+                    title: _whenLine,
+                    onTap: _pickWhen,
+                  ),
+                  RoadRow(
+                    icon: 'Users',
+                    title: 'Θέσεις',
+                    trailing: RoadStepper(
+                      value: _seats,
+                      min: 1,
+                      // With the back seats down there is one to give.
+                      max: _seatsDown ? 1 : 8,
+                      less: 'Μία λιγότερη',
+                      more: 'Μία περισσότερη',
+                      onChanged: (seats) => setState(() => _seats = seats),
+                    ),
+                  ),
+                  RoadRow(icon: 'Briefcase', title: trunkSummary(_luggage), onTap: _openTrunk),
+                  RoadRow(
+                    key: const Key('offer-price'),
+                    icon: 'Coins',
+                    title: priceLine(_priceNow, _cost),
+                    onTap: _busy ? null : _pickPrice,
+                  ),
+                  if (_vehicles != null) _carRow(),
+                  if (_privacy != null)
+                    RoadRow(
+                      icon: 'Eye',
+                      title: seenLine(_circleNow.layer ?? _privacy!.seenLayer),
+                      onTap: _busy ? null : _pickCircle,
+                    ),
                 ],
               ),
             ),
-          ),
-        ],
+            RoadFooter(children: [
+              if (_errorMessage != null) ...[
+                Text(_errorMessage!, style: TextStyle(color: r.bad, height: 1.35)),
+                const SizedBox(height: 8),
+              ],
+              RoadButton(
+                widget.editingRouteId == null ? 'Δημοσίευσε' : 'Αποθήκευση αλλαγών',
+                busy: _busy,
+                onPressed: _publish,
+              ),
+            ]),
+          ],
+        ),
       ),
     );
   }
 
-  /// The car row: the saved car with its plate and «Αλλαγή», or the way to
-  /// add the first one.
+  /// The car row: the saved car with its plate, or the way to add the first.
   Widget _carRow() {
     final car = _car;
-    final description = car == null
-        ? null
-        : [
-            car.name,
-            car.colour,
-          ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
-    return Material(
-      color: Ink.paper,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Ink.radiusCard),
-        side: const BorderSide(color: Ink.line),
-      ),
-      child: InkWell(
-        onTap: _busy ? null : _editCar,
-        borderRadius: BorderRadius.circular(Ink.radiusCard),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: Ink.cream,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.directions_car_outlined,
-                  size: 17,
-                  color: Ink.night2,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Αυτοκίνητο',
-                      style: TextStyle(
-                        color: Ink.muted,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      description ?? 'Πρόσθεσε το αυτοκίνητό σου',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (car?.plate != null) ...[
-                      const SizedBox(height: 4),
-                      PlateChip(plate: car!.plate!),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                car == null ? 'Πρόσθεσε' : 'Αλλαγή',
-                style: const TextStyle(
-                  color: Ink.night,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return RoadRow(
+      icon: 'Car',
+      title: car == null
+          ? 'Πρόσθεσε το αυτοκίνητό σου'
+          : [car.name, car.colour].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
+      sub: car?.plate,
+      onTap: _busy ? null : _editCar,
     );
   }
 
@@ -582,92 +696,29 @@ class _PublishScreenState extends State<PublishScreen> {
     if (_routes.isEmpty) {
       if (_origin != null && _destination != null) {
         return [
-          InkWell(
-            onTap: _preview,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Δεν βρέθηκαν δρόμοι. Ξανά;',
-                style: TextStyle(color: Ink.muted),
-              ),
-            ),
-          ),
+          TextButton(onPressed: _preview, child: const Text('Δεν βρέθηκαν δρόμοι. Ξανά;')),
         ];
       }
       return const [];
     }
     return [
-      for (var i = 0; i < _routes.length; i++)
-        Padding(padding: const EdgeInsets.only(bottom: 8), child: _routeRow(i)),
-    ];
-  }
-
-  Widget _routeRow(int index) {
-    final route = _routes[index];
-    final selected = index == _selected;
-    return InkWell(
-      onTap: () => setState(() {
-        _selected = index;
-        _routeChosen = true;
-      }),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? Ink.accent : Ink.line,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${route.minutes}$prime · ${kmText(route.km)}',
-                    style: const TextStyle(
-                      color: Ink.ink,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    index == 0 ? 'Ο συντομότερος' : 'Εναλλακτική $index',
-                    style: const TextStyle(color: Ink.muted, fontSize: 13),
-                  ),
-                ],
-              ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (i, route) in _routes.indexed)
+            RoadChip(
+              '${route.minutes}$prime · ${kmText(route.km)}',
+              key: Key('road-$i'),
+              on: i == _selected,
+              onTap: () => setState(() {
+                _selected = i;
+                _routeChosen = true;
+              }),
             ),
-            if (selected) const Icon(Icons.check, color: Ink.accent, size: 20),
-          ],
-        ),
+        ],
       ),
-    );
-  }
-
-  Widget _weekdayChips() {
-    const names = ['Δ', 'Τ', 'Τ', 'Π', 'Π', 'Σ', 'Κ'];
-    return Wrap(
-      spacing: 6,
-      children: [
-        for (var day = 1; day <= 7; day++)
-          FilterChip(
-            label: Text(names[day - 1]),
-            selected: _weekdays.contains(day),
-            onSelected: (on) => setState(() {
-              if (on) {
-                _weekdays.add(day);
-              } else {
-                _weekdays.remove(day);
-              }
-            }),
-          ),
-      ],
-    );
+    ];
   }
 }

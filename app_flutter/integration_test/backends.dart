@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:carpool/data/api.dart';
 import 'package:carpool/platform/drive_tracker.dart';
+import 'package:carpool/ui/voice/voice_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:timezone/timezone.dart' as tz;
@@ -280,6 +281,9 @@ class FakeRoute {
 }
 
 class CarpoolBackend {
+  /// What each booking said about the plate.
+  final Map<String, bool> plateAnswers = {};
+
   CarpoolBackend({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
@@ -326,6 +330,23 @@ class CarpoolBackend {
   final shareCalls = <String>[];
 
   DateTime get now => _clock().toUtc();
+
+  /// The circle: one user's settings, travel answers, groups and messages.
+  final payment = <String, Object?>{'revolut_tag': null, 'iris_phone': null};
+
+  final privacy = <String, Object?>{
+    'seen_layer': 3,
+    'find_layer': 3,
+    'verified_only': false,
+    'ally': false,
+    'allies_only': false,
+  };
+  var travelPrefs = <Object?>[];
+  final groups = <Map<String, Object?>>[];
+  final announcements = <Map<String, dynamic>>[];
+
+  /// How many favourites the signed-in user has to tell.
+  int favorites = 0;
 
   FakeUser seedUser({
     required String phone,
@@ -687,6 +708,56 @@ class CarpoolBackend {
     net.on(r'/v1/', (r) => _dispatch(r));
   }
 
+  // What the screens under «Εγώ», the radar and the news read and write.
+  List<String> music = [];
+  List<Object?> answerRules = [];
+  Map<String, Object?> channels = {'off': <Object>[], 'hidden': false};
+  Map<String, Object?>? safetyContact;
+
+  http.Response? _meScreens(String method, String path, Map<String, dynamic> body) {
+    switch ('$method $path') {
+      case 'GET /v1/me/news':
+        return json({'items': <Object>[]});
+      case 'GET /v1/me/watches':
+        return json({'watches': <Object>[]});
+      case 'PUT /v1/me/music':
+        music = [...(body['items'] as List).cast<String>()];
+        return json({'items': music, 'shared': <Object>[]});
+      case 'GET /v1/me/music':
+        return json({'items': music, 'shared': <Object>[]});
+      case 'PUT /v1/me/rules':
+        answerRules = body['rules'] as List;
+        continue read;
+      read:
+      case 'GET /v1/me/rules':
+        return json({
+          'rules': answerRules,
+          'last_week': {'yes': 0, 'no': 0},
+        });
+      case 'GET /v1/me/channels':
+        return json(channels);
+      case 'PUT /v1/me/channels':
+        channels = body;
+        return noContent();
+      case 'GET /v1/me/safety-contact':
+        return json({'contact': safetyContact});
+      case 'PUT /v1/me/safety-contact':
+        safetyContact = body;
+        return noContent();
+      case 'DELETE /v1/me/safety-contact':
+        safetyContact = null;
+        return noContent();
+      case 'GET /v1/support':
+        return json({
+          'items': <Object>[],
+          'total_eur': null,
+          'donate_url': '',
+          'code_url': 'https://example.org/code',
+        });
+    }
+    return null;
+  }
+
   FutureOr<http.Response?> _dispatch(http.BaseRequest r) {
     try {
       return _route(r);
@@ -759,6 +830,22 @@ class CarpoolBackend {
         'expires_at': iso(now.add(const Duration(minutes: 10))),
       });
     }
+    if (method == 'POST' && path.startsWith('/v1/auth/identity/')) {
+      if (!path.endsWith('/signup/complete')) {
+        // Nobody linked yet: a ticket, as for a new account.
+        return json({'signup_token': 'identity-${++_seq}', 'display_name': ''});
+      }
+      final user = seedUser(
+        phone: '',
+        name: body['name'] as String? ?? '',
+        homePlaceId: body['home_place_id'] as String? ?? 'pl-alex',
+      );
+      return json({
+        'access_token': user.accessToken,
+        'refresh_token': user.refreshToken,
+        'expires_at': iso(now.add(const Duration(minutes: 15))),
+      });
+    }
     if (method == 'POST' && path == '/v1/auth/signup/complete') {
       final ticket = body['signup_token'] as String? ?? '';
       final phone = _signupTickets[ticket];
@@ -812,6 +899,8 @@ class CarpoolBackend {
       if (refresh.isNotEmpty) _byRefresh.remove(refresh);
       return noContent();
     }
+    final mine = _meScreens(method, path, body);
+    if (mine != null) return mine;
     if (method == 'GET' && path == '/v1/me') {
       final user = _user(r);
       return json({
@@ -823,6 +912,29 @@ class CarpoolBackend {
         'bio': null,
         'rating': 4.8,
       });
+    }
+    // Slice 5, as docs/plan/trip-contract.md says.
+    if (method == 'GET' && path == '/v1/me/trust') {
+      _user(r);
+      return json({'checks': 0, 'needed': 3, 'verified': false, 'checked_by': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/places/points') {
+      return json({'points': <Object>[]});
+    }
+    if (method == 'POST' && path == '/v1/places/near') {
+      throw const _ApiFailure(404, 'not_found');
+    }
+    final boarding =
+        RegExp(r'^/v1/bookings/([^/]+)/(plate-confirm|stop-request)$').firstMatch(path);
+    if (boarding != null && method == 'POST') {
+      final user = _user(r);
+      final booking = boarding.group(1)!;
+      if (!bookings.any((x) => x.id == booking && x.passengerId == user.id)) {
+        throw const _ApiFailure(404, 'not_found');
+      }
+      if (boarding.group(2) == 'stop-request') return json({'stop': null});
+      plateAnswers[booking] = body['matches'] == true;
+      return noContent();
     }
     if (method == 'GET' && path == '/v1/me/vehicles') {
       final user = _user(r);
@@ -864,6 +976,19 @@ class CarpoolBackend {
     if (method == 'GET' && path == '/v1/places') {
       final q = r.url.queryParameters['q'] ?? '';
       return json({'places': _searchPlaces(q)});
+    }
+    if (method == 'GET' && path == '/v1/places/popular') {
+      _user(r);
+      return json({'places': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/asks/pending') {
+      final user = _user(r);
+      return json({
+        'asks': [
+          for (final ask in asks.values)
+            if (ask.status == 'pending' && trips[ask.tripId]?.driverId == user.id) _askJson(ask),
+        ],
+      });
     }
     if (method == 'GET' && path == '/v1/home') {
       final user = _user(r);
@@ -913,6 +1038,75 @@ class CarpoolBackend {
       }
       routes.remove(route.id);
       return noContent();
+    }
+    if (method == 'POST' && path == '/v1/options') {
+      _user(r);
+      final visibility = body['visibility'];
+      final layer = (visibility is Map ? visibility['layer'] : null) as int? ??
+          privacy['find_layer']! as int;
+      return json({
+        'options': <Object>[],
+        if (layer < 3) 'wider': {'layer': layer + 1, 'verified_only': false},
+      });
+    }
+    if (method == 'POST' && path == '/v1/estimates') {
+      _user(r);
+      return json({'fuel_total_cents': 1200, 'toll_total_cents': 0});
+    }
+    if (path == '/v1/me/payment') {
+      _user(r);
+      if (method == 'PUT') payment.addAll(body);
+      return json(payment);
+    }
+    if (path == '/v1/me/privacy') {
+      _user(r);
+      if (method == 'PUT') privacy.addAll(body);
+      return json(privacy);
+    }
+    if (path == '/v1/me/travel-prefs') {
+      _user(r);
+      if (method == 'PUT') {
+        travelPrefs = body['prefs'] as List<Object?>;
+        return noContent();
+      }
+      return json({'prefs': travelPrefs});
+    }
+    if (method == 'GET' && path == '/v1/me/favorites') {
+      _user(r);
+      return json({'favorites': <Object>[]});
+    }
+    if (method == 'GET' && path == '/v1/groups/mine') {
+      _user(r);
+      return json({'groups': groups});
+    }
+    if (method == 'POST' && path == '/v1/groups/join') {
+      _user(r);
+      final group = <String, Object?>{
+        'id': _id('group'),
+        'name': 'Νοσοκομείο',
+        'members': 18,
+        'routes_this_week': 6,
+      };
+      groups.add(group);
+      return json(group);
+    }
+    final announce =
+        RegExp(r'^/v1/(routes|requests)/([^/]+)/announce$').firstMatch(path);
+    if (announce != null) {
+      _user(r);
+      if (method == 'POST') {
+        announcements.add({'path': path, ...body});
+        return noContent();
+      }
+      return json({
+        'message': 'Πάω Φέρες. Θες μία;',
+        'favorites': favorites,
+        'groups': <Object>[],
+      });
+    }
+    if (method == 'GET' && path == '/v1/me/pet') {
+      _user(r);
+      return json({'pet': null});
     }
     if (method == 'POST' && path == '/v1/requests') {
       final user = _user(r);
@@ -1023,7 +1217,7 @@ class CarpoolBackend {
       return noContent();
     }
     final tripSub = RegExp(
-      r'^/v1/trips/([^/]+)/(live|messages|position|drive|drive/end|confirm|share|rate)$',
+      r'^/v1/trips/([^/]+)/(live|messages|position|drive|drive/end|confirm|share|rate|guests)$',
     ).firstMatch(path);
     if (tripSub != null) {
       final user = _user(r);
@@ -1031,6 +1225,10 @@ class CarpoolBackend {
       final action = tripSub.group(2)!;
       final trip = trips[tripId];
       if (trip == null) throw const _ApiFailure(404, 'not_found');
+      if (action == 'guests' && method == 'GET') {
+        if (trip.driverId != user.id) throw const _ApiFailure(404, 'not_found');
+        return json({'guests': <Object>[]});
+      }
       if (action == 'live' && method == 'GET') {
         if (!_participant(trip, user)) {
           throw const _ApiFailure(404, 'not_found');
@@ -1483,7 +1681,8 @@ class CarpoolBackend {
       'user': {'id': user.id, 'name': user.name},
       'next_trip': nextTrip,
       'pending_actions': pending,
-      'open_request': openRequest,
+      // The home's own server_time covers it; the server sends none here.
+      'open_request': openRequest?..remove('server_time'),
       'recent_routes': recent.take(3).toList(),
     };
   }
@@ -1699,7 +1898,11 @@ class CarpoolBackend {
       'seats_free': _seatsFree(trip),
       'seats_total': trip.seats,
       'booking_id': own?.id,
+      if (own != null) 'board': {'say': 'γαλάζιο', 'answer': 'καράβι'},
+      if (own != null) 'plate_confirmed': plateAnswers.containsKey(own.id),
       'ends_at_port': false,
+      if (completed && own != null) 'final_price_eur': own.priceEur,
+      if (completed && own != null) 'final_breakdown': {'passengers': active.length},
       'confirmed_by_me': isDriver
           ? trip.driverConfirmed
           : (own?.passengerConfirmed ?? false),
@@ -1715,7 +1918,8 @@ class CarpoolBackend {
         'rating': 4.8,
         'facebook_url': null,
         'instagram_url': null,
-        'phone': '+306900000031',
+        // Nobody is sent their own number back.
+        if (!isDriver) 'phone': '+306900000031',
         'car_model': vehicle?.name ?? 'Toyota Yaris',
         'car_color': vehicle?.colour ?? 'λευκό',
         'car_plate': vehicle?.plate ?? 'ΕΒΡ 4521',
@@ -1957,7 +2161,7 @@ class CarpoolBackend {
 /// One mounted end-to-end scenario: the fake network, the backend, the memory
 /// stores and the app's test seams.
 class E2E {
-  E2E(this.t, {CarpoolBackend? backend})
+  E2E(this.t, {CarpoolBackend? backend, this.voice})
     : backend = backend ?? CarpoolBackend() {
     net = FakeNet();
     this.backend.install(net);
@@ -1970,6 +2174,9 @@ class E2E {
 
   final WidgetTester t;
   final CarpoolBackend backend;
+
+  /// A scenario about the voice gives its own; the others have none.
+  final VoiceService? voice;
   late final FakeNet net;
   late final MemoryTokenStore tokens;
   late final MemoryPushTokenStore pushTokens;
@@ -1992,6 +2199,7 @@ class E2E {
     mapBuilder: map.build,
     links: links,
     shareText: _share,
+    voice: voice,
   );
 
   Future<void> relaunch() => relaunchCarpoolApp(

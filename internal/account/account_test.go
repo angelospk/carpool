@@ -106,6 +106,10 @@ func (w *world) column(t *testing.T, col string, id uuid.UUID) any {
 
 func TestErasureLeavesNothingThatNamesThePerson(t *testing.T) {
 	w := newWorld(t)
+	if _, err := w.pool.Exec(context.Background(),
+		`UPDATE users SET gender = 'non_binary', women_only = true, women_only_nb = true WHERE id = $1`, w.driverID); err != nil {
+		t.Fatalf("setting the preference: %v", err)
+	}
 
 	if err := w.svc.Delete(context.Background(), w.driverID); err != nil {
 		t.Fatalf("Delete: %v", err)
@@ -118,6 +122,9 @@ func TestErasureLeavesNothingThatNamesThePerson(t *testing.T) {
 		if got := w.column(t, col, w.driverID); got != nil {
 			t.Errorf("%s survived as %v", col, got)
 		}
+	}
+	if got := w.column(t, "women_only_nb", w.driverID); got != false {
+		t.Errorf("women_only_nb survived as %v", got)
 	}
 	if got := w.column(t, "status", w.driverID); got != "deleted" {
 		t.Errorf("status = %v", got)
@@ -250,6 +257,10 @@ func TestErasingTwiceIsTheSameAsOnce(t *testing.T) {
 
 func TestTheExportContainsWhatThePersonWouldExpect(t *testing.T) {
 	w := newWorld(t)
+	if _, err := w.pool.Exec(context.Background(),
+		`UPDATE users SET gender = 'non_binary', women_only = true, women_only_nb = true WHERE id = $1`, w.passengerID); err != nil {
+		t.Fatalf("setting the preference: %v", err)
+	}
 
 	body, err := w.svc.Export(context.Background(), w.passengerID)
 	if err != nil {
@@ -263,6 +274,9 @@ func TestTheExportContainsWhatThePersonWouldExpect(t *testing.T) {
 	profile, ok := out["profile"].(map[string]any)
 	if !ok || profile["phone"] != "+306900000002" {
 		t.Fatalf("the profile is missing or wrong: %v", out["profile"])
+	}
+	if profile["women_only_nb"] != true {
+		t.Fatalf("the export omitted women_only_nb: %v", profile)
 	}
 	for _, section := range []string{"trips_taken", "messages", "requests_made"} {
 		items, ok := out[section].([]any)

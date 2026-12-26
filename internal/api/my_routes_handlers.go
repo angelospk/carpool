@@ -4,10 +4,20 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+
+	"carpool/internal/domain"
 )
+
+type nextDeparture struct {
+	OccurrenceID string    `json:"occurrence_id"`
+	DepartsAt    time.Time `json:"departs_at"`
+	SeatsFree    int       `json:"seats_free"`
+	Passengers   []string  `json:"passengers"`
+}
 
 // A driver's own routes: seeing them, and taking one down.
 //
@@ -47,13 +57,22 @@ type myRoute struct {
 	// Everything else the driver chose, for the same reason: «Αλλαγή» retires
 	// this route, so the replacement has to keep all of it. A missing group
 	// would republish a group-only route to everybody.
-	GroupID           *string `json:"group_id"`
-	VehicleID         *string `json:"vehicle_id"`
-	Luggage           string  `json:"luggage"`
-	LuggageCapacity   int     `json:"luggage_capacity"`
-	ContributionShare float64 `json:"contribution_share"`
-	AllowStops        bool    `json:"allow_stops"`
-	DetourKm          float64 `json:"detour_km"`
+	GroupID *string `json:"group_id"`
+	// Visibility is absent when the route follows the profile.
+	Visibility      *domain.Visibility `json:"visibility,omitempty"`
+	VehicleID       *string            `json:"vehicle_id"`
+	Luggage         string             `json:"luggage"`
+	LuggageCapacity int                `json:"luggage_capacity"`
+	// LuggageItems is the boot size by size, absent when the route has none.
+	LuggageItems      *domain.LuggageItems `json:"luggage_items,omitempty"`
+	ContributionShare float64              `json:"contribution_share"`
+	OwnPriceEUR       *float64             `json:"own_price_eur,omitempty"`
+	AllowStops        bool                 `json:"allow_stops"`
+	DetourKm          float64              `json:"detour_km"`
+	DetourMin         int                  `json:"detour_min"`
+	// Next is the first departure still to come, with who is in it: the card
+	// says it, and «Ξεκινάω τώρα» opens it. Absent when none is planned.
+	Next *nextDeparture `json:"next_departure,omitempty"`
 	// LinkOpens is how many times a person opened the route's link: whether
 	// sharing it reached anybody.
 	LinkOpens int `json:"link_opens"`
@@ -87,15 +106,34 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		           AND o.status <> 'cancelled'
 		           AND (EXISTS (SELECT 1 FROM bookings b
 		                         WHERE b.occurrence_id = o.id AND b.status = 'confirmed')
+		             OR EXISTS (SELECT 1 FROM guest_requests g
+		                         WHERE g.booked_id = o.id AND g.status = 'accepted')
 		             OR EXISTS (SELECT 1 FROM asks a
 		                         WHERE a.occurrence_id = o.id AND a.status = 'pending'))),
 		       rt.share_opens, rt.nudge_when_leaving,
 		       ST_X(rt.origin), ST_Y(rt.origin), ST_X(rt.destination), ST_Y(rt.destination),
 		       ST_X(rt.via), ST_Y(rt.via),
 		       rt.group_id::text, rt.vehicle_id::text, rt.luggage, rt.luggage_capacity,
-		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8
+		       rt.contribution_share::float8, rt.allow_stops, rt.detour_km::float8,
+		       rt.luggage_suitcases, rt.luggage_cabins, rt.luggage_bulky,
+		       rt.detour_min, nx.next, rt.visibility, rt.own_price_eur::float8
 		  FROM route_templates rt
 		  JOIN route_schedules rs ON rs.template_id = rt.id
+		  LEFT JOIN LATERAL (
+		      SELECT json_build_object(
+		                 'occurrence_id', o.id,
+		                 'departs_at', o.depart_earliest,
+		                 'seats_free', o.seats_free,
+		                 'passengers', coalesce((
+		                     SELECT json_agg(u.name ORDER BY b.created_at, b.id)
+		                       FROM bookings b JOIN users u ON u.id = b.passenger_id
+		                      WHERE b.occurrence_id = o.id AND b.status = 'confirmed'), '[]')
+		             ) AS next
+		        FROM trip_occurrences o
+		       WHERE o.template_id = rt.id AND o.status = 'scheduled' AND o.depart_latest > $2
+		       ORDER BY o.depart_earliest
+		       LIMIT 1
+		  ) nx ON true
 		 WHERE rt.driver_id = $1 AND rt.active
 		 ORDER BY rs.depart_earliest, rt.created_at`, userID, d.now())
 	if err != nil {
@@ -112,18 +150,24 @@ func (d Deps) handleMyRoutes(w http.ResponseWriter, r *http.Request) {
 		var m myRoute
 		var oneoff *string
 		var viaLon, viaLat *float64
+		var suitcases, cabins, bulky *int
 		if err := rows.Scan(&m.ID, &m.OriginLabel, &m.DestinationLabel, &m.RouteKm,
 			&m.Seats, &m.PricingMode, &m.Kind, &m.Weekdays, &oneoff,
 			&m.DepartEarliest, &m.DepartLatest, &m.UpcomingTrips, &m.KeptTrips, &m.LinkOpens, &m.NudgeWhenLeaving,
 			&m.OriginLon, &m.OriginLat, &m.DestinationLon, &m.DestinationLat,
 			&viaLon, &viaLat,
 			&m.GroupID, &m.VehicleID, &m.Luggage, &m.LuggageCapacity,
-			&m.ContributionShare, &m.AllowStops, &m.DetourKm); err != nil {
+			&m.ContributionShare, &m.AllowStops, &m.DetourKm,
+			&suitcases, &cabins, &bulky,
+			&m.DetourMin, &m.Next, &m.Visibility, &m.OwnPriceEUR); err != nil {
 			slog.Error("reading a route", "driver", userID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal", "could not read your routes")
 			return
 		}
 		m.OneoffDate = oneoff
+		if suitcases != nil && cabins != nil && bulky != nil {
+			m.LuggageItems = &domain.LuggageItems{Suitcases: *suitcases, Cabins: *cabins, Bulky: *bulky}
+		}
 		if viaLon != nil && viaLat != nil {
 			m.Via = []float64{*viaLon, *viaLat}
 		}
@@ -234,6 +278,8 @@ func (d Deps) cancelEmptyDepartures(ctx context.Context, routeID uuid.UUID) erro
 		   AND o.depart_earliest > $2
 		   AND NOT EXISTS (SELECT 1 FROM bookings b
 		                    WHERE b.occurrence_id = o.id AND b.status = 'confirmed')
+		   AND NOT EXISTS (SELECT 1 FROM guest_requests g
+		                    WHERE g.booked_id = o.id AND g.status = 'accepted')
 		   AND NOT EXISTS (SELECT 1 FROM asks a
 		                    WHERE a.occurrence_id = o.id AND a.status = 'pending')`,
 		routeID, d.now()); err != nil {

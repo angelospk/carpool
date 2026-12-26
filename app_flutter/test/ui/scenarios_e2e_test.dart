@@ -2,6 +2,7 @@ import 'package:carpool/ui/ask_screen.dart';
 import 'package:carpool/ui/home_screen.dart';
 import 'package:carpool/ui/journeys_screen.dart';
 import 'package:carpool/ui/request_screen.dart';
+import 'package:carpool/ui/road/widgets.dart';
 import 'package:carpool/ui/search_screen.dart';
 import 'package:carpool/ui/trip_screen.dart';
 import 'package:carpool/core/athens_time.dart';
@@ -97,13 +98,15 @@ void main() {
       scaledApp(HomeScreen(api: f.api, mapBuilder: fakeMap)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Πού πάμε αύριο;'), findsOneWidget);
+    expect(find.text('Πού πας;'), findsOneWidget);
     expect(find.text('Αλεξανδρούπολη → Φέρες'), findsOneWidget);
 
     await tester.tap(find.text('Αλεξανδρούπολη → Φέρες'));
     await tester.pumpAndSettle();
     expect(find.byType(SearchScreen), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+    await tester.tap(find.text('Δες επιλογές'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
     await tester.pumpAndSettle();
     expect(f.bodies['POST /v1/requests'], isA<Map<String, dynamic>>());
     final requestBody = f.bodies['POST /v1/requests']! as Map<String, dynamic>;
@@ -120,6 +123,8 @@ void main() {
       occurrenceId: 'occ1',
     );
     await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Δες το ταξίδι'));
     await tester.pumpAndSettle();
     expect(find.byType(TripScreen), findsOneWidget);
     expect(find.text('Νίκος'), findsWidgets);
@@ -189,7 +194,7 @@ void main() {
         contains('pins:pickup'),
       );
       expect(find.text('07:38'), findsOneWidget);
-      expect(find.textContaining('4,8 (12)'), findsOneWidget);
+      expect(find.textContaining('4,8 από 12 κριτικές'), findsOneWidget);
       await tester.tap(find.text('Δέχομαι'));
       await tester.pumpAndSettle();
       expect(accepted, 'occ1');
@@ -246,7 +251,9 @@ void main() {
       await tester.tap(find.text('Ψάξε ξανά'));
       await tester.pumpAndSettle();
       expect(find.byType(SearchScreen), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await tester.tap(find.text('Δες επιλογές'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
       await tester.pumpAndSettle();
       final retry = f.bodies['POST /v1/requests']! as Map<String, dynamic>;
       expect(retry['origin_lon'], 25.87);
@@ -271,12 +278,12 @@ void main() {
         );
         await tester.pumpAndSettle();
         final button = find.widgetWithText(
-          OutlinedButton,
+          RoadChip,
           confirmed ? 'Επιβεβαίωσες' : 'Ολοκληρώσαμε',
         );
         expect(button, findsOneWidget);
         expect(
-          tester.widget<OutlinedButton>(button).onPressed,
+          tester.widget<RoadChip>(button).onTap,
           confirmed ? isNull : isNotNull,
         );
       }

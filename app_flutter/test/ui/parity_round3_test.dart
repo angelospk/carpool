@@ -213,8 +213,8 @@ void main() {
       final f = fakeApi(journeys(again: {'request_id': 'r', 'asking': true}));
       await tester.pumpWidget(app(JourneysScreen(api: f.api, onOpenTrip: (id) => opened = id)));
       await tester.pumpAndSettle();
-      await scrollTo(tester, find.text('Αλεξανδρούπολη → Φέρες'));
-      await tester.tap(find.text('Αλεξανδρούπολη → Φέρες'));
+      await scrollTo(tester, find.textContaining('Φέρες, '));
+      await tester.tap(find.textContaining('Φέρες, '));
       expect(opened, 'occ9');
       expect(f.calls, isNot(contains('POST /v1/bookings/b9/again')));
     });

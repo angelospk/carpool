@@ -115,6 +115,9 @@ func (d Deps) handleOTPVerify(w http.ResponseWriter, r *http.Request) {
 
 	user, err := store.UserByPhone(r.Context(), d.Pool, body.Phone)
 	switch {
+	case errors.Is(err, store.ErrNotFound) && d.OTPSignupClosed:
+		writeError(w, http.StatusForbidden, "signup_closed", "new accounts sign up with Google or Apple")
+		return
 	case errors.Is(err, store.ErrNotFound):
 		// Nobody yet. The code has been spent proving the number, so what goes
 		// back is a ticket to finish joining with.
@@ -171,6 +174,11 @@ func (d Deps) handleSignupComplete(w http.ResponseWriter, r *http.Request) {
 		DateOfBirth string `json:"date_of_birth"`
 	}
 	if !decodeJSON(w, r, &body) {
+		return
+	}
+
+	if d.OTPSignupClosed {
+		writeError(w, http.StatusForbidden, "signup_closed", "new accounts sign up with Google or Apple")
 		return
 	}
 

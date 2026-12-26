@@ -23,6 +23,7 @@ import (
 	"carpool/internal/drives"
 	"carpool/internal/geo"
 	"carpool/internal/groups"
+	"carpool/internal/guest"
 	"carpool/internal/invites"
 	"carpool/internal/live"
 	"carpool/internal/moderation"
@@ -46,11 +47,6 @@ type harness struct {
 }
 
 func newHarness(t *testing.T) *harness { return newHarnessWith(t, false) }
-
-// newDevHarness builds the router as `DEV_MODE=true` does, which relaxes two
-// things that must stay strict elsewhere: the browser may call across origins,
-// and the OTP comes back in the response.
-func newDevHarness(t *testing.T) *harness { return newHarnessWith(t, true) }
 
 // newRoutedMatcherHarness is the ordinary harness with a matcher that can get
 // a candidate through the fine stage: straight lines at 60 km/h instead of OSRM.
@@ -107,7 +103,6 @@ func newHarnessDeps(t *testing.T, devMode bool, matcher func(*asks.Service) *ask
 		DevMode:       devMode,
 		PublicBaseURL: "https://carpool.test/",
 		InstallURL:    "https://carpool.test/get",
-		WebDir:        t.TempDir(),
 		Ready:         pool.Ping,
 		Pool:          pool,
 		Clock:         c,
@@ -127,6 +122,7 @@ func newHarnessDeps(t *testing.T, devMode bool, matcher func(*asks.Service) *ask
 		Account:       account.NewService(pool, c),
 		Drivers:       drivers.NewService(pool, c),
 		Moderation:    moderation.NewService(pool, c),
+		Guest:         &guest.Service{Pool: pool, Clock: c, Location: testLocation()},
 	}
 	if tweak != nil {
 		tweak(&deps)

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart' hide Ink;
 import 'package:flutter/services.dart';
 
 import '../data/api.dart';
+import '../data/trip_models.dart';
 import 'glyphs.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trip_ticket.dart';
+import 'appearance.dart';
 
 /// The car a driver describes, so that the server can price what it drinks.
 ///
@@ -14,9 +16,13 @@ import 'trip_ticket.dart';
 /// worked out from them. LPG is not offered because the server does not price
 /// it: the dataset has no LPG figures whose unit is certain.
 class DriverSetupScreen extends StatefulWidget {
-  const DriverSetupScreen({super.key, required this.api});
+  const DriverSetupScreen({super.key, required this.api, this.car, this.colour});
 
   final Api api;
+
+  /// A car to start from, and the colour just picked for it.
+  final GarageCar? car;
+  final String? colour;
 
   @override
   State<DriverSetupScreen> createState() => _DriverSetupScreenState();
@@ -39,6 +45,18 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
     'petrol_hybrid': 'Υβριδικό βενζίνης',
     'diesel_hybrid': 'Υβριδικό ντίζελ',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    final car = widget.car;
+    if (car == null) return;
+    _make.text = car.make;
+    _model.text = car.model;
+    _plate.text = car.plate;
+    _colour.text = widget.colour ?? car.colour;
+    if (_fuels.containsKey(car.fuel)) _fuel = car.fuel;
+  }
 
   @override
   void dispose() {
@@ -108,7 +126,9 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Το αυτοκίνητό μου')),
       body: SafeArea(

@@ -46,9 +46,9 @@ type WaitingQuery struct {
 func waitingFromWith(waitingStatuses, waitingSpentAsks, ownHold string) string {
 	return `
 WITH trip AS (
-	SELECT o.id, o.route_geom, o.seats_free, o.luggage,
+	SELECT o.id, o.route_geom, o.seats_free,
 	       o.depart_earliest, o.depart_latest, o.drive_set_at, o.route_min, o.detour_min, o.drive_detour_min,
-	       t.driver_id, d.notify_radius_km, du.gender AS driver_gender
+	       t.driver_id, d.notify_radius_km
 	FROM trip_occurrences o
 	JOIN route_templates t ON t.id = o.template_id
 	JOIN driver_profiles d ON d.user_id = t.driver_id
@@ -92,7 +92,7 @@ WHERE rr.status IN (` + waitingStatuses + `)
                                          AND rr.window_end >= trip.depart_earliest))
   AND rr.passenger_id <> trip.driver_id
   AND rr.seats <= trip.seats_free - ` + spokenForTrip + ` + ` + ownHold + `
-  AND trip.luggage >= rr.luggage
+  AND luggage_fits(trip.id, rr.luggage, rr.luggage_count)
   -- A repeat named the trip it wants; it is woken by that trip and no other.
   -- Excluding targeted requests altogether would be a false negative: one whose
   -- named trip was full when it was made has never been asked at all.
@@ -107,7 +107,11 @@ WHERE rr.status IN (` + waitingStatuses + `)
   AND NOT EXISTS (
         SELECT 1 FROM bookings bk
         WHERE bk.occurrence_id = trip.id AND bk.passenger_id = rr.passenger_id)
-  AND (NOT pu.women_only OR trip.driver_gender = 'female')
+	  AND ride_allowed(trip.driver_id, rr.passenger_id, trip.id, rr.visibility)
+  AND pet_allowed(trip.driver_id, rr.pet)
+  AND (rr.latest_arrival IS NULL OR trip.depart_earliest
+       + ST_LineLocatePoint(trip.route_geom, ST_ClosestPoint(trip.route_geom, rr.destination)) * trip.route_min
+         * interval '1 minute' <= rr.latest_arrival)
   AND NOT EXISTS (
         SELECT 1 FROM blocks b
         WHERE (b.blocker_id = trip.driver_id AND b.blocked_id = rr.passenger_id)

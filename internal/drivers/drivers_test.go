@@ -184,6 +184,11 @@ func TestACarThatCannotBePricedIsRefused(t *testing.T) {
 		"electric":        {Make: "Tesla", Model: "3", Fuel: "electric", EngineCC: 1, Plate: "Α-1"},
 		"lpg":             {Make: "Fiat", Model: "Panda", Fuel: "lpg", EngineCC: 1200, Plate: "Α-1"},
 		"no displacement": {Make: "Toyota", Model: "Yaris", Fuel: "petrol", Plate: "Α-1"},
+		// QA 2026-11-15 F1: these reached the database CHECK and came back as a 500.
+		"engine 9999 cc": {Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 9999, Plate: "Α-1"},
+		"engine 100 cc":  {Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 100, Plate: "Α-1"},
+		"co2 9999 g/km":  {Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 1329, CO2GramsPerKm: 9999, Plate: "Α-1"},
+		"co2 5 g/km":     {Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 1329, CO2GramsPerKm: 5, Plate: "Α-1"},
 	}
 	for name, car := range cases {
 		if _, err := svc.Upsert(ctx, userID, car); !errors.Is(err, drivers.ErrInvalid) {

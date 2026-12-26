@@ -262,6 +262,8 @@ func TestACarNeedsAPlateAndSomethingToLookUp(t *testing.T) {
 		{"no plate", drivers.Car{Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 1329}},
 		{"no make", drivers.Car{Model: "Yaris", Fuel: "petrol", EngineCC: 1329, Plate: "ΑΒΓ-1"}},
 		{"unpriceable fuel", drivers.Car{Make: "Tesla", Model: "3", Fuel: "electric", Plate: "ΑΒΓ-1"}},
+		{"engine out of range", drivers.Car{Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 9999, Plate: "ΑΒΓ-1"}},
+		{"co2 out of range", drivers.Car{Make: "Toyota", Model: "Yaris", Fuel: "petrol", EngineCC: 1329, CO2GramsPerKm: 9999, Plate: "ΑΒΓ-1"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, err := f.svc.AddVehicle(ctx, f.driver, tt.car); !errors.Is(err, drivers.ErrInvalid) {

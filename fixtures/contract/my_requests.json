@@ -1,0 +1,26 @@
+{
+  "requests": [
+    {
+      "alternative_of": null,
+      "ask_expires_at": "2026-07-29T15:30:00+03:00",
+      "asking_now": true,
+      "created_at": "2026-12-26T00:28:04.032858+02:00",
+      "destination_label": "Φέρες",
+      "drivers_asked": 1,
+      "drivers_declined": 0,
+      "drivers_departing": 0,
+      "drivers_on_corridor": 0,
+      "drivers_untried": 0,
+      "id": "f8441dbd-4a68-4e97-bc25-0106886aaf7b",
+      "missed": null,
+      "most_seats_on_corridor": null,
+      "nearest_departure": null,
+      "origin_label": "Λουτρός",
+      "seats": 1,
+      "status": "asking",
+      "stranded": false,
+      "window_end": "2026-07-30T09:00:00+03:00",
+      "window_start": "2026-07-30T07:30:00+03:00"
+    }
+  ]
+}

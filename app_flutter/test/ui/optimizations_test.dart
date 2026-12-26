@@ -99,12 +99,12 @@ void main() {
     });
     await tester.pumpWidget(scaledApp(HomeScreen(api: f.api)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.tap(find.text('Διαδρομές'));
     await tester.pumpAndSettle();
     expect(find.byType(JourneysScreen), findsOneWidget);
     await tester.tap(find.text('Αρχική'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Διαδρομές μου'));
+    await tester.tap(find.text('Διαδρομές'));
     await tester.pumpAndSettle();
     expect(
       f.calls.where((call) => call == 'GET /v1/trips/upcoming'),

@@ -91,15 +91,19 @@ func (s *DeleteCodeService) Request(ctx context.Context, userID uuid.UUID) (stri
 	// take them in. Read without the lock, the insert's foreign key would still
 	// wait on the account after the superseded codes were locked, and a Spend
 	// holding the account and waiting on those codes would deadlock with it.
-	var phone string
+	var login *string
 	err = tx.QueryRow(ctx,
-		`SELECT phone FROM users WHERE id = $1 AND status = 'active' FOR UPDATE`, userID).Scan(&phone)
+		`SELECT phone FROM users WHERE id = $1 AND status = 'active' FOR UPDATE`, userID).Scan(&login)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrDeleteCodeFailed
 	}
 	if err != nil {
 		return "", fmt.Errorf("auth: reading the account: %w", err)
 	}
+	if login == nil {
+		return "", ErrNoLoginPhone
+	}
+	phone := *login
 
 	var recent int
 	if err := tx.QueryRow(ctx,
@@ -167,7 +171,7 @@ func (s *DeleteCodeService) SpendThen(ctx context.Context, userID uuid.UUID, cod
 	// here, and the second finds nothing left to spend.
 	var phone string
 	err = tx.QueryRow(ctx,
-		`SELECT phone FROM users WHERE id = $1 AND status = 'active' FOR UPDATE`, userID).Scan(&phone)
+		`SELECT COALESCE(phone, '') FROM users WHERE id = $1 AND status = 'active' FOR UPDATE`, userID).Scan(&phone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrDeleteCodeFailed
 	}

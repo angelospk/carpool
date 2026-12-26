@@ -9,7 +9,7 @@ push. Cost sharing is a suggestion (fuel formula), never a payment.
 
 ## Status
 
-The backend MVP and the Expo app are built. `make check` is green, the app's
+The backend MVP and the Flutter app are built. `make check` is green, the app's
 test suite is green, and the full scenario runs end to end against real
 PostGIS and real OSRM:
 
@@ -30,9 +30,9 @@ scripts/dev-lan.sh
 ```
 
 It starts PostGIS and OSRM, rebuilds the Go binary, runs the API in DEV_MODE
-bound to the LAN rather than to localhost, exports the Expo web bundle and
-serves it. Every step is safe to repeat, so after a reboot you re-run it instead
-of working out which of the four pieces died.
+bound to the LAN rather than to localhost, and prints the `flutter run` command
+that points the app at it. Every step is safe to repeat, so after a reboot you
+re-run it instead of working out which piece died.
 
 Then, once, so there is something to click on:
 
@@ -68,7 +68,7 @@ true when the dataset went national, and the tests that prove it are in
 To stop everything:
 
 ```bash
-pkill -f bin/api; pkill -f serve-web.py
+pkill -f bin/api
 docker compose -f docker-compose.dev.yml down
 ```
 
@@ -103,15 +103,9 @@ DEV_MODE=true HTTP_ADDR=":8099" REGION_FIXTURE=fixtures/regions/greece.geojson \
 scripts/e2e.sh
 
 # the app
-cd app && npm install --legacy-peer-deps && npm run check
-npx expo start
+cd app_flutter && flutter analyze && flutter test
+flutter run --dart-define=API_URL=http://<your-ip>:8080
 ```
-
-The web bundle has the API URL compiled into it, read from `app/.env`, because
-`expo export` ignores `EXPO_PUBLIC_*` in the environment. Always export with
-`--clear`. Metro will happily rebuild in under a second while shipping
-yesterday's URL, and the failure then shows up on the device with nothing in
-either log to explain it. `scripts/dev-lan.sh` handles both.
 
 The OSRM extract is not in git. Build it once:
 
@@ -151,11 +145,6 @@ a scenario never goes stale.
   windowless mode and shuts that one down at the end. An emulator already up
   stays up. `E2E_SMOKE=1` runs the PR smoke subset; CI (`flutter-apk.yml`) runs
   that on PR/push and the full suite nightly.
-- While Expo and Flutter coexist, the API must serve both: the gate runs
-  `cd app && npm run check` (also a CI job in `flutter-apk.yml`) and
-  `scripts/e2e.sh` against the shared Go API. A Flutter change that breaks the
-  Expo app does not pass the gate.
-
 ### Gate for every Flutter PR
 
 Run these and record the results in the PR body:
@@ -164,7 +153,6 @@ Run these and record the results in the PR body:
 make check
 make test-race
 scripts/e2e.sh                 # against a local API + PostGIS + OSRM, DEV_MODE
-(cd app && npm run check)      # Expo still builds and passes on the shared API
 (cd app_flutter && flutter analyze && flutter test)
 app_flutter/tool/e2e.sh        # or E2E_SMOKE=1 locally; all 11 in CI nightly
 ```
@@ -192,16 +180,6 @@ a 2761-entry dataset harvested from the EEA, the CO2 figure in field V.7 of the
 άδεια κυκλοφορίας, or a floor derived from the dataset's own tenth percentile.
 Which route was used is stored per driver, so profiles built under the old flat
 default can be found and reassessed.
-
-### The app runs in a browser
-
-`expo export --platform web` plus a static server means the flows can be clicked
-through from any machine on the network, without building for a phone. Two
-things had to change for it. The API needed CORS, which is bound to DEV_MODE and
-echoes the requesting origin. And credential storage needed a web path, because
-`expo-secure-store` has no web implementation and threw before the app rendered
-anything at all. On web the tokens go to localStorage, which is written down in
-the file rather than left to be discovered.
 
 ### Signing in no longer needs a log file
 
@@ -276,7 +254,7 @@ RISKS.md has the numbers.
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Mobile | React Native **Expo** (expo-router) | Must be an app; fastest solo iteration |
+| Mobile | **Flutter** | One codebase for Android and iOS |
 | Backend | **Go**, single binary (chi, pgx, coder/websocket) | Tiny footprint — measured at 7 MiB resident |
 | Datastore | **PostgreSQL + PostGIS** (only datastore) | Geo matching, outbox and everything else; no Redis/H3/Kafka at this scale |
 | Routing | Self-hosted **OSRM**, region-clipped extract | Lightest and fastest for car-only; BSD |
@@ -301,7 +279,6 @@ internal/
   push/           Expo Push client
   store/          pgx repositories and migrations
   ws/             in-process websocket hub
-app/              the Expo app (expo-router)
 app_flutter/      the Flutter app; E2E in integration_test/ and tool/e2e.sh
 scripts/          dev-lan and demo seed, OSRM build, e2e, backup, restore drill
 fixtures/         region boundaries (OSM, ODbL)
@@ -320,7 +297,7 @@ fixtures/         region boundaries (OSM, ODbL)
 - [specs/ARCHITECTURE.md](specs/ARCHITECTURE.md) — services, realtime and event design
 - [specs/DATA-MODEL.md](specs/DATA-MODEL.md) — schema
 - [specs/MATCHING.md](specs/MATCHING.md) — the two-stage matching algorithm
-- [specs/MOBILE.md](specs/MOBILE.md) — Expo app
+- [specs/MOBILE.md](specs/MOBILE.md) — the first mobile app (Expo, removed; see [docs/CUTOVER.md](docs/CUTOVER.md))
 - [specs/DEPLOYMENT.md](specs/DEPLOYMENT.md) — VPS layout, OSRM pipeline, backups
 - [specs/RISKS.md](specs/RISKS.md) — risks, measurements and open decisions
 

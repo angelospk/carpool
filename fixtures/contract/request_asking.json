@@ -1,0 +1,34 @@
+{
+  "ask_expires_at": "2026-07-29T15:30:00+03:00",
+  "asked": [
+    {
+      "depart_at": "2026-07-30T08:00:00+03:00",
+      "status": "pending"
+    }
+  ],
+  "booking_id": null,
+  "depart_earliest": "2026-07-30T08:00:00+03:00",
+  "destination_label": "Φέρες",
+  "destination_lat": 40.85,
+  "destination_lon": 25.95,
+  "driver_name": "Δεύτερος Οδηγός",
+  "id": "f8441dbd-4a68-4e97-bc25-0106886aaf7b",
+  "occurrence_id": null,
+  "origin_label": "Λουτρός",
+  "origin_lat": 40.85,
+  "origin_lon": 25.85,
+  "proposal": {
+    "ask_id": "26783f10-de58-43e3-84bb-91090667bd15",
+    "expires_at": "2026-07-29T15:30:00+03:00",
+    "id": "20a08255-7aaf-460b-a7dd-b66ccbd7f7eb",
+    "label": "Βενζινάδικο στην έξοδο",
+    "lat": 40.851,
+    "lon": 25.86,
+    "walk_m": 851
+  },
+  "seats": 1,
+  "server_time": "2026-07-29T15:02:00+03:00",
+  "status": "asking",
+  "window_end": "2026-07-30T09:00:00+03:00",
+  "window_start": "2026-07-30T07:30:00+03:00"
+}

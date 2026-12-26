@@ -1,0 +1,104 @@
+# The one check a pull request needs before it can be merged. Each half runs
+# only when its paths changed; the job "gate" always reports, so branch
+# protection can require it.
+name: pr-gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pr-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.paths.outputs.go }}
+      flutter: ${{ steps.paths.outputs.flutter }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # No base (a manual run) checks everything.
+          if [ -n "$BASE" ]; then files=$(git diff --name-only "$BASE"...HEAD); else files=$(git ls-files); fi
+          has() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          echo "go=$(has '^(cmd|internal|fixtures|scripts|testdata|go\.(mod|sum)|Dockerfile|\.github/workflows/pr-gate\.yml)')" >>"$GITHUB_OUTPUT"
+          echo "flutter=$(has '^(app_flutter|testdata|\.github/workflows/pr-gate\.yml)')" >>"$GITHUB_OUTPUT"
+
+  go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: carpool
+          POSTGRES_PASSWORD: carpool
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U carpool" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CARPOOL_TEST_DSN: postgres://carpool:carpool@localhost:5433/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Vet and staticcheck
+        env:
+          # staticcheck needs a newer Go than the module; it may fetch one.
+          GOTOOLCHAIN: auto
+        run: |
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@v0.8.1 ./...
+      - name: Go tests
+        run: go test -timeout 15m ./...
+      - name: Journeys against the real API
+        run: |
+          (cd app_flutter && flutter pub get)
+          scripts/journeys.sh
+
+  flutter:
+    needs: changes
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app_flutter
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  gate:
+    needs: [changes, go, flutter]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          ! grep -qE 'failure|cancelled' <<<"$RESULTS"

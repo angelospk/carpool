@@ -1,3 +1,4 @@
+// TODO(real-service): wire a production SMS gateway through SMSSender.
 package auth
 
 import (

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/clock"
+	"carpool/internal/geo"
 	"carpool/internal/match"
 	"carpool/internal/notices"
 	"carpool/internal/outbox"
@@ -141,8 +142,12 @@ func (s *Service) WithRouter(r match.Router) *Service {
 // themselves (offered_by = 'driver', written before reverse offers were
 // removed) is not answered here.
 func (s *Service) Accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.UUID, error) {
+	return s.acceptAt(ctx, askID, driverID, nil)
+}
+
+func (s *Service) acceptAt(ctx context.Context, askID, driverID uuid.UUID, at *pickupOverride) (uuid.UUID, error) {
 	for attempt := 0; attempt < acceptAttempts; attempt++ {
-		bookingID, err := s.accept(ctx, askID, driverID)
+		bookingID, err := s.accept(ctx, askID, driverID, at)
 		if !errors.Is(err, errPlanMoved) {
 			return bookingID, err
 		}
@@ -150,7 +155,7 @@ func (s *Service) Accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 	return uuid.Nil, ErrBusy
 }
 
-func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.UUID, error) {
+func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID, at *pickupOverride) (uuid.UUID, error) {
 	// Read the version the ask was quoted against and the one the plan is at,
 	// then verify and route outside any transaction.
 	var (
@@ -205,7 +210,11 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		}
 	}
 
-	plan, err := s.planRequotes(ctx, preOccurrence, askID, planVersion)
+	var moved *geo.Point
+	if at != nil {
+		moved = &at.point
+	}
+	plan, err := s.planRequotes(ctx, preOccurrence, askID, planVersion, moved)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -247,21 +256,6 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		}
 		return uuid.Nil, err
 	}
-	// Women drivers only, read again now that both rows are held. The matcher
-	// applies it when the offer is made; a passenger can turn it on, or a
-	// driver change their gender, while the offer sits on a phone. Answered
-	// like a block: the offer is simply no longer there.
-	var unwanted bool
-	if err := tx.QueryRow(ctx, `
-		SELECT p.women_only AND d.gender IS DISTINCT FROM 'female'
-		  FROM users p, users d
-		 WHERE p.id = $1 AND d.id = $2`, prePassenger, driverID).Scan(&unwanted); err != nil {
-		return uuid.Nil, fmt.Errorf("asks: reading the passenger's preference: %w", err)
-	}
-	if unwanted {
-		return uuid.Nil, ErrAskNotPending
-	}
-
 	// A seat elsewhere at the same hour, or another live offer for it, since
 	// this offer was made: an offer that lapsed at the last second lets the
 	// passenger's other request be put to somebody else. The ask is void.
@@ -282,26 +276,15 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		version         int
 		templateDriver  uuid.UUID
 	)
-	// luggageFree is derived rather than counted: space taken is the sum over the
-	// bookings that hold it, so all six paths that cancel a booking give it back
-	// by doing what they already do. The FOR UPDATE below is what makes reading
-	// the sum and writing the new booking one indivisible thing — two people
-	// racing for the last place in the boot serialise on this row exactly as they
-	// already do for the last seat.
-	var luggageFree int
 	var departs time.Time
 	var takingOffers bool
 	err = tx.QueryRow(ctx, `
 		SELECT o.seats_free, o.status, o.itinerary_version, t.driver_id, o.depart_earliest,
-		       COALESCE(o.drive_set_at IS NOT NULL AND o.offers_until > $2, false),
-		       o.luggage_capacity - COALESCE((
-		           SELECT sum(b.luggage_count) FROM bookings b
-		           WHERE b.occurrence_id = o.id AND b.status IN ('confirmed', 'completed')
-		       ), 0)
+		       COALESCE(o.drive_set_at IS NOT NULL AND o.offers_until > $2, false)
 		FROM trip_occurrences o
 		JOIN route_templates t ON t.id = o.template_id
 		WHERE o.id = $1
-		FOR UPDATE OF o`, occurrenceID, s.clock.Now()).Scan(&seatsFree, &occurrenceState, &version, &templateDriver, &departs, &takingOffers, &luggageFree)
+		FOR UPDATE OF o`, occurrenceID, s.clock.Now()).Scan(&seatsFree, &occurrenceState, &version, &templateDriver, &departs, &takingOffers)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: locking occurrence: %w", err)
 	}
@@ -318,17 +301,41 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		return uuid.Nil, fmt.Errorf("asks: locking request: %w", err)
 	}
 
+	// The occurrence is already locked, so concurrent accepts see one stable
+	// set of passengers. A filtered-out passenger receives the same generic
+	// closed-ask response as any other offer that cannot be accepted.
+	var allowed bool
+	if err := tx.QueryRow(ctx, `SELECT ride_allowed($1, $2, $3, visibility) FROM ride_requests WHERE id = $4`,
+		templateDriver, passengerID, occurrenceID, requestID).Scan(&allowed); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: checking the women-only rule: %w", err)
+	}
+	if !allowed {
+		return uuid.Nil, ErrAskNotPending
+	}
+
 	// 4. ask
 	var (
 		askState   string
 		expiresAt  time.Time
 		askVersion int
 	)
+	var offeredPrice float64
 	err = tx.QueryRow(ctx, `
-		SELECT status, expires_at, itinerary_version FROM asks WHERE id = $1 FOR UPDATE`,
-		askID).Scan(&askState, &expiresAt, &askVersion)
+		SELECT status, expires_at, itinerary_version, suggested_price_eur::float8 FROM asks WHERE id = $1 FOR UPDATE`,
+		askID).Scan(&askState, &expiresAt, &askVersion, &offeredPrice)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: locking ask: %w", err)
+	}
+	// Read under the ask's lock: proposing takes it too.
+	if at != nil {
+		var current bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ask_proposals WHERE id = $1 AND ask_id = $2)`,
+			at.proposalID, askID).Scan(&current); err != nil {
+			return uuid.Nil, fmt.Errorf("asks: reading the meeting point: %w", err)
+		}
+		if !current {
+			return uuid.Nil, ErrProposalChanged
+		}
 	}
 
 	// Revalidate everything now that the rows are held.
@@ -403,9 +410,14 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 	// Quoted against another plan: something else moved it (a drive, a
 	// standing arrangement) and this offer was not re-quoted then. It was
 	// routed against the plan as it stands before the lock.
-	if askVersion != version {
+	// An agreed point is routed like a stale quote: it was never priced.
+	requote := askVersion != version || at != nil
+	if requote {
 		if plan.self == nil {
 			return uuid.Nil, errPlanMoved
+		}
+		if !plan.self.fits && at != nil {
+			return uuid.Nil, ErrPointDoesNotFit
 		}
 		if !plan.self.fits {
 			return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrStaleItinerary)
@@ -423,23 +435,50 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 	if seatsFree < seats {
 		return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrNoSeats)
 	}
-	if luggageFree < luggage {
+	// Space is derived from the bookings that hold it, so every path that
+	// cancels one gives it back by doing what it already does. The occurrence
+	// lock above makes this check and the booking below one indivisible thing.
+	var fits bool
+	if err := tx.QueryRow(ctx, `
+		SELECT luggage_fits($1, r.luggage, r.luggage_count) FROM ride_requests r WHERE r.id = $2`,
+		occurrenceID, requestID).Scan(&fits); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: checking the boot: %w", err)
+	}
+	if !fits {
 		return s.refuse(ctx, tx, askID, requestID, occurrenceID, now, ErrNoLuggageRoom)
 	}
-	if askVersion != version {
+	if requote {
 		if err := applyQuote(ctx, tx, askID, *plan.self, version); err != nil {
 			return uuid.Nil, err
 		}
+	}
+	if at != nil {
+		if _, err := tx.Exec(ctx, `
+			UPDATE asks SET pickup_point = ST_SetSRID(ST_MakePoint($2, $3), 4326),
+			       suggested_price_eur = LEAST(suggested_price_eur, $4::numeric)
+			 WHERE id = $1`, askID, at.point.Lon, at.point.Lat, offeredPrice); err != nil {
+			return uuid.Nil, fmt.Errorf("asks: moving the pickup: %w", err)
+		}
+	}
+	var pickupLabel *string
+	if at != nil {
+		if err := tx.QueryRow(ctx, `SELECT label FROM ask_proposals WHERE id = $1`,
+			at.proposalID).Scan(&pickupLabel); err != nil {
+			return uuid.Nil, fmt.Errorf("asks: reading the meeting point's name: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM ask_proposals WHERE ask_id = $1`, askID); err != nil {
+		return uuid.Nil, fmt.Errorf("asks: clearing the meeting point: %w", err)
 	}
 
 	var bookingID uuid.UUID
 	err = tx.QueryRow(ctx, `
 		INSERT INTO bookings (occurrence_id, request_id, passenger_id, ask_id, seats, price_eur,
-		                      pricing_basis, pickup_point, dropoff_point, luggage_count)
+		                      pricing_basis, pickup_point, dropoff_point, luggage_count, pickup_label)
 		SELECT a.occurrence_id, a.request_id, $2, a.id, $3, a.suggested_price_eur,
-		       a.pricing_basis, a.pickup_point, a.dropoff_point, $4
+		       a.pricing_basis, a.pickup_point, a.dropoff_point, $4, $5
 		FROM asks a WHERE a.id = $1
-		RETURNING id`, askID, passengerID, seats, luggage).Scan(&bookingID)
+		RETURNING id`, askID, passengerID, seats, luggage, pickupLabel).Scan(&bookingID)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("asks: creating booking: %w", err)
 	}
@@ -451,7 +490,7 @@ func (s *Service) accept(ctx context.Context, askID, driverID uuid.UUID) (uuid.U
 		return uuid.Nil, fmt.Errorf("asks: reserving seats: %w", err)
 	}
 	if err := s.requoteOthers(ctx, tx, occurrenceID, askID, plan,
-		version+1, seatsFree-seats, luggageFree-luggage, now); err != nil {
+		version+1, seatsFree-seats, now); err != nil {
 		return uuid.Nil, err
 	}
 	if s.afterRequote != nil {

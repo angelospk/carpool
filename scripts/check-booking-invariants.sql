@@ -11,8 +11,11 @@
 CREATE TEMP VIEW booking_violations AS
 WITH occupied AS (
     SELECT occurrence_id, SUM(seats) AS seats
-    FROM bookings
-    WHERE status IN ('confirmed', 'completed')
+    FROM (
+        SELECT occurrence_id, seats FROM bookings WHERE status IN ('confirmed', 'completed')
+        UNION ALL
+        SELECT booked_id, seats FROM guest_requests WHERE status = 'accepted'
+    ) held
     GROUP BY occurrence_id
 )
 SELECT 'overbooked' AS problem, o.id

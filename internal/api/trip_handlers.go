@@ -1,9 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -14,6 +16,7 @@ import (
 	"carpool/internal/domain"
 	"carpool/internal/groups"
 	"carpool/internal/moderation"
+	"carpool/internal/settle"
 	"carpool/internal/store"
 )
 
@@ -107,6 +110,12 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	channels, err := d.closeChannels(r.Context(), userID, &trip)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not load the trip")
+		return
+	}
+
 	// The groups the caller shares with each person on the trip. Always with
 	// the caller, never between two others: it answers "why should I trust
 	// this person", which is a question only the one asking it has.
@@ -140,10 +149,14 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 			"arrived_at": p.ArrivedAt, "pickup": p.Pickup, "dropoff": p.Dropoff,
 			"booking_id": p.BookingID,
 		}
+		if p.FinalPriceEUR != nil {
+			person["final_price_eur"] = p.FinalPriceEUR
+		}
 		// Absent, not null, outside the call window or without a booking.
 		if p.Phone != nil {
 			person["phone"] = *p.Phone
 			person["call_until"] = p.CallUntil
+			person["phone_channels"] = channels[p.UserID]
 		}
 		passengers = append(passengers, person)
 	}
@@ -167,6 +180,7 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 	if trip.Driver.Phone != nil {
 		driver["phone"] = *trip.Driver.Phone
 		driver["call_until"] = trip.Driver.CallUntil
+		driver["phone_channels"] = channels[trip.Driver.UserID]
 	}
 
 	out := map[string]any{
@@ -203,6 +217,19 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 		"stops":              stopsJSON(trip.Stops),
 	}
 
+	// The bill, once they arrived, for the passenger it is about.
+	for _, p := range trip.Passengers {
+		if p.UserID == userID && p.FinalPriceEUR != nil {
+			out["final_price_eur"] = p.FinalPriceEUR
+			out["final_breakdown"] = json.RawMessage(p.FinalBill)
+		}
+	}
+	// How to pay the driver, for their own passengers only.
+	if trip.Driver.RevolutTag != nil || trip.Driver.IrisPhone != nil {
+		driver["revolut_tag"] = trip.Driver.RevolutTag
+		driver["iris_phone"] = trip.Driver.IrisPhone
+	}
+
 	// Why this seat costs what it costs, for the person paying for it.
 	//
 	// Derived from the frozen receipt rather than recomputed, so it cannot
@@ -210,6 +237,11 @@ func (d Deps) handleGetTrip(w http.ResponseWriter, r *http.Request) {
 	// the driver and for bookings made before receipts were kept.
 	if trip.Basis != nil {
 		out["price_breakdown"] = domain.BreakdownOf(*trip.Basis)
+	}
+
+	if err := d.addTripDay(r, userID, trip, out, passengers); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "could not load the trip")
+		return
 	}
 
 	writeJSON(w, http.StatusOK, out)
@@ -221,7 +253,8 @@ func (d Deps) handleConfirmTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := store.ConfirmTrip(r.Context(), d.Pool, occurrenceID, userID, role, d.now())
+	err := store.ConfirmTrip(r.Context(), d.Pool, occurrenceID, userID, role, d.now(),
+		settle.Occurrence(tollDataset()))
 	if errors.Is(err, store.ErrNotDeparted) {
 		writeError(w, http.StatusConflict, "not_departed", "you can confirm once the trip has set off")
 		return
@@ -235,6 +268,8 @@ func (d Deps) handleConfirmTrip(w http.ResponseWriter, r *http.Request) {
 
 // maxRatingTagRunes bounds the free-text tag on a rating.
 const maxRatingTagRunes = 40
+
+const maxRatingTags = 5
 
 // validRatingTag accepts a short tag with no control or invisible formatting
 // characters (Cc, Cf), which covers NUL, line breaks and bidi overrides.
@@ -259,6 +294,8 @@ func (d Deps) handleRateTrip(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Stars int     `json:"stars"`
 		Tag   *string `json:"tag"`
+		// Tags are the short words picked beside the stars.
+		Tags []string `json:"tags"`
 		// RateeID names which passenger is being rated. A driver carrying
 		// several must say; a passenger may omit it.
 		RateeID *string `json:"ratee_id"`
@@ -287,7 +324,13 @@ func (d Deps) handleRateTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := store.RateTrip(r.Context(), d.Pool, occurrenceID, userID, role, rateeID, body.Stars, body.Tag)
+	if len(body.Tags) > maxRatingTags || slices.ContainsFunc(body.Tags, func(t string) bool { return t == "" || !validRatingTag(t) }) {
+		writeError(w, http.StatusBadRequest, "invalid_request",
+			fmt.Sprintf("at most %d tags of %d characters", maxRatingTags, maxRatingTagRunes))
+		return
+	}
+
+	err := store.RateTrip(r.Context(), d.Pool, occurrenceID, userID, role, rateeID, body.Stars, body.Tag, body.Tags)
 	switch {
 	case errors.Is(err, store.ErrNotCompleted):
 		writeError(w, http.StatusConflict, "not_completed", "you can rate once the ride is completed")

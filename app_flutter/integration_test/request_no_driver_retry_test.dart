@@ -1,7 +1,6 @@
 // A request nobody answers expires; «Ψάξε ξανά» keeps both ends and the window,
 // and sends the same coordinates as a new request.
 import 'package:carpool/core/athens_time.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -23,16 +22,20 @@ void main() {
     e.backend.autoAsk = false;
     await e.startSignedIn('+306900000022', name: 'Γιώργος');
 
-    await waitFor(t, find.text('Πού πάμε αύριο;'));
-    await tapOn(t, find.text('Θέλω θέση').first);
-    await waitFor(t, find.text('Πού θες να πας;'));
+    await waitFor(t, find.text('Πού πας;'));
+    await tapOn(t, find.text('Πού πας;'));
+    await waitFor(t, find.text('Δες επιλογές'));
     await pickBothPlaces(t);
-    await scrollAndTap(
-      t,
-      buttonWithText('Ζήτησε θέση'),
-      scrollable: find.byType(Scrollable).last,
-    );
-    await waitFor(t, find.text('Το αίτημά σου'));
+    await scrollAndTap(t, buttonWithText('Δες επιλογές'));
+    await waitFor(t, find.text('Πες μου όταν βγει'));
+    // The answer is lost on the way: the same request goes again.
+    e.net.offline = (u) => u.path == '/v1/requests';
+    await scrollAndTap(t, buttonWithText('Πες μου όταν βγει'));
+    await waitFor(t, find.text('Το αίτημα δεν έφυγε'));
+    e.net.offline = (_) => false;
+    await tapOn(t, buttonWithText('Ξαναστείλ’ το'));
+    await waitFor(t, find.text('Έφυγε'));
+    await tapOn(t, find.textContaining('Δες '));
     await waitFor(t, find.text('Ψάχνουμε θέση'));
     final first = e.backend.requests.single;
     expect(first.status, 'open');
@@ -50,15 +53,13 @@ void main() {
     await waitFor(t, find.text('Ψάξε ξανά'));
     await scrollAndTap(t, buttonWithText('Ψάξε ξανά'));
 
-    await waitFor(t, find.text('Πού θες να πας;'));
+    await waitFor(t, find.text('Δες επιλογές'));
     await waitFor(t, find.text('Αλεξανδρούπολη'));
     await waitFor(t, find.text('Φέρες'));
-    await scrollAndTap(
-      t,
-      buttonWithText('Ζήτησε θέση'),
-      scrollable: find.byType(Scrollable).last,
-    );
-    await waitFor(t, find.text('Το αίτημά σου'));
+    await scrollAndTap(t, buttonWithText('Δες επιλογές'));
+    await waitFor(t, find.text('Πες μου όταν βγει'));
+    await scrollAndTap(t, buttonWithText('Πες μου όταν βγει'));
+    await waitFor(t, find.text('Ακύρωσε το αίτημα'));
     expect(e.backend.requestPosts, hasLength(2));
     final retry = e.backend.requestPosts.last;
     expect(retry['origin_lon'], firstBody['origin_lon']);

@@ -467,15 +467,9 @@ func TestAskPriceCarriesNoTollForAPassengerWhoJoinsAfterThePlaza(t *testing.T) {
 	}
 }
 
-// The divisor in the suggested contribution has to come from the trip's own
-// published seat count, and this is the only test that proves it does.
-//
-// Every other price assertion here checks a shape: non-negative, a multiple of
-// fifty cents. A bug that read the seat count as zero would satisfy all of them,
-// because a zero divisor short-circuits to nothing and nothing is a fine price.
-// So this pins the two things that would be silently lost: the figure is
-// actually a figure, and widening the car lowers it.
-func TestTheSuggestedPriceIsDividedByTheSeatsTheTripPublishes(t *testing.T) {
+// The price on an ask is the most the seat can cost: the booking's seats and
+// the driver share it. Room left empty in the car must not change it.
+func TestTheCeilingDoesNotDependOnTheSeatsTheTripPublishes(t *testing.T) {
 	ctx := context.Background()
 
 	suggest := func(t *testing.T, seats int) float64 {
@@ -495,15 +489,16 @@ func TestTheSuggestedPriceIsDividedByTheSeatsTheTripPublishes(t *testing.T) {
 		return price
 	}
 
+	// The figure is a ceiling: this booking's seats and the driver, whatever
+	// the car has room for. The bill on arrival is what shares it further.
 	narrow := suggest(t, 1)
 	wide := suggest(t, 4)
 
 	if narrow <= 0 {
-		t.Fatalf("a one-seat car suggested %.2f €: the seat count is not reaching the formula", narrow)
+		t.Fatalf("a one-seat car suggested %.2f €: the formula is not being reached", narrow)
 	}
-	if wide >= narrow {
-		t.Errorf("four seats suggested %.2f € and one seat %.2f €; spreading the same fuel over more people has to cost each of them less",
-			wide, narrow)
+	if wide != narrow {
+		t.Errorf("four seats suggested %.2f € and one seat %.2f €; an empty seat must not change the ceiling", wide, narrow)
 	}
 }
 
@@ -563,7 +558,7 @@ func TestABookingCarriesAReceiptThatStillAddsUp(t *testing.T) {
 	if basis.ConsumptionSource == "" {
 		t.Error("the basis does not say where the consumption came from")
 	}
-	if basis.OfferedSeats == 0 || basis.TripKm == 0 || basis.FuelPriceEUR == 0 {
+	if basis.PartySeats == 0 || basis.TripKm == 0 || basis.FuelPriceEUR == 0 {
 		t.Fatalf("the basis is missing inputs and cannot be replayed: %+v", basis)
 	}
 	if price <= 0 {
@@ -573,14 +568,10 @@ func TestABookingCarriesAReceiptThatStillAddsUp(t *testing.T) {
 	// Checked against the database rather than against the basis's own
 	// arithmetic: a divisor that is recorded wrong but consistently wrong would
 	// replay perfectly and still misdescribe the booking.
-	var seatsTotal int
-	must(t, f.pool.QueryRow(ctx,
-		`SELECT o.seats_total FROM trip_occurrences o
-		 JOIN bookings b ON b.occurrence_id = o.id WHERE b.id = $1`,
-		bookingID).Scan(&seatsTotal), "seats")
-	if basis.OfferedSeats != seatsTotal {
-		t.Errorf("the receipt says the cost was split over %d seats; the trip published %d",
-			basis.OfferedSeats, seatsTotal)
+	var booked int
+	must(t, f.pool.QueryRow(ctx, `SELECT seats FROM bookings WHERE id = $1`, bookingID).Scan(&booked), "seats")
+	if basis.PartySeats != booked {
+		t.Errorf("the receipt says the cost was split over %d seats; the booking took %d", basis.PartySeats, booked)
 	}
 
 	// Nothing below reads the fixture. This is what somebody holding only the
@@ -591,7 +582,7 @@ func TestABookingCarriesAReceiptThatStillAddsUp(t *testing.T) {
 		FuelPriceEUR:             basis.FuelPriceEUR,
 		WearFactor:               basis.WearFactor,
 		FreeBelowKm:              basis.FreeBelowKm,
-		OfferedSeats:             basis.OfferedSeats,
+		PartySeats:               basis.PartySeats,
 		TollShareCents:           basis.TollShareCents,
 		Mode:                     domain.PricingMode(basis.Mode),
 	})

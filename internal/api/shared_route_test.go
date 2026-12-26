@@ -78,12 +78,13 @@ func TestALinkShowsTheRouteAndNothingAboutTheDriver(t *testing.T) {
 		t.Fatalf("page: %d %s", page.Code, page.Body.String())
 	}
 	html := page.Body.String()
-	for _, want := range []string{"Αλεξανδρούπολη → Φέρες", "Δευ Τρι Τετ", "carpool://r/" + link.Token, "https://carpool.test/get",
-		// Somebody without the app, on an iPhone, continues in the browser.
-		`href="/app/r/` + link.Token + `"`} {
+	for _, want := range []string{"Αλεξανδρούπολη → Φέρες", "Δευ Τρι Τετ", "carpool://r/" + link.Token, "https://carpool.test/get"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("page missing %q", want)
 		}
+	}
+	if strings.Contains(html, `href="/app`) || strings.Contains(html, "browser") {
+		t.Errorf("page still offers the web app")
 	}
 	if !strings.Contains(html, `<meta property="og:title" content="Αλεξανδρούπολη → Φέρες">`) {
 		t.Errorf("no preview title for a chat app")

@@ -44,7 +44,16 @@ type Vehicle struct {
 	Capped    bool
 	IsDefault bool
 	RetiredAt *time.Time
+	// PlateConfirmations is how many different passengers saw this plate on
+	// the car and said it matched.
+	PlateConfirmations int
 }
+
+// badgeAt is how many of them give the car its badge.
+const badgeAt = 3
+
+// Badge says enough passengers have confirmed the plate.
+func (v Vehicle) Badge() bool { return v.PlateConfirmations >= badgeAt }
 
 // Name is what to show in a list: what the driver calls it, or the car.
 func (v Vehicle) Name() string {
@@ -97,12 +106,12 @@ func (s *Service) AddVehicle(ctx context.Context, ownerID uuid.UUID, car Car) (V
 		Capped: wasCapped, IsDefault: live == 0}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO vehicles (owner_id, make, model, fuel, engine_cc, co2_g_km,
-			consumption_l_100km, consumption_source, assessed_at, label, colour, plate, is_default)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			consumption_l_100km, consumption_source, assessed_at, label, colour, plate, is_default, ac)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 		RETURNING id`,
 		ownerID, car.Make, car.Model, string(fuel), nullableCC(car.EngineCC), nullableCO2(car.CO2GramsPerKm),
 		capped, string(assessed.Source), s.clock.Now(), nullableText(car.Label), car.Colour, car.Plate,
-		v.IsDefault).Scan(&v.ID)
+		v.IsDefault, car.AC).Scan(&v.ID)
 	if err != nil {
 		return Vehicle{}, fmt.Errorf("drivers: saving the car: %w", err)
 	}
@@ -144,7 +153,9 @@ func (s *Service) Vehicles(ctx context.Context, ownerID uuid.UUID) ([]Vehicle, e
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, owner_id, make, model, fuel, coalesce(engine_cc, 0), coalesce(co2_g_km, 0),
 		       consumption_l_100km, consumption_source, coalesce(label, ''),
-		       coalesce(colour, ''), plate, is_default, retired_at
+		       coalesce(colour, ''), plate, is_default, retired_at, ac,
+		       (SELECT count(DISTINCT c.passenger_id) FROM plate_confirmations c
+		         WHERE c.vehicle_id = vehicles.id AND c.plate = vehicles.plate AND c.matches)
 		FROM vehicles
 		WHERE owner_id = $1 AND retired_at IS NULL
 		ORDER BY is_default DESC, created_at`, ownerID)
@@ -169,7 +180,9 @@ func (s *Service) Vehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) (Ve
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, owner_id, make, model, fuel, coalesce(engine_cc, 0), coalesce(co2_g_km, 0),
 		       consumption_l_100km, consumption_source, coalesce(label, ''),
-		       coalesce(colour, ''), plate, is_default, retired_at
+		       coalesce(colour, ''), plate, is_default, retired_at, ac,
+		       (SELECT count(DISTINCT c.passenger_id) FROM plate_confirmations c
+		         WHERE c.vehicle_id = vehicles.id AND c.plate = vehicles.plate AND c.matches)
 		FROM vehicles WHERE id = $1 AND owner_id = $2`, vehicleID, ownerID)
 	if err != nil {
 		return Vehicle{}, fmt.Errorf("drivers: loading the car: %w", err)
@@ -322,6 +335,9 @@ func (s *Service) assess(car Car) (vehicles.Assessment, vehicles.Fuel, Car, erro
 	if !known {
 		return vehicles.Assessment{}, "", Car{}, fmt.Errorf("%w: %q is not a fuel this app can price", ErrInvalid, car.Fuel)
 	}
+	if err := inStoredRange(car); err != nil {
+		return vehicles.Assessment{}, "", Car{}, err
+	}
 
 	assessed, err := vehicles.Assess(vehicles.Car{
 		Make: car.Make, Model: car.Model, Fuel: fuel,
@@ -349,7 +365,8 @@ func scanVehicle(rows pgx.Rows) (Vehicle, error) {
 	var v Vehicle
 	var fuel, source string
 	if err := rows.Scan(&v.ID, &v.Owner, &v.Make, &v.Model, &fuel, &v.EngineCC, &v.CO2GramsPerKm,
-		&v.LPer100Km, &source, &v.Label, &v.Colour, &v.Plate, &v.IsDefault, &v.RetiredAt); err != nil {
+		&v.LPer100Km, &source, &v.Label, &v.Colour, &v.Plate, &v.IsDefault, &v.RetiredAt,
+		&v.AC, &v.PlateConfirmations); err != nil {
 		return Vehicle{}, fmt.Errorf("drivers: scanning a car: %w", err)
 	}
 	v.Fuel = fuel

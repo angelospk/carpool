@@ -16,15 +16,21 @@ import (
 // anything a passenger reads: a plate reaches a passenger only after their seat
 // has been accepted, and a shared shape is how that rule gets forgotten.
 func vehicleResponse(v drivers.Vehicle) map[string]any {
+	// Null when it was never given: the app then asks for it before it saves.
+	var engineCC *int
+	if v.EngineCC > 0 {
+		engineCC = &v.EngineCC
+	}
 	return map[string]any{
-		"id":     v.ID,
-		"name":   v.Name(),
-		"label":  v.Label,
-		"make":   v.Make,
-		"model":  v.Model,
-		"fuel":   v.Fuel,
-		"colour": v.Colour,
-		"plate":  v.Plate,
+		"engine_cc": engineCC,
+		"id":        v.ID,
+		"name":      v.Name(),
+		"label":     v.Label,
+		"make":      v.Make,
+		"model":     v.Model,
+		"fuel":      v.Fuel,
+		"colour":    v.Colour,
+		"plate":     v.Plate,
 		// What it is priced as drinking, and how firm that number is. Shown to
 		// the driver because it is the input to every contribution they will be
 		// offered, and they are the one who can correct the car it came from.
@@ -32,6 +38,10 @@ func vehicleResponse(v drivers.Vehicle) map[string]any {
 		"consumption_source":  string(v.Source),
 		"consumption_capped":  v.Capped,
 		"is_default":          v.IsDefault,
+
+		"plate_confirmations": v.PlateConfirmations,
+		"badge":               v.Badge(),
+		"ac":                  v.AC,
 	}
 }
 
@@ -71,6 +81,7 @@ func (d Deps) handleAddVehicle(w http.ResponseWriter, r *http.Request) {
 		Colour        string `json:"colour"`
 		Plate         string `json:"plate"`
 		Label         string `json:"label"`
+		AC            *bool  `json:"ac"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -80,6 +91,7 @@ func (d Deps) handleAddVehicle(w http.ResponseWriter, r *http.Request) {
 		Make: body.Make, Model: body.Model, Fuel: body.Fuel,
 		EngineCC: body.EngineCC, CO2GramsPerKm: body.CO2GramsPerKm,
 		Colour: body.Colour, Plate: body.Plate, Label: body.Label,
+		AC: body.AC,
 	})
 	switch {
 	case errors.Is(err, drivers.ErrTooManyVehicles):

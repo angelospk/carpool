@@ -80,14 +80,6 @@ int _minutes(TimeOfDay t) => t.hour * 60 + t.minute;
 tz.TZDateTime _athens(int y, int m, int d, int h, int min) =>
     tz.TZDateTime(tz.getLocation('Europe/Athens'), y, m, d, h, min);
 
-/// Scrolls the publish sheet's lazy list until [finder] is built, then taps.
-Future<void> _tapInSheet(WidgetTester tester, Finder finder, {double step = 200}) async {
-  await tester.scrollUntilVisible(finder, step, scrollable: find.byType(Scrollable).last);
-  await tester.pumpAndSettle();
-  await tester.tap(finder);
-  await tester.pumpAndSettle();
-}
-
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -198,10 +190,11 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('20:15–21:15'), findsOneWidget);
+      expect(find.text('Φεύγω 20:15 έως 21:15'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('journey-day-tomorrow')));
-      await _tap(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body, {
@@ -233,7 +226,8 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      await _tap(tester, find.widgetWithText(FilledButton, 'Ζήτησε θέση'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Δες επιλογές'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Πες μου όταν βγει'));
 
       final body = f.bodies['POST /v1/requests'] as Map<String, dynamic>;
       expect(body['window_start'], '2030-03-30T21:45:00.000Z');
@@ -257,10 +251,10 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('07:30–07:45'), findsOneWidget);
+      expect(find.text('Αύριο στις 07:30 έως 07:45'), findsOneWidget);
 
-      final send = find.widgetWithText(FilledButton, 'Πρόσφερε θέση');
-      await _tapInSheet(tester, send);
+      final send = find.widgetWithText(FilledButton, 'Δημοσίευσε');
+      await _tap(tester, send);
       expect(f.bodies['POST /v1/routes'], {
         'origin_lon': 25.87,
         'origin_lat': 40.85,
@@ -275,9 +269,14 @@ void main() {
         'depart_latest': '07:45',
       });
 
-      await _tapInSheet(tester, find.byKey(const Key('journey-day-today')), step: -200);
-      await _tapInSheet(tester, find.byTooltip('Μία λιγότερη'));
-      await _tapInSheet(tester, send);
+      // The «Δημοσιεύτηκε» bar covers the button until it leaves.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byKey(const Key('offer-when')));
+      await _tap(tester, find.byKey(const Key('journey-day-today')));
+      await _tap(tester, find.text('Έτοιμο'));
+      await _tap(tester, find.byTooltip('Μία λιγότερη'));
+      await _tap(tester, send);
       final again = f.bodies['POST /v1/routes'] as Map<String, dynamic>;
       expect(again['oneoff_date'], '2026-10-24');
       expect(again['seats'], 2);
@@ -301,8 +300,10 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      await _tapInSheet(tester, find.text('Κάθε εβδομάδα'));
-      await _tapInSheet(tester, find.widgetWithText(FilledButton, 'Πρόσφερε θέση'));
+      await _tap(tester, find.byKey(const Key('offer-when')));
+      await _tap(tester, find.text('Κάθε εβδομάδα'));
+      await _tap(tester, find.text('Έτοιμο'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Δημοσίευσε'));
       final body = f.bodies['POST /v1/routes'] as Map<String, dynamic>;
       expect(body['kind'], 'recurring');
       expect(body.containsKey('oneoff_date'), isFalse);

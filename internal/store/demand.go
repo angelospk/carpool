@@ -84,6 +84,9 @@ func Demand(
 		-- nobody can be taken on.
 		JOIN users pu ON pu.id = r.passenger_id AND pu.status = 'active'
 		WHERE r.status IN ('open','asking')
+		  -- A search kept to a circle or behind a filter is not counted to
+		  -- anybody outside it.
+		  AND listed_openly(r.passenger_id, r.visibility, false)
 		  -- Not your own. "Three people are looking for this road" with yourself
 		  -- as one of the three is an encouragement built partly out of your own
 		  -- demand, and it is the one figure on that screen a reader would have

@@ -68,7 +68,7 @@ enum _Session { loading, ready, ended }
 
 /// Turns a tap into a screen, once the session can say which one.
 ///
-/// A route is `'/ask/<id>'`, `'/trip/<id>'`, `'/request/<id>'`, or `''` for
+/// A route is `'/ask/<id>'`, `'/trip/<id>'`, `'/request/<id>'`, `'/guest'`, or `''` for
 /// the home screen.
 ///
 /// A tap that arrives while the stored session is still being read waits, and
@@ -149,6 +149,20 @@ class TapRouter {
     switch (tap.event) {
       case 'ask_created':
         return (route: _ask(tap.askId), settled: true);
+      case 'guest_waiting':
+        return (route: '/guest', settled: true);
+      case 'guest_cancelled':
+        return (route: _trip(tap.occurrenceId), settled: true);
+      case 'watch_hit':
+      case 'rule_accepted':
+        // Neither names a screen of its own here: the home screen, whose bell
+        // lists both.
+        return (route: '', settled: true);
+      case 'meeting_proposed':
+        return (
+          route: tap.requestId.isEmpty ? '' : '/request/${tap.requestId}',
+          settled: true
+        );
       case 'booking_confirmed':
       case 'booking_cancelled_for_passenger':
         // The server decides what is current: a late cancellation must not

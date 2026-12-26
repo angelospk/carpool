@@ -35,7 +35,10 @@ func (d Deps) handleMyGroups(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(mine))
 	for _, g := range mine {
-		out = append(out, groupJSON(g))
+		item := groupJSON(g)
+		item["muted"] = g.Muted
+		item["routes_this_week"] = g.RoutesThisWeek
+		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"groups": out})
 }
@@ -78,6 +81,26 @@ func (d Deps) handleLeaveGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.groupError(w, d.Groups.Leave(r.Context(), userID, groupID)) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleMuteGroup stops, or restarts, what the group's members send.
+func (d Deps) handleMuteGroup(w http.ResponseWriter, r *http.Request) {
+	userID, _ := callerID(r.Context())
+	groupID, err := uuid.Parse(chiURLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "no such group")
+		return
+	}
+	var body struct {
+		Muted bool `json:"muted"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if d.groupError(w, d.Groups.Mute(r.Context(), userID, groupID, body.Muted)) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -37,6 +37,9 @@ type PendingAsk struct {
 	PickupLon        float64
 	PickupLat        float64
 	PickupAt         time.Time
+	// ProposedLabel is the meeting point the driver proposed and the passenger
+	// has not answered; empty for none.
+	ProposedLabel string
 }
 
 // PendingAsks lists the asks still waiting on this driver, soonest to lapse
@@ -77,7 +80,8 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		       r.seats, o.depart_earliest, a.expires_at,
 		       ST_X(a.pickup_point), ST_Y(a.pickup_point),
 		       o.depart_earliest + ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, a.pickup_point))
-		                           * o.route_min * interval '1 minute'
+		                           * o.route_min * interval '1 minute',
+		       coalesce((SELECT p.label FROM ask_proposals p WHERE p.ask_id = a.id), '')
 		FROM asks a
 		JOIN ride_requests r    ON r.id = a.request_id
 		JOIN users u            ON u.id = r.passenger_id
@@ -85,7 +89,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		JOIN route_templates t  ON t.id = o.template_id
 		LEFT JOIN LATERAL (
 			SELECT round(avg(stars)::numeric, 2)::float8 AS avg_rating, count(*) AS rating_count
-			FROM ratings
+			FROM visible_ratings
 			WHERE ratee_id = u.id
 		) ratings_summary ON true
 		-- An ask that accepting would refuse is not one to show: a passenger
@@ -97,6 +101,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 		                  WHERE (b.blocker_id = t.driver_id AND b.blocked_id = r.passenger_id)
 		                     OR (b.blocker_id = r.passenger_id AND b.blocked_id = t.driver_id))
+		  AND ride_allowed(t.driver_id, r.passenger_id, a.occurrence_id, r.visibility)
 		  AND `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: listing asks: %w", err)
@@ -110,7 +115,7 @@ func queryAsks(ctx context.Context, db dbReader, where string, args ...any) ([]P
 			&a.PhotoVersion, &a.Rating, &a.RatingCount, &a.Luggage, &a.LuggageCount, &a.WindowStart, &a.WindowEnd,
 			&a.OriginLabel, &a.DestinationLabel,
 			&a.DetourMin, &a.DetourKm, &a.PriceEUR, &a.Seats, &a.DepartEarliest, &a.ExpiresAt,
-			&a.PickupLon, &a.PickupLat, &a.PickupAt); err != nil {
+			&a.PickupLon, &a.PickupLat, &a.PickupAt, &a.ProposedLabel); err != nil {
 			return nil, fmt.Errorf("store: scanning ask: %w", err)
 		}
 		out = append(out, a)

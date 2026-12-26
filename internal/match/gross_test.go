@@ -3,12 +3,14 @@ package match_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"carpool/internal/domain"
@@ -561,5 +563,18 @@ func TestGrossMatchAcceptsARouteThatCrossesItself(t *testing.T) {
 	// ends the passenger is not on.
 	if want := (wantDest - wantOrigin) * 17.0; math.Abs(got[0].SharedKm-want) > 1e-5 {
 		t.Errorf("shared %v km, want %v", got[0].SharedKm, want)
+	}
+}
+
+// The searches filter on MaxNotifyRadiusM before the driver's own radius. A
+// schema that allowed a wider one would silently drop those drivers.
+func TestNoDriverCanAskForARadiusWiderThanTheSearchReads(t *testing.T) {
+	f := setup(t)
+	f.addOccurrence(t, "LINESTRING(22.90 40.60, 23.00 40.60)")
+	_, err := f.pool.Exec(context.Background(),
+		`UPDATE driver_profiles SET notify_radius_km = $1::numeric / 1000 + 0.1`, match.MaxNotifyRadiusM)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+		t.Fatalf("a radius wider than MaxNotifyRadiusM: want a check violation, got %v", err)
 	}
 }

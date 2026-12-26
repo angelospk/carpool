@@ -1,15 +1,34 @@
-import 'package:flutter/material.dart' hide Ink;
+import 'package:flutter/material.dart';
 
+import '../data/trip_api.dart';
 import '../data/api.dart';
+import '../data/contact.dart';
 import '../data/models.dart';
+import '../data/rules.dart';
 import 'app_scope.dart';
+import 'auth/identity.dart';
+import 'auth/link_identity.dart';
 import 'blocked_screen.dart';
+import 'circle/groups_screen.dart';
+import 'circle/onion.dart';
+import 'circle/onion_screen.dart';
+import 'circle/prefs_screen.dart';
+import 'guide/guide_screen.dart';
+import 'channels/channels_screen.dart';
+import 'music/music_screen.dart';
+import 'road/widgets.dart';
+import 'rules/rules_screen.dart';
+import 'support/support_screen.dart';
 import 'delete_account_screen.dart';
-import 'driver_setup_screen.dart';
-import 'glyphs.dart';
+import 'money/payment_screen.dart';
 import 'my_routes_screen.dart';
 import 'trip_ticket.dart';
-import 'theme.dart';
+import 'appearance.dart';
+import 'road/tokens.dart';
+import 'trip/car_screen.dart';
+import 'trip/trust_screen.dart';
+import 'voice/voice_bar.dart';
+import 'voice/voice_service.dart';
 
 /// Somebody signed in: who they are, and the two things they can do from here.
 class ProfileScreen extends StatefulWidget {
@@ -18,7 +37,10 @@ class ProfileScreen extends StatefulWidget {
     required this.api,
     this.onSignOut,
     this.refreshTick = 0,
+    this.identity = appIdentity,
   });
+
+  final IdentitySource identity;
 
   final Api api;
 
@@ -35,6 +57,13 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   Me? _me;
+  Privacy? _privacy;
+
+  /// The summaries under the rows; a row without one says nothing.
+  String? _travel;
+  String? _rules;
+  String? _safety;
+  String? _trust;
   String? _error;
 
   @override
@@ -57,20 +86,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = 'Δεν φόρτωσε το προφίλ σου.');
+      return;
+    }
+    await Future.wait([_loadPrivacy(), _loadSummaries()]);
+  }
+
+  Future<void> _loadSummaries() async {
+    Future<void> one(Future<String?> Function() read, void Function(String?) set) async {
+      try {
+        final value = await read();
+        if (mounted) setState(() => set(value));
+      } catch (_) {
+        // The row opens its screen without a summary.
+      }
+    }
+
+    await Future.wait([
+      one(() async => travelSummary(await widget.api.travelPrefs()), (v) => _travel = v),
+      one(() async {
+        final on = (await widget.api.rules()).rules.where((r) => r.enabled).length;
+        return on == 0 ? null : (on == 1 ? '1 ενεργός' : '$on ενεργοί');
+      }, (v) => _rules = v),
+      one(() async {
+        final trust = await widget.api.myTrust();
+        return 'Σε έλεγξαν ${trust.checks} από ${trust.needed}';
+      }, (v) => _trust = v),
+      one(() async {
+        final contact = await widget.api.safetyContact();
+        return contact == null ? null : 'Επαφή ασφαλείας: ${contact.name}';
+      }, (v) => _safety = v),
+    ]);
+  }
+
+  Future<void> _loadPrivacy() async {
+    try {
+      final privacy = await widget.api.privacy();
+      if (mounted) setState(() => _privacy = privacy);
+    } catch (_) {
+      // The card says nothing about who finds you rather than guess.
     }
   }
 
-  Future<void> _openDriverSetup() async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => DriverSetupScreen(api: widget.api),
-      ),
-    );
-    if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Το αυτοκίνητο αποθηκεύτηκε.')),
-      );
-    }
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) await _loadPrivacy();
   }
 
   Future<void> _openMyRoutes() async {
@@ -163,7 +223,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             if (_error != null)
-              _messageCard(_error!, color: Ink.redSoft, textColor: Ink.red)
+              _messageCard(_error!)
             else if (me == null)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -172,26 +232,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
             else ...[
               _profileHeader(me),
               const SizedBox(height: 22),
-              const _SectionLabel('ΡΥΘΜΙΣΕΙΣ'),
-              const SizedBox(height: 8),
-              _menuCard(
-                icon: const WheelGlyph(size: 22),
-                title: 'Το αυτοκίνητό μου',
-                subtitle: 'Μάρκα, μοντέλο, καύσιμο, πινακίδα',
-                onTap: _openDriverSetup,
-              ),
-              const SizedBox(height: 8),
-              _menuCard(
-                icon: const Icon(Icons.route_rounded, color: Ink.amberIcon),
-                title: 'Οι προσφορές μου',
-                onTap: _openMyRoutes,
-              ),
-              const SizedBox(height: 8),
-              _menuCard(
-                icon: const Icon(Icons.block_rounded, color: Ink.muted),
-                title: 'Αποκλεισμένοι',
-                onTap: _openBlocked,
-              ),
+              _row('Eye', 'Το κρεμμύδι μου',
+                  _privacy == null ? null : 'Σε βρίσκουν ${layerPeople(_privacy!.seenLayer)}',
+                  () => _open(OnionScreen(api: widget.api))),
+              _row('Navigation', 'Τι μπορώ να κάνω', null, () => _open(GuideScreen(api: widget.api))),
+              _row('Settings', 'Ταξιδεύω έτσι', _travel, () => _open(PrefsScreen(api: widget.api))),
+              _row('Music', 'Μουσική', null, () => _open(MusicScreen(api: widget.api))),
+              _row('Repeat', 'Οι κανόνες μου', _rules, () => _open(RulesScreen(api: widget.api))),
+              _row('BadgeCheck', 'Εμπιστοσύνη', _trust, () => _open(TrustScreen(api: widget.api))),
+              _row('Car', 'Το αμάξι μου', null, () => _open(CarScreen(api: widget.api))),
+              _row('Phone', 'Επικοινωνία και επαφή ασφαλείας', _safety,
+                  () => _open(ChannelsScreen(api: widget.api))),
+              _row('Users', 'Ομάδες', null, () => _open(GroupsScreen(api: widget.api))),
+              if (VoiceScope.of(context) != null)
+                _row('Volume2', 'Φωνή', null, () async => openVoice(context, widget.api)),
+              _row('Route', 'Οι αγγελίες μου', null, _openMyRoutes),
+              _row('Coins', 'Πώς με πληρώνουν', null, () => _open(PaymentScreen(api: widget.api))),
+              _row('Heart', 'Στήριξε το έργο', null, () => _open(SupportScreen(api: widget.api))),
+              _row('Ban', 'Αποκλεισμένοι', null, _openBlocked),
+              const AppearancePicker(),
               const SizedBox(height: 22),
               const _SectionLabel('ΛΟΓΑΡΙΑΣΜΟΣ'),
               const SizedBox(height: 8),
@@ -201,6 +260,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      LinkIdentity(api: widget.api, identity: widget.identity),
                       OutlinedButton(
                         onPressed: _signOut,
                         child: const Text('Αποσύνδεση'),
@@ -209,7 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       TextButton(
                         onPressed: _deleteAccount,
                         style: TextButton.styleFrom(
-                          foregroundColor: Ink.danger,
+                          foregroundColor: Road.of(context).bad,
                         ),
                         child: const Text('Διαγραφή λογαριασμού'),
                       ),
@@ -256,7 +316,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 3),
                   Text(
                     me.phone,
-                    style: const TextStyle(color: Ink.muted, fontSize: 13),
+                    style: TextStyle(color: Road.of(context).text2, fontSize: 13),
                   ),
                   if (me.rating != null) ...[
                     const SizedBox(height: 10),
@@ -274,80 +334,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _ratingBadge(double rating) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     decoration: BoxDecoration(
-      color: Ink.amberSoft,
+      color: Road.of(context).blueSoft,
       borderRadius: BorderRadius.circular(999),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.star_rounded, size: 16, color: Ink.amberIcon),
+        Icon(Icons.star_rounded, size: 16, color: Road.of(context).link),
         const SizedBox(width: 4),
         Text(
           rating.toStringAsFixed(1),
-          style: monoStyle(size: 12, color: Ink.amberInk),
+          style: TextStyle(
+            fontFamily: Road.condensed,
+            fontSize: 12,
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: Road.of(context).link,
+          ),
         ),
       ],
     ),
   );
 
-  Widget _menuCard({
-    required Widget icon,
-    required String title,
-    String? subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(Ink.radiusCard),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              SizedBox(width: 28, child: Center(child: icon)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(color: Ink.muted, fontSize: 12),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, color: Ink.muted),
-            ],
-          ),
-        ),
+  Widget _row(String icon, String title, String? sub, VoidCallback onTap) =>
+      RoadRow(icon: icon, title: title, sub: sub, onTap: onTap);
+
+  Widget _messageCard(String message) {
+    final r = Road.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: r.fill,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        message,
+        style: TextStyle(color: r.bad, fontWeight: FontWeight.w600),
       ),
     );
   }
-
-  Widget _messageCard(
-    String message, {
-    required Color color,
-    required Color textColor,
-  }) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(Ink.radiusCard),
-    ),
-    child: Text(
-      message,
-      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
-    ),
-  );
 }
 
 class _SectionLabel extends StatelessWidget {
@@ -358,11 +383,28 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     label,
-    style: const TextStyle(
-      color: Ink.muted,
+    style: TextStyle(
+      color: Road.of(context).text2,
       fontSize: 11.5,
       fontWeight: FontWeight.w800,
       letterSpacing: 0.6,
     ),
   );
+}
+
+/// «Χωρίς κάπνισμα, ησυχία»: the two answers that say most, or null.
+String? travelSummary(List<TravelPref> prefs) {
+  const words = {
+    'smoking': ['χωρίς κάπνισμα', 'κάπνισμα σε στάση', 'καπνίζω'],
+    'talk': ['ησυχία', 'λίγη κουβέντα', 'πολλή κουβέντα'],
+    'pets': ['χωρίς ζώα', 'ζώα σε κλουβί', 'ζώα ναι'],
+    'music': ['χωρίς μουσική', 'μουσική σιγά', 'μουσική δυνατά'],
+  };
+  final said = [
+    for (final entry in words.entries)
+      for (final p in prefs)
+        if (p.topic == entry.key) entry.value[p.value],
+  ].take(2).join(', ');
+  if (said.isEmpty) return null;
+  return said[0].toUpperCase() + said.substring(1);
 }

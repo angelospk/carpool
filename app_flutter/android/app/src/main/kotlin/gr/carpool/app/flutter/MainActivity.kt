@@ -19,6 +19,14 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "gr.carpool.app/voice")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "greek") {
+                    hasGreekOnDevice(this) { result.success(it) }
+                } else {
+                    result.notImplemented()
+                }
+            }
     }
 
     override fun onNewIntent(intent: Intent) {

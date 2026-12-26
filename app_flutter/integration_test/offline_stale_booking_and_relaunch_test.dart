@@ -51,7 +51,7 @@ void main() {
     await e.relaunch();
     await waitFor(t, find.text('Δεν ενημερώθηκε'));
     await waitFor(t, find.text('Δοκίμασε ξανά'));
-    expect(find.text('Ο αριθμός σου'), findsNothing);
+    expect(find.text('Έχω λογαριασμό'), findsNothing);
     expect(await e.tokens.read(), isNotNull);
 
     // Back online: retry brings the booking back and clears the warning.

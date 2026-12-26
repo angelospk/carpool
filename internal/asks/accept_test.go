@@ -714,3 +714,46 @@ func TestTwoBookingsCannotShareTheLastLuggagePlace(t *testing.T) {
 		t.Errorf("%d of two racing bookings took the last luggage place, want 1 (%v)", won, errs)
 	}
 }
+
+// A boot described size by size: one suitcase and two cabin bags is three
+// places, but only one of them takes a suitcase.
+func TestASplitBootCountsEachSize(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.pool.Exec(context.Background(), `
+		UPDATE trip_occurrences
+		   SET luggage_suitcases = 1, luggage_cabins = 2, luggage_bulky = 0, luggage_capacity = 3
+		 WHERE id = $1`, f.occurrenceID); err != nil {
+		t.Fatalf("splitting the boot: %v", err)
+	}
+	svc := f.service()
+	ctx := context.Background()
+
+	_, _, first := f.luggageAsk("+306900000031", 1)
+	if _, err := svc.Accept(ctx, first, f.driverID); err != nil {
+		t.Fatalf("the one suitcase: %v", err)
+	}
+	_, _, second := f.luggageAsk("+306900000032", 1)
+	if _, err := svc.Accept(ctx, second, f.driverID); !errors.Is(err, asks.ErrNoLuggageRoom) {
+		t.Errorf("a second suitcase: %v, want ErrNoLuggageRoom", err)
+	}
+}
+
+// A boot with only a total (a route published before the sizes) shares the
+// places left between the offers still waiting, not only with the bookings.
+func TestAPlainBootCountsTheOffersItKeeps(t *testing.T) {
+	f := newFixture(t)
+	f.setCapacity(2)
+	ctx := context.Background()
+	// Seats to spare, so only the boot can turn anybody away.
+	mustExec(t, f, `UPDATE trip_occurrences SET seats_total = 4, seats_free = 4`)
+
+	_, _, first := f.luggageAsk("+306900000041", 1)
+	_, _, second := f.luggageAsk("+306900000042", 1)
+	_, _, third := f.luggageAsk("+306900000043", 1)
+	if _, err := f.service().Accept(ctx, first, f.driverID); err != nil {
+		t.Fatalf("the first bag: %v", err)
+	}
+	if a, b := f.askStatus(second), f.askStatus(third); (a == "pending") == (b == "pending") {
+		t.Errorf("offers after one place is left: %q and %q, want exactly one still pending", a, b)
+	}
+}

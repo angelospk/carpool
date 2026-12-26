@@ -72,6 +72,11 @@ type PlanningEstimate struct {
 	// and gets ignored. Nobody is upset by paying less than they expected.
 	CeilingCents int `json:"ceiling_cents"`
 
+	// FuelTotalCents and TollTotalCents are the whole trip before anyone
+	// shares it: what a driver is told their drive costs.
+	FuelTotalCents int `json:"fuel_total_cents"`
+	TollTotalCents int `json:"toll_total_cents"`
+
 	Assumptions EstimateAssumptions `json:"assumptions"`
 }
 
@@ -91,6 +96,8 @@ type EstimateInputs struct {
 	// TollShareCents is one seat's part of the barriers on the routed trip, the
 	// car split as Divisor is. See tolls.Result.Gates.
 	TollShareCents int
+	// TollCents is all the barriers on the routed trip.
+	TollCents int
 
 	Version       string
 	FuelPriceAsOf string
@@ -116,6 +123,8 @@ func Estimate(in EstimateInputs) PlanningEstimate {
 			RegionName:     in.RegionName,
 		},
 	}
+	out.TollTotalCents = in.TollCents
+	out.FuelTotalCents = int(math.Round(max(in.RouteKm*in.CostPerKmEUR, 0) * 100))
 	if in.TollShareCents > 0 {
 		out.TollCents = in.TollShareCents
 		out.ContributionCents = in.TollShareCents

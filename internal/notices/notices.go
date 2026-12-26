@@ -60,6 +60,26 @@ const (
 	DriveNudge Event = "drive_nudge"
 	// PassengerHere reaches a driver on a drive: a passenger is at the pickup.
 	PassengerHere Event = "passenger_here"
+	// MeetingProposed reaches a passenger whose driver proposed another place
+	// to meet.
+	MeetingProposed Event = "meeting_proposed"
+	// Announced reaches somebody a person chose to tell about their route or
+	// their search, before anybody is matched.
+	Announced Event = "announced"
+	// WatchHit reaches somebody whose radar found a ride.
+	WatchHit Event = "watch_hit"
+	// RuleAccepted reaches a driver whose own rule said yes for them.
+	RuleAccepted Event = "rule_accepted"
+	// StopRequested reaches a driver: a passenger wants to get out.
+	StopRequested Event = "stop_requested"
+	// DriverComing reaches a passenger whose driver will drive to where they
+	// are, and DriverNotComing takes that back.
+	DriverComing    Event = "driver_coming"
+	DriverNotComing Event = "driver_not_coming"
+	// GuestWaiting reaches a driver who could take somebody waiting at a stop,
+	// and GuestCancelled the one who had taken them.
+	GuestWaiting   Event = "guest_waiting"
+	GuestCancelled Event = "guest_cancelled"
 )
 
 // All is every event a producer can emit, and the reason a new one cannot be
@@ -73,6 +93,15 @@ func All() []Event {
 		DriveRetimed,
 		DriveNudge,
 		PassengerHere,
+		MeetingProposed,
+		Announced,
+		WatchHit,
+		RuleAccepted,
+		StopRequested,
+		DriverComing,
+		DriverNotComing,
+		GuestWaiting,
+		GuestCancelled,
 	}
 }
 
@@ -99,12 +128,17 @@ type Payload struct {
 	BookingID    *uuid.UUID `json:"booking_id,omitempty"`
 	OccurrenceID *uuid.UUID `json:"occurrence_id,omitempty"`
 	AskID        *uuid.UUID `json:"ask_id,omitempty"`
+	// GuestID is the request from a stop a guest notice is about.
+	GuestID *uuid.UUID `json:"guest_id,omitempty"`
 	// Count is how many people a nudge is about.
 	Count int `json:"count,omitempty"`
 	// DetourMin is the minutes an ask costs the driver, and Drive marks an ask
 	// on a drive, which is answered from the notification itself.
 	DetourMin float64 `json:"detour_min,omitempty"`
 	Drive     bool    `json:"drive,omitempty"`
+	// Text is what an announcement says, written when it was sent so that it
+	// is exactly what the sender was shown.
+	Text string `json:"text,omitempty"`
 }
 
 // Validate refuses a payload that could not be delivered to anybody, or that
@@ -117,7 +151,8 @@ func (p Payload) Validate() error {
 	switch p.Event {
 	case "":
 		return fmt.Errorf("notices: the payload names no event")
-	case BookingCancelledForPassenger, BookingCancelledForDriver, BookingConfirmed, DriveRetimed, PassengerHere:
+	case BookingCancelledForPassenger, BookingCancelledForDriver, BookingConfirmed, DriveRetimed, PassengerHere,
+		StopRequested, DriverComing, DriverNotComing:
 		if p.BookingID == nil || *p.BookingID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no booking", p.Event)
 		}
@@ -128,7 +163,23 @@ func (p Payload) Validate() error {
 		if p.Count < 1 {
 			return fmt.Errorf("notices: %s is about nobody", p.Event)
 		}
-	case AskCreated:
+	case Announced:
+		if p.Text == "" {
+			return fmt.Errorf("notices: %s says nothing", p.Event)
+		}
+	case MeetingProposed:
+		if p.RequestID == nil || *p.RequestID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no request", p.Event)
+		}
+	case WatchHit:
+		if p.OccurrenceID == nil || *p.OccurrenceID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no departure", p.Event)
+		}
+	case GuestWaiting, GuestCancelled:
+		if p.GuestID == nil || *p.GuestID == uuid.Nil || p.OccurrenceID == nil || *p.OccurrenceID == uuid.Nil {
+			return fmt.Errorf("notices: %s names no guest or departure", p.Event)
+		}
+	case AskCreated, RuleAccepted:
 		if p.AskID == nil || *p.AskID == uuid.Nil {
 			return fmt.Errorf("notices: %s names no ask", p.Event)
 		}
@@ -199,6 +250,23 @@ func Ask(driver, ask, occurrence, request uuid.UUID, detourMin float64, drive bo
 		"ask:"+ask.String())
 }
 
+// Announce builds the message a person sends to their own about a route or a
+// search. One per ride per recipient.
+func Announce(recipient, ride uuid.UUID, text string) (outbox.Message, error) {
+	return message(Payload{Event: Announced, RecipientID: recipient, Text: text},
+		"announced:"+ride.String()+":"+recipient.String())
+}
+
+// Proposal builds the notice for a passenger whose driver proposed another
+// place to meet. Each proposal is its own message.
+func Proposal(passenger, proposal, request uuid.UUID) (outbox.Message, error) {
+	if request == uuid.Nil {
+		return outbox.Message{}, fmt.Errorf("notices: %s names no request", MeetingProposed)
+	}
+	return message(Payload{Event: MeetingProposed, RecipientID: passenger, RequestID: &request},
+		"proposal:"+proposal.String())
+}
+
 // Retimed builds the notice for a passenger whose driver has pinned the
 // departure. The minute is in the key, so a driver changing their mind twice
 // tells the passenger twice and a retried request tells them once.
@@ -218,6 +286,40 @@ func Nudge(driver, occurrence uuid.UUID, count int) (outbox.Message, error) {
 func Here(driver, booking uuid.UUID) (outbox.Message, error) {
 	return message(Payload{Event: PassengerHere, RecipientID: driver, BookingID: &booking},
 		"passenger_here:"+booking.String())
+}
+
+// Watch builds the notice that a radar watch found a ride.
+func Watch(recipient, watch, occurrence uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: WatchHit, RecipientID: recipient, OccurrenceID: &occurrence},
+		"watch_hit:"+watch.String()+":"+occurrence.String())
+}
+
+// RuleSaidYes builds the notice that a driver's rule said yes. One per ask.
+func RuleSaidYes(driver, ask uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: RuleAccepted, RecipientID: driver, AskID: &ask},
+		"rule_accepted:"+ask.String())
+}
+
+// OnTrip builds a notice about one seat on the day of the trip.
+func OnTrip(event Event, recipient, booking, occurrence uuid.UUID, key string) (outbox.Message, error) {
+	if event != StopRequested && event != DriverComing && event != DriverNotComing {
+		return outbox.Message{}, fmt.Errorf("notices: %q is not about the day of a trip", event)
+	}
+	return message(Payload{Event: event, RecipientID: recipient, BookingID: &booking,
+		OccurrenceID: &occurrence}, key)
+}
+
+// Waiting builds the notice that somebody at a stop could get in this
+// departure. One per request and driver.
+func Waiting(driver, guest, occurrence uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: GuestWaiting, RecipientID: driver, GuestID: &guest, OccurrenceID: &occurrence},
+		"guest_waiting:"+guest.String()+":"+driver.String())
+}
+
+// GuestGone builds the notice that a guest the driver took on is not coming.
+func GuestGone(driver, guest, occurrence uuid.UUID) (outbox.Message, error) {
+	return message(Payload{Event: GuestCancelled, RecipientID: driver, GuestID: &guest, OccurrenceID: &occurrence},
+		"guest_cancelled:"+guest.String())
 }
 
 func message(p Payload, key string) (outbox.Message, error) {

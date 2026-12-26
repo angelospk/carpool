@@ -55,6 +55,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			"Ο οδηγός είπε πότε φεύγει",
 			"Άνοιξε τη διαδρομή για να δεις πότε περνά από το σημείο σου.",
 		},
+		notices.MeetingProposed: {
+			"Ο οδηγός πρότεινε άλλο σημείο",
+			"Πες ναι ή όχι για να κλείσει η θέση.",
+		},
 		notices.PassengerHere: {
 			"Ο επιβάτης σου είναι στο σημείο",
 			"Άνοιξε τη διαδρομή για να δεις ποιος και πού.",
@@ -62,6 +66,38 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 		notices.DriveNudge: {
 			"2 άτομα στον δρόμο σου θέλουν να πάνε τώρα",
 			"Έχεις ελεύθερες θέσεις. Πες πότε φεύγεις και τους ρωτάμε.",
+		},
+		notices.Announced: {
+			"Από τους δικούς σου",
+			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;",
+		},
+		notices.WatchHit: {
+			"Το ραντάρ σου βρήκε διαδρομή",
+			"Άνοιξέ το για να δεις πότε.",
+		},
+		notices.RuleAccepted: {
+			"Ο κανόνας σου είπε ναι",
+			"Έχεις νέο συνεπιβάτη.",
+		},
+		notices.StopRequested: {
+			"Ο επιβάτης σου θέλει να κατέβει",
+			"Σταμάτα μόλις μπορέσεις με ασφάλεια.",
+		},
+		notices.DriverComing: {
+			"Ο οδηγός έρχεται σε σένα",
+			"Μείνε εκεί που είσαι.",
+		},
+		notices.DriverNotComing: {
+			"Πήγαινε στο σημείο",
+			"Ο οδηγός δεν θα έρθει σε σένα τελικά.",
+		},
+		notices.GuestWaiting: {
+			"Επισκέπτης περιμένει σε στάση",
+			"Άνοιξε να δεις πού πάει και αν τον παίρνεις.",
+		},
+		notices.GuestCancelled: {
+			"Ο επισκέπτης δεν θα έρθει",
+			"Η θέση είναι πάλι ελεύθερη.",
 		},
 	}
 
@@ -84,6 +120,10 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 				// Checked again at delivery, so it has to be about a real
 				// departure that still has room.
 				resource = seedDeparture(t, pool, recipient)
+			}
+			if event == notices.GuestWaiting {
+				// Checked again at delivery too, against a real request.
+				resource = seedGuest(t, pool, recipient)
 			}
 			msg, err := build(event, recipient, resource)
 			if err != nil {
@@ -110,15 +150,26 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			if got.Data["idempotency_key"] != msg.IdempotencyKey {
 				t.Errorf("carried key %v, want %q", got.Data["idempotency_key"], msg.IdempotencyKey)
 			}
+			// An announcement names no row: the app opens on the message.
+			// A guest is no booking either: the departure is checked end to
+			// end in the api package.
+			if event == notices.Announced || event == notices.GuestWaiting || event == notices.GuestCancelled {
+				return
+			}
 			var field string
 			switch event {
 			case notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver, notices.DriveRetimed,
-				notices.PassengerHere, notices.BookingConfirmed:
+				notices.PassengerHere, notices.BookingConfirmed,
+				notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
 				field = "booking_id"
 			case notices.DriveNudge:
 				field = "occurrence_id"
-			case notices.AskCreated:
+			case notices.AskCreated, notices.RuleAccepted:
 				field = "ask_id"
+			case notices.WatchHit:
+				field = "occurrence_id"
+			case notices.MeetingProposed:
+				field = "request_id"
 			}
 			if got.Data[field] != resource.String() {
 				t.Errorf("carried %s %v, want %s", field, got.Data[field], resource)
@@ -130,8 +181,9 @@ func TestEveryNoticeReachesThePersonItNames(t *testing.T) {
 			// event has none, which TestTheBookingNoticesReachTheDeviceAsOneContract
 			// checks exactly.
 			switch event {
-			case notices.BookingConfirmed, notices.AskCreated,
-				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver:
+			case notices.BookingConfirmed, notices.AskCreated, notices.MeetingProposed,
+				notices.BookingCancelledForPassenger, notices.BookingCancelledForDriver,
+				notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
 				return
 			}
 			for _, absent := range []string{"booking_id", "ask_id", "occurrence_id"} {
@@ -157,6 +209,21 @@ func build(event notices.Event, recipient, resource uuid.UUID) (outbox.Message, 
 		return notices.Nudge(recipient, resource, 2)
 	case notices.PassengerHere:
 		return notices.Here(recipient, resource)
+	case notices.StopRequested, notices.DriverComing, notices.DriverNotComing:
+		return notices.OnTrip(event, recipient, resource, uuid.New(), string(event)+":"+resource.String())
+	case notices.MeetingProposed:
+		return notices.Proposal(recipient, uuid.New(), resource)
+	case notices.WatchHit:
+		return notices.Watch(recipient, uuid.New(), resource)
+	case notices.RuleAccepted:
+		return notices.RuleSaidYes(recipient, resource)
+	case notices.Announced:
+		return notices.Announce(recipient, resource,
+			"Νίκος πάει Κομοτηνή αύριο στις 08:10 και έχει 3 θέσεις. Θες μία;")
+	case notices.GuestWaiting:
+		return notices.Waiting(recipient, resource, uuid.New())
+	case notices.GuestCancelled:
+		return notices.GuestGone(recipient, resource, uuid.New())
 	}
 	return outbox.Message{}, errors.New("no builder for " + string(event))
 }
@@ -378,4 +445,26 @@ func TestANudgeIsNotSentOnceNobodyIsWaitingOrTheDriverOptedOut(t *testing.T) {
 			}
 		})
 	}
+}
+
+// seedGuest is one request at a stop that the recipient could take.
+func seedGuest(t *testing.T, pool *pgxpool.Pool, driver uuid.UUID) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	ride := seedDeparture(t, pool, driver)
+	if _, err := pool.Exec(ctx, `INSERT INTO user_privacy (user_id, seen_layer) VALUES ($1, 4)
+		ON CONFLICT (user_id) DO UPDATE SET seen_layer = 4`, driver); err != nil {
+		t.Fatalf("opening the driver to guests: %v", err)
+	}
+	var id uuid.UUID
+	err := pool.QueryRow(ctx, `
+		WITH s AS (INSERT INTO guest_stops (slug, label, latitude, longitude)
+		           VALUES ('here', 'Στάση', 40.85, 25.80) RETURNING id)
+		INSERT INTO guest_requests (token_hash, code_hash, stop_id, seats, ride_id, created_at, expires_at)
+		SELECT '\x01', '\x02', s.id, 1, $1, $2::timestamptz, $2::timestamptz + interval '48 hours' FROM s
+		RETURNING id`, ride, clk.Now()).Scan(&id)
+	if err != nil {
+		t.Fatalf("seeding a guest: %v", err)
+	}
+	return id
 }

@@ -1,0 +1,39 @@
+{
+  "next_trip": {
+    "booking_id": null,
+    "car_color": null,
+    "car_model": null,
+    "confirmed_by_me": false,
+    "depart_earliest": "2026-07-30T08:00:00+03:00",
+    "depart_latest": "2026-07-30T08:30:00+03:00",
+    "destination_label": "Φέρες",
+    "driver_name": null,
+    "id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+    "passenger_count": 0,
+    "pickup_at": null,
+    "pickup_label": "Αλεξανδρούπολη",
+    "price_eur": null,
+    "request_id": null,
+    "role": "driver",
+    "seats": 3,
+    "seats_free": 3,
+    "status": "asking"
+  },
+  "open_request": null,
+  "pending_actions": [
+    {
+      "ask_id": "26783f10-de58-43e3-84bb-91090667bd15",
+      "expires_at": "2026-07-29T15:30:00+03:00",
+      "occurrence_id": "e625a747-abd4-47b5-a416-fb0c42f67ea4",
+      "passenger_name": "Επιβάτης",
+      "seats": 1,
+      "type": "answer_ask"
+    }
+  ],
+  "recent_routes": [],
+  "server_time": "2026-07-29T15:02:00+03:00",
+  "user": {
+    "id": "67969afb-94f2-4884-b0fd-f9a46886f588",
+    "name": "Δεύτερος Οδηγός"
+  }
+}

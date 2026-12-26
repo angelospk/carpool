@@ -29,18 +29,21 @@ void main() {
     );
     await e.startSignedIn('+306900000022', name: 'Γιώργος');
 
-    await waitFor(t, find.text('Πού πάμε αύριο;'));
-    await tapOn(t, find.text('Θέλω θέση').first);
-    await waitFor(t, find.text('Πού θες να πας;'));
+    await waitFor(t, find.text('Πού πας;'));
+    await tapOn(t, find.text('Πού πας;'));
+    await waitFor(t, find.text('Δες επιλογές'));
     await pickBothPlaces(t);
 
-    await scrollAndTap(
-      t,
-      buttonWithText('Ζήτησε θέση'),
-      scrollable: find.byType(Scrollable).last,
-    );
+    // What I give: a ceiling for the cars the search shows.
+    await scrollAndTap(t, find.byKey(const Key('journey-budget')));
+    await tapOn(t, find.text('Έως ένα ποσό'));
+    await tapOn(t, find.text('Έτοιμο'));
+    await waitFor(t, find.text('Δίνω έως 5 €'));
+
+    await scrollAndTap(t, buttonWithText('Δες επιλογές'));
+    await waitFor(t, find.text('Πες μου όταν βγει'));
+    await scrollAndTap(t, buttonWithText('Πες μου όταν βγει'));
     await waitFor(t, find.textContaining('Ρωτήσαμε'));
-    await waitFor(t, find.text('Περιμένει απάντηση'));
     expect(e.backend.requests, hasLength(1));
     final request = e.backend.requests.single;
     expect(request.status, 'asking');
@@ -52,14 +55,16 @@ void main() {
     expect(trip.departEarliest.isAfter(windowEnd), isFalse);
     expect(trip.departLatest.isBefore(windowStart), isFalse);
 
-    // The driver answers yes; the request polls and opens the trip.
+    // The driver answers yes; the request polls and shows the ticket.
     await beat(t);
     final booking = e.backend.matchRequest(request.id);
     await waitFor(
       t,
-      find.text('Έχεις θέση!'),
+      find.text('Δες το ταξίδι'),
       timeout: const Duration(seconds: 30),
     );
+    await scrollAndTap(t, buttonWithText('Δες το ταξίδι'));
+    await waitFor(t, find.text('Έχεις θέση!'));
     await waitFor(t, find.text('Κλειδωμένη'));
     expect(booking.cancelled, isFalse);
     expect(find.text('Νίκος'), findsWidgets);

@@ -138,6 +138,13 @@ type TripParticipant struct {
 	// CallUntil is when the window closes, set exactly when Phone is, so the
 	// app can stop offering the call without another fetch.
 	CallUntil *time.Time
+	// FinalPriceEUR is the bill per seat once they arrived, and FinalBill how
+	// it came out. Given to the driver and to the passenger it is about.
+	FinalPriceEUR *float64
+	FinalBill     []byte
+	// Payment is how the driver is paid, given to their own passengers only.
+	RevolutTag *string
+	IrisPhone  *string
 	// Driver-only fields.
 	CarModel *string
 	CarColor *string
@@ -232,6 +239,12 @@ type TripStop struct {
 	LuggageCount *int
 }
 
+// shownCar is the car a passenger looks for at the kerb: the profile's, unless
+// this departure goes out in another one of the driver's cars.
+const shownCar = `CASE WHEN ov.plate = dp.car_plate THEN dp.car_model ELSE ov.make || ' ' || ov.model END,
+			       CASE WHEN ov.plate = dp.car_plate THEN dp.car_color ELSE ov.colour END,
+			       ov.plate`
+
 // CallWindow is how far either side of the trip a phone number is handed to
 // the other party: from two hours before the earliest departure to two hours
 // after the car should have arrived.
@@ -257,7 +270,7 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 	d.Role = role
 	d.OccurrenceID = occurrenceID
 	var destination []float64
-	var driverPhone string
+	var driverPhone *string
 	var inCallWindow, confirmedSeat bool
 	var callUntil time.Time
 
@@ -270,8 +283,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       u.id, u.name,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = u.id),
 		       u.facebook_handle, u.instagram_handle,
-		       (SELECT round(avg(stars)::numeric, 2) FROM ratings WHERE ratee_id = u.id),
-		       dp.car_model, dp.car_color, dp.car_plate, u.bio,
+		       (SELECT round(avg(stars)::numeric, 2) FROM visible_ratings WHERE ratee_id = u.id),
+		       `+shownCar+`, u.bio,
 		       coalesce((SELECT array_agg(p.tag) FROM user_preferences p WHERE p.user_id = u.id), '{}'),
 		       CASE WHEN t.driver_id = $2
 		            THEN EXISTS (SELECT 1 FROM bookings b WHERE b.occurrence_id = o.id
@@ -295,16 +308,18 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		       b.seats,
 		       EXISTS (SELECT 1 FROM route_schedules rs
 		               WHERE rs.template_id = o.template_id AND rs.kind = 'recurring'),
-		       u.phone,
+		       COALESCE(u.contact_phone, u.phone),
 		       -- Not on a called-off trip: there is nothing left to meet for.
 		       o.status <> 'cancelled' AND
 		       $3::timestamptz BETWEEN o.depart_earliest - $4::interval
 		                           AND o.depart_latest + o.route_min * interval '1 minute' + $4::interval,
 		       o.depart_latest + o.route_min * interval '1 minute' + $4::interval,
-		       coalesce(b.status = 'confirmed', false)
+		       coalesce(b.status = 'confirmed', false),
+		       u.revolut_tag, u.iris_phone
 		FROM trip_occurrences o
 		JOIN route_templates t  ON t.id = o.template_id
 		JOIN driver_profiles dp ON dp.user_id = t.driver_id
+		JOIN vehicles ov        ON ov.id = o.vehicle_id
 		JOIN users u            ON u.id = t.driver_id
 		LEFT JOIN bookings b
 		       ON b.occurrence_id = o.id AND b.passenger_id = $2
@@ -317,7 +332,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		&d.Driver.CarModel, &d.Driver.CarColor, &d.Driver.CarPlate,
 		&d.Driver.Bio, &d.Driver.Preferences, &d.ConfirmedByMe, &d.Driver.CanRate, &d.Driver.Rated,
 		&d.DriveSetAt, &d.ScheduledEarliest, &d.ScheduledLatest, &d.DetourMin, &d.PickupAt,
-		&d.DriveEndedAt, &d.OffersUntil, &destination, &d.Seats, &d.Repeats, &driverPhone, &inCallWindow, &callUntil, &confirmedSeat)
+		&d.DriveEndedAt, &d.OffersUntil, &destination, &d.Seats, &d.Repeats, &driverPhone, &inCallWindow, &callUntil, &confirmedSeat,
+		&d.Driver.RevolutTag, &d.Driver.IrisPhone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TripDetail{}, ErrNotParticipant
 	}
@@ -325,10 +341,13 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		return TripDetail{}, fmt.Errorf("store: loading trip: %w", err)
 	}
 	d.Driver.CanRate = d.Driver.CanRate && !d.Driver.Rated
+	if role != RolePassenger || d.BookingID == nil {
+		d.Driver.RevolutTag, d.Driver.IrisPhone = nil, nil
+	}
 	// A passenger whose booking is still confirmed, inside the window; nobody
 	// else is handed it. A completed booking is a trip that is over.
-	if role == RolePassenger && confirmedSeat && inCallWindow {
-		d.Driver.Phone = &driverPhone
+	if role == RolePassenger && confirmedSeat && inCallWindow && driverPhone != nil {
+		d.Driver.Phone = driverPhone
 		d.Driver.CallUntil = &callUntil
 	}
 	if len(destination) == 2 {
@@ -339,12 +358,13 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		SELECT u.id, u.name,
 		       (SELECT encode(substring(sha256 from 1 for 6), 'hex') FROM profile_photos WHERE user_id = u.id),
 		       u.facebook_handle, u.instagram_handle,
-		       (SELECT round(avg(stars)::numeric, 2) FROM ratings WHERE ratee_id = u.id),
+		       (SELECT round(avg(stars)::numeric, 2) FROM visible_ratings WHERE ratee_id = u.id),
 		       b.price_eur, b.seats, b.pricing_basis, u.bio, b.status = 'completed',
 		       coalesce((SELECT array_agg(p.tag) FROM user_preferences p WHERE p.user_id = u.id), '{}'),
 		       EXISTS (SELECT 1 FROM ratings r WHERE r.booking_id = b.id AND r.rater_id = $2),
 		       b.arrived_at, ST_X(b.pickup_point), ST_Y(b.pickup_point), b.id,
-		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point), u.phone
+		       ST_X(b.dropoff_point), ST_Y(b.dropoff_point), COALESCE(u.contact_phone, u.phone),
+		       b.final_price_eur::float8, b.final_breakdown
 		FROM bookings b JOIN users u ON u.id = b.passenger_id
 		WHERE b.occurrence_id = $1 AND b.status IN ('confirmed','completed')
 		ORDER BY b.created_at`, occurrenceID, userID)
@@ -359,11 +379,15 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		var completed bool
 		var lon, lat, offLon, offLat float64
 		var bookingID uuid.UUID
-		var phone string
+		var phone *string
 		if err := rows.Scan(&p.UserID, &p.Name, &p.PhotoVersion, &p.FacebookHandle, &p.InstagramHandle, &p.Rating,
 			&p.PriceEUR, &p.Seats, &raw, &p.Bio, &completed, &p.Preferences, &p.Rated,
-			&p.ArrivedAt, &lon, &lat, &bookingID, &offLon, &offLat, &phone); err != nil {
+			&p.ArrivedAt, &lon, &lat, &bookingID, &offLon, &offLat, &phone,
+			&p.FinalPriceEUR, &p.FinalBill); err != nil {
 			return TripDetail{}, fmt.Errorf("store: scanning passenger: %w", err)
+		}
+		if role != RoleDriver && p.UserID != userID {
+			p.FinalPriceEUR, p.FinalBill = nil, nil
 		}
 		if role == RoleDriver || p.UserID == userID {
 			p.Pickup = &[2]float64{lon, lat}
@@ -371,8 +395,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 		}
 		if role == RoleDriver {
 			p.BookingID = &bookingID
-			if inCallWindow && !completed {
-				p.Phone = &phone
+			if inCallWindow && !completed && phone != nil {
+				p.Phone = phone
 				p.CallUntil = &callUntil
 			}
 		}
@@ -415,7 +439,8 @@ func GetTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.
 func tripStops(ctx context.Context, db dbReader, occurrenceID, userID uuid.UUID, role TripRole) ([]TripStop, error) {
 	rows, err := db.Query(ctx, `
 		WITH s AS (
-			SELECT 'pickup' AS kind, b.passenger_id, u.name, rr.origin_label AS label, b.pickup_point AS pt,
+			SELECT 'pickup' AS kind, b.passenger_id, u.name, COALESCE(b.pickup_label, rr.origin_label) AS label,
+			       b.pickup_point AS pt,
 			       b.seats, rr.luggage::text AS luggage, b.luggage_count
 			  FROM bookings b JOIN users u ON u.id = b.passenger_id
 			  LEFT JOIN ride_requests rr ON rr.id = b.request_id
@@ -494,7 +519,9 @@ func ParticipantRole(ctx context.Context, pool *pgxpool.Pool, occurrenceID, user
 //
 // It is idempotent: confirming twice is the same as confirming once, which
 // matters because the app retries on a flaky connection.
-func ConfirmTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.UUID, role TripRole, now time.Time) error {
+//
+// settle, when given, works out the bill in the same transaction.
+func ConfirmTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID uuid.UUID, role TripRole, now time.Time, settle func(context.Context, pgx.Tx, uuid.UUID) error) error {
 	var sql string
 	switch role {
 	case RoleDriver:
@@ -584,6 +611,12 @@ func ConfirmTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, userID u
 		return fmt.Errorf("store: completing occurrence: %w", err)
 	}
 
+	if settle != nil {
+		if err := settle(ctx, tx, occurrenceID); err != nil {
+			return err
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
@@ -615,7 +648,7 @@ var (
 
 // RateTrip stores a rating from one participant about the other.
 func RateTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, raterID uuid.UUID,
-	role TripRole, rateeID *uuid.UUID, stars int, tag *string,
+	role TripRole, rateeID *uuid.UUID, stars int, tag *string, tags []string,
 ) error {
 	// The counterparty depends on which side is rating: a passenger rates the
 	// driver, the driver rates that passenger.
@@ -654,8 +687,8 @@ func RateTrip(ctx context.Context, pool *pgxpool.Pool, occurrenceID, raterID uui
 	}
 
 	_, err = pool.Exec(ctx, `
-		INSERT INTO ratings (booking_id, rater_id, ratee_id, stars, tag)
-		VALUES ($1, $2, $3, $4, $5)`, bookingID, raterID, target, stars, tag)
+		INSERT INTO ratings (booking_id, rater_id, ratee_id, stars, tag, tags)
+		VALUES ($1, $2, $3, $4, $5, $6)`, bookingID, raterID, target, stars, tag, append([]string{}, tags...))
 	if isUniqueViolation(err) {
 		return ErrAlreadyRated
 	}

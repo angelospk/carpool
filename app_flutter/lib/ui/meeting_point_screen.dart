@@ -8,6 +8,8 @@ import 'map/carpool_map.dart';
 import 'map/map_spec.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'trip/point_photo.dart';
+import 'appearance.dart';
 
 /// Opens a link outside the app; true when something took it.
 typedef LinkLauncher = Future<bool> Function(Uri uri);
@@ -36,7 +38,11 @@ class MeetingPointScreen extends StatefulWidget {
     this.passengerId,
     this.mapBuilder = carpoolMap,
     this.launch = _launchExternally,
+    this.picker = pickPhoto,
   });
+
+  /// The photo for a point that has none.
+  final PhotoPicker picker;
 
   final Api api;
   final String tripId;
@@ -92,7 +98,9 @@ class _MeetingPointScreenState extends State<MeetingPointScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LightOnly(builder: _page);
+
+  Widget _page(BuildContext context) {
     final trip = _trip;
     final stop = trip?.meetingStop(passengerId: widget.passengerId);
     return Scaffold(
@@ -133,7 +141,11 @@ class _MeetingPointScreenState extends State<MeetingPointScreen> {
                         MapSpec(pins: [MapPin(stop.point!, PinKind.pickup, label: stop.label)]),
                       ),
                     ),
-                    _PointCard(stop: stop, onDirections: () => _open(stop, trip.role)),
+                    _PointCard(
+                      stop: stop,
+                      photo: PointPhoto(api: widget.api, point: stop.point!, picker: widget.picker),
+                      onDirections: () => _open(stop, trip.role),
+                    ),
                   ],
                 ),
     );
@@ -141,7 +153,9 @@ class _MeetingPointScreenState extends State<MeetingPointScreen> {
 }
 
 class _PointCard extends StatelessWidget {
-  const _PointCard({required this.stop, required this.onDirections});
+  const _PointCard({required this.stop, required this.photo, required this.onDirections});
+
+  final Widget photo;
 
   final TripStop stop;
   final VoidCallback onDirections;
@@ -183,6 +197,7 @@ class _PointCard extends StatelessWidget {
                   style: const TextStyle(color: Ink.muted, fontSize: 13.5, fontWeight: FontWeight.w600),
                 ),
               ],
+              photo,
               const SizedBox(height: 14),
               OutlinedButton(
                 onPressed: onDirections,
