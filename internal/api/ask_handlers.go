@@ -47,6 +47,11 @@ func askErrorStatus(err error) (int, string, string) {
 	}
 }
 
+func writeAskError(w http.ResponseWriter, err error) {
+	status, code, message := askErrorStatus(err)
+	writeError(w, status, code, message)
+}
+
 func (d Deps) handleAcceptAsk(w http.ResponseWriter, r *http.Request) {
 	userID, askID, ok := d.askRouteParams(w, r)
 	if !ok {
@@ -55,8 +60,7 @@ func (d Deps) handleAcceptAsk(w http.ResponseWriter, r *http.Request) {
 
 	bookingID, err := d.Asks.Accept(r.Context(), askID, userID)
 	if err != nil {
-		status, code, message := askErrorStatus(err)
-		writeError(w, status, code, message)
+		writeAskError(w, err)
 		return
 	}
 
@@ -70,8 +74,7 @@ func (d Deps) handleDeclineAsk(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := d.Asks.Decline(r.Context(), askID, userID); err != nil {
-		status, code, message := askErrorStatus(err)
-		writeError(w, status, code, message)
+		writeAskError(w, err)
 		return
 	}
 
