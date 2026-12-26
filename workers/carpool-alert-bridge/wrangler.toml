@@ -1,0 +1,10 @@
+name = "carpool-alert-bridge"
+main = "src/index.js"
+compatibility_date = "2026-12-26"
+
+[[kv_namespaces]]
+binding = "REPLAY_KV"
+id = "7b3a69efe119405a9929f572f1de1e48"
+
+[vars]
+# Set secrets with `wrangler secret put`, never in this file.

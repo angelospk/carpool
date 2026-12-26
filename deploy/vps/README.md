@@ -80,8 +80,11 @@ systemctl daemon-reload
 systemctl enable --now carpool-monitor.service
 ```
 
-Set `CARPOOL_MONITOR_WEBHOOK_URL` to the internal bridge that opens the
-discussion thread. The request body contains a checklist and measurements.
+Set `CARPOOL_MONITOR_WEBHOOK_URL` to the Cloudflare Worker URL from
+`workers/carpool-alert-bridge`. The Worker is the public bridge that opens the
+discussion thread. Keep `CARPOOL_MONITOR_WEBHOOK_SECRET` identical on the VPS
+and Worker, with mode `0600` on the VPS. The request body contains a checklist
+and measurements.
 The `X-Carpool-Signature` header is `sha256=` followed by an HMAC-SHA256 of the
 exact request body. The receiver must verify it before creating a thread. The
 monitor sends one alert for a sustained breach and one recovery event after
