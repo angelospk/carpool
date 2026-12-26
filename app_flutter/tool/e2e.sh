@@ -100,18 +100,21 @@ if [ ${#targets[@]} -eq 0 ] && [ -n "${E2E_SHARD:-}" ]; then
 fi
 [ ${#targets[@]} -eq 0 ] && targets=(integration_test/*_test.dart)
 if [ "${E2E_VIDEO:-}" != 1 ]; then
-  # One run per file: with several files in one run, Flutter reports a test as
-  # passed when the device dies under it.
+  # Flutter has reported a test as passed when the device died under it. So each
+  # file runs alone, and passes only if the device still answers afterwards.
+  run_file() {
+    flutter test "$1" -d "$serial" --reporter expanded && "$ADB" -s "$serial" shell true
+  }
   log=$(mktemp)
   failed=()
   for f in "${targets[@]}"; do
-    flutter test "$f" -d "$serial" 2>&1 | tee "$log" && continue
+    run_file "$f" 2>&1 | tee "$log" && continue
     # The emulator's adbd sometimes drops the connection while the app starts,
     # so no test ran. Only that gets a second try, never a test that failed.
-    if grep -qE 'Failed to start Dart Development Service|VmServiceDisappearedException' "$log"; then
+    if grep -q 'Failed to start Dart Development Service' "$log"; then
       echo "e2e: lost the connection before $f started; trying once more"
       for _ in $(seq 1 30); do [ -n "$(device)" ] && break; sleep 2; done
-      flutter test "$f" -d "$serial" && continue
+      run_file "$f" && continue
     fi
     failed+=("$f")
   done
