@@ -98,13 +98,26 @@ if [ ${#targets[@]} -eq 0 ] && [ -n "${E2E_SHARD:-}" ]; then
   fi
   printf 'e2e: group %s: %s\n' "$E2E_SHARD" "${targets[*]}"
 fi
+[ ${#targets[@]} -eq 0 ] && targets=(integration_test/*_test.dart)
 if [ "${E2E_VIDEO:-}" != 1 ]; then
-  [ ${#targets[@]} -eq 0 ] && targets=(integration_test)
-  flutter test "${targets[@]}" -d "$serial"
-  # Flutter reports a test as passed when the device dies under it, so a dead
-  # emulator after the last file must fail the run.
-  if ! "$ADB" -s "$serial" shell true; then
-    echo "e2e: $serial stopped answering; the last pass above is not real" >&2
+  # One run per file: with several files in one run, Flutter reports a test as
+  # passed when the device dies under it.
+  log=$(mktemp)
+  failed=()
+  for f in "${targets[@]}"; do
+    flutter test "$f" -d "$serial" 2>&1 | tee "$log" && continue
+    # The emulator's adbd sometimes drops the connection while the app starts,
+    # so no test ran. Only that gets a second try, never a test that failed.
+    if grep -qE 'Failed to start Dart Development Service|VmServiceDisappearedException' "$log"; then
+      echo "e2e: lost the connection before $f started; trying once more"
+      for _ in $(seq 1 30); do [ -n "$(device)" ] && break; sleep 2; done
+      flutter test "$f" -d "$serial" && continue
+    fi
+    failed+=("$f")
+  done
+  rm -f "$log"
+  if [ ${#failed[@]} -gt 0 ]; then
+    echo "e2e: failed: ${failed[*]}" >&2
     exit 1
   fi
   exit
@@ -112,7 +125,6 @@ fi
 
 # Films: one screen recording per file (each file is its own launch of the app),
 # held on the end screen.
-[ ${#targets[@]} -eq 0 ] && targets=(integration_test/*_test.dart)
 mkdir -p build/e2e-video
 status=0
 for f in "${targets[@]}"; do
