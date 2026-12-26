@@ -5,7 +5,8 @@
 #
 #   tool/e2e.sh                                  every scenario
 #   tool/e2e.sh integration_test/trip_chat_test.dart   one file
-#   E2E_SMOKE=1 tool/e2e.sh                      the PR smoke subset
+#   E2E_SMOKE=1 tool/e2e.sh                      a quick local subset
+#   E2E_SHARD=1/3 tool/e2e.sh                    the first of 3 groups (CI)
 #   E2E_VIDEO=1 tool/e2e.sh [files]              also film each file:
 #                                                build/e2e-video/<file>.mp4
 #
@@ -80,6 +81,22 @@ if [ ${#targets[@]} -eq 0 ] && [ "${E2E_SMOKE:-}" = 1 ]; then
     integration_test/trip_chat_test.dart
     integration_test/deep_link_route_and_trip_share_test.dart
   )
+fi
+if [ ${#targets[@]} -eq 0 ] && [ -n "${E2E_SHARD:-}" ]; then
+  if ! [[ $E2E_SHARD =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+    echo "e2e: E2E_SHARD must look like 1/3, got '$E2E_SHARD'" >&2
+    exit 2
+  fi
+  shard=${BASH_REMATCH[1]}
+  shards=${BASH_REMATCH[2]}
+  files=(integration_test/*_test.dart)
+  # Every file lands in exactly one group, so a new scenario needs no list.
+  for ((i = shard - 1; i < ${#files[@]}; i += shards)); do targets+=("${files[i]}"); done
+  if [ ${#targets[@]} -eq 0 ]; then
+    echo "e2e: no files in group $E2E_SHARD" >&2
+    exit 2
+  fi
+  printf 'e2e: group %s: %s\n' "$E2E_SHARD" "${targets[*]}"
 fi
 if [ "${E2E_VIDEO:-}" != 1 ]; then
   [ ${#targets[@]} -eq 0 ] && targets=(integration_test)

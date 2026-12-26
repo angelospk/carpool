@@ -149,8 +149,9 @@ a scenario never goes stale.
   `app_flutter/build/e2e-video/<scenario>_test.mp4`.
 - With no emulator up, `tool/e2e.sh` boots AVD `$E2E_AVD` (default `qa36`) in a
   windowless mode and shuts that one down at the end. An emulator already up
-  stays up. `E2E_SMOKE=1` runs the PR smoke subset; CI (`flutter-apk.yml`) runs
-  that on PR/push and the full suite nightly.
+  stays up. `E2E_SMOKE=1` runs a quick subset. CI (`flutter-apk.yml`) runs
+  every scenario on PR/push and nightly, in 3 groups (`E2E_SHARD=1/3`) with an
+  emulator each.
 - While Expo and Flutter coexist, the API must serve both: the gate runs
   `cd app && npm run check` (also a CI job in `flutter-apk.yml`) and
   `scripts/e2e.sh` against the shared Go API. A Flutter change that breaks the
@@ -166,7 +167,7 @@ make test-race
 scripts/e2e.sh                 # against a local API + PostGIS + OSRM, DEV_MODE
 (cd app && npm run check)      # Expo still builds and passes on the shared API
 (cd app_flutter && flutter analyze && flutter test)
-app_flutter/tool/e2e.sh        # or E2E_SMOKE=1 locally; all 11 in CI nightly
+app_flutter/tool/e2e.sh        # or E2E_SMOKE=1 locally; CI runs all of them
 ```
 
 The manual two-phone check is [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).

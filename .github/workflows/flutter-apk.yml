@@ -3,8 +3,8 @@
 # artifact for 14 days. It installs next to the Expo app (gr.carpool.app.flutter),
 # so both can sit on one phone during the two-phone test.
 #
-# Also runs the Flutter E2E smoke subset on an Android emulator on every PR/push
-# (the full integration_test suite runs nightly), and checks that the Expo app
+# Also runs every Flutter E2E scenario on every PR/push and nightly, in 3 groups
+# with an Android emulator each, and checks that the Expo app
 # in app/ still passes its own check on the shared API while the two coexist.
 name: flutter-apk
 
@@ -20,7 +20,7 @@ on:
       - ".github/workflows/flutter-apk.yml"
   workflow_dispatch:
   schedule:
-    # Nightly full E2E suite; PR/push runs the smoke subset to keep feedback quick.
+    # The same jobs nightly, to catch what changes outside the repo.
     - cron: "0 2 * * *"
 
 concurrency:
@@ -105,7 +105,13 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      # One emulator ran all scenarios and died or hung every time. A failed
+      # group must not hide the result of the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
 
@@ -134,7 +140,14 @@ jobs:
           ls -l /dev/kvm
           kvm-ok || true
 
+      - name: Record memory use
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-logs"
+          nohup sh -c 'while :; do date -u; free -m; ps -eo rss,etime,comm --sort=-rss | head -6; sleep 10; done' \
+            > "$RUNNER_TEMP/e2e-logs/memory.txt" 2>&1 &
+
       - name: E2E on Android emulator
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -145,7 +158,18 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
           script: |
-            cd app_flutter && if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then ./tool/e2e.sh; else E2E_SMOKE=1 ./tool/e2e.sh; fi
+            (adb logcat > "$RUNNER_TEMP/e2e-logs/logcat.txt" 2>&1 &); cd app_flutter && E2E_SHARD=${{ matrix.shard }}/3 ./tool/e2e.sh
+
+      - name: Kernel log
+        if: failure()
+        run: sudo dmesg -T | tail -200 | tee "$RUNNER_TEMP/e2e-logs/dmesg.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-logs-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-logs
+          retention-days: 14
 
   expo-compat:
     runs-on: ubuntu-latest
