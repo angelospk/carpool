@@ -129,6 +129,61 @@ func TestScenario1FullHappyPathLifecycle(t *testing.T) {
 	}
 }
 
+// TestScenarioRequestCreationToAcceptance covers the public request endpoint
+// before the existing lifecycle test takes over at the ask boundary.
+func TestScenarioRequestCreationToAcceptance(t *testing.T) {
+	h := newRoutedMatcherHarness(t)
+	occurrence := h.occurrenceOf("+306901100011", "Οδηγός")
+	driver, _ := h.signUp("+306901100011", "Οδηγός")
+	passenger, _ := h.signUp("+306901100012", "Επιβάτης")
+
+	var created struct {
+		RequestID string `json:"request_id"`
+		Asking    bool   `json:"asking"`
+		AskID     string `json:"ask_id"`
+	}
+	rec := h.do(http.MethodPost, "/v1/requests", map[string]any{
+		"origin_lon":        25.8743,
+		"origin_lat":        40.8476,
+		"destination_lon":   26.1717,
+		"destination_lat":   40.8975,
+		"origin_label":      "Αλεξανδρούπολη",
+		"destination_label": "Φέρες",
+		"window_start":      h.clock.Now().Add(23 * time.Hour).Format(time.RFC3339),
+		"window_end":        h.clock.Now().Add(26 * time.Hour).Format(time.RFC3339),
+		"seats":             1,
+	}, passenger)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create request: %d %s", rec.Code, rec.Body.String())
+	}
+	h.decode(rec, &created)
+	if created.RequestID == "" || !created.Asking || created.AskID == "" {
+		t.Fatalf("created request = %+v, want an active ask", created)
+	}
+
+	var accepted struct {
+		BookingID string `json:"booking_id"`
+	}
+	rec = h.do(http.MethodPost, "/v1/asks/"+created.AskID+"/accept", nil, driver)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("accept: %d %s", rec.Code, rec.Body.String())
+	}
+	h.decode(rec, &accepted)
+	if accepted.BookingID == "" {
+		t.Fatal("accept returned no booking id")
+	}
+
+	var got struct {
+		Status     string  `json:"status"`
+		BookingID  *string `json:"booking_id"`
+		Occurrence *string `json:"occurrence_id"`
+	}
+	h.decode(h.do(http.MethodGet, "/v1/requests/"+created.RequestID, nil, passenger), &got)
+	if got.Status != "matched" || got.BookingID == nil || *got.BookingID != accepted.BookingID || got.Occurrence == nil || *got.Occurrence != occurrence {
+		t.Fatalf("matched request = %+v", got)
+	}
+}
+
 // TestScenario2DriverCancellationAndRecovery checks cancellation state,
 // coordinate preservation, and that a public share token stays dead.
 func TestScenario2DriverCancellationAndRecovery(t *testing.T) {
