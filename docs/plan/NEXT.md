@@ -41,6 +41,7 @@ screens, so the total is higher until 4b/4c remove code. The `< 37.841` target
 applies after the full Expo withdrawal.
 
 ## Open
+0. **Pilot capacity and expansion:** follow [the pilot capacity plan](pilot-capacity-and-expansion.md). Use a separate 2 vCPU / 4 GB VPS for the prototype and pilot. Keep the current 1 GB Oracle VM out of the pilot path.
 1. **Polish / strategy order (Helium, 2026-12-23):** stop new features and iOS work; the binding constraint is distribution, not code.
    - Talk to one institution (ΠΓΝ Αλεξανδρούπολης or ΔΠΘ) for one destination and one shift; ask how many iPhones there are.
    - Run a manual ride experiment and measure the funnel from Caddy logs.

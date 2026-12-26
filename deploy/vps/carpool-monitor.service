@@ -1,0 +1,20 @@
+[Unit]
+Description=Carpool pilot capacity monitor
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/carpool
+EnvironmentFile=-/opt/carpool/monitor.env
+ExecStart=/usr/bin/python3 /opt/carpool/scripts/carpool-monitor.py
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/carpool-monitor
+
+[Install]
+WantedBy=multi-user.target

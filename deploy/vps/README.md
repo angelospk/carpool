@@ -61,6 +61,35 @@ keeps the last 30 (`carpool-backup.timer`, a systemd user timer running
 to `carpool-backup`: CI's deploy key cannot read the data, and this key cannot
 ship code. Restore with `pg_restore -d <db> <file>`.
 
+## Pilot monitor and thread webhook
+
+`scripts/carpool-monitor.py` runs on the host, outside Docker. It checks RAM,
+CPU, disk use, API readiness and PostgreSQL connections every minute. It can
+also read a search p95 value from `CARPOOL_MONITOR_SEARCH_P95_FILE` when the
+deployment writes that value. A signal must stay over its limit for 15 minutes
+before an alert is sent.
+
+Install the script and unit as root, then create `/opt/carpool/monitor.env`
+from `carpool-monitor.env.example` with a long random secret:
+
+```bash
+install -o root -g root -m 0755 scripts/carpool-monitor.py /opt/carpool/scripts/
+install -o root -g root -m 0644 deploy/vps/carpool-monitor.service /etc/systemd/system/
+install -o root -g root -m 0600 deploy/vps/carpool-monitor.env.example /opt/carpool/monitor.env
+systemctl daemon-reload
+systemctl enable --now carpool-monitor.service
+```
+
+Set `CARPOOL_MONITOR_WEBHOOK_URL` to the Cloudflare Worker URL from
+`workers/carpool-alert-bridge`. The Worker is the public bridge that opens the
+discussion thread. Keep `CARPOOL_MONITOR_WEBHOOK_SECRET` identical on the VPS
+and Worker, with mode `0600` on the VPS. The request body contains a checklist
+and measurements.
+The `X-Carpool-Signature` header is `sha256=` followed by an HMAC-SHA256 of the
+exact request body. The receiver must verify it before creating a thread. The
+monitor sends one alert for a sustained breach and one recovery event after
+the signal returns to green. It never changes VPS or production by itself.
+
 `compose.yml`, `Caddyfile`, `carpool-deploy` and `carpool-backup` are **not** synced by CI. A
 change to them is copied by hand; letting CI write a compose file would let a
 leaked deploy key mount anything on the host.
