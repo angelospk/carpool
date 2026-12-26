@@ -44,6 +44,9 @@ func TestARequestHasToBeOneThatCouldBeAnswered(t *testing.T) {
 		{"a month wide", map[string]any{"window_end": at(30 * 24 * time.Hour)}, "window_too_far"},
 		{"ending past the horizon", map[string]any{"window_start": at(20 * 24 * time.Hour), "window_end": at(22 * 24 * time.Hour)}, "window_too_far"},
 		{"going nowhere", map[string]any{"destination_lon": alexLon, "destination_lat": alexLat}, "too_short"},
+		{"unknown luggage size", map[string]any{"luggage": "trunk"}, "invalid_luggage"},
+		{"luggage count without luggage", map[string]any{"luggage_count": 1}, "invalid_luggage"},
+		{"zero luggage count with a bag", map[string]any{"luggage": "suitcase", "luggage_count": 0}, "invalid_luggage"},
 	} {
 		rec := h.do(http.MethodPost, "/v1/requests", requestBody(h, tc.over), token)
 		if rec.Code != http.StatusBadRequest || h.errorCode(rec) != tc.code {
