@@ -176,7 +176,7 @@ const FactsSQL = `
 	       EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $1 AND f.favorite_id = rr.passenger_id),
 	       (SELECT count(*)::int FROM visible_ratings v WHERE v.ratee_id = rr.passenger_id),
 	       luggage_fits(a.occurrence_id, rr.luggage, rr.luggage_count),
-	       rr.pet IS NOT NULL,
+	       rr.pet,
 	       rr.luggage_count > 0 AND rr.luggage IN ('suitcase', 'bulky'),
 	       o.depart_earliest
 	  FROM asks a

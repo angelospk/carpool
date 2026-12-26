@@ -155,6 +155,42 @@ func TestARuleAnswersANewAsk(t *testing.T) {
 	}
 }
 
+// "pet" is false, not null, on a request without an animal.
+func TestAPetRuleLeavesAPassengerWithoutOneAlone(t *testing.T) {
+	h := newRoutedMatcherHarness(t)
+	h.anotherDriverOnTheRoad(t)
+	driver := h.signIn(t, "+306900000041")
+	rule := map[string]any{"kind": "pets", "action": "no", "enabled": true}
+	h.must(t, 200, "PUT", "/v1/me/rules", map[string]any{"rules": []any{rule}}, driver)
+	passenger, _ := h.signUp("+306900000050", "Επιβάτης")
+	if rec := h.do(http.MethodPost, "/v1/requests", optionsBody(nil), passenger); rec.Code >= 300 {
+		t.Fatalf("request: %d %s", rec.Code, rec.Body.String())
+	}
+	var status string
+	h.mustQuery(`SELECT status FROM asks`, &status)
+	if status != "pending" {
+		t.Fatalf("the ask is %q, want it left for the driver", status)
+	}
+}
+
+// Search hides a car at an hour the passenger is already spoken for, so radar
+// must not announce it.
+func TestARadarWatchSkipsAnHourAlreadySpokenFor(t *testing.T) {
+	h := newRoutedMatcherHarness(t)
+	h.anotherDriverOnTheRoad(t)
+	passenger, _ := h.signUp("+306900000050", "Επιβάτης")
+	h.must(t, 201, "POST", "/v1/me/watches", watchBody(nil), passenger)
+	if got := h.watches(t, passenger); len(got.Watches[0].Hits) != 1 {
+		t.Fatalf("before asking: %+v", got.Watches[0].Hits)
+	}
+	if rec := h.do(http.MethodPost, "/v1/requests", optionsBody(nil), passenger); rec.Code >= 300 {
+		t.Fatalf("request: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := h.watches(t, passenger); len(got.Watches[0].Hits) != 0 {
+		t.Fatalf("after asking: %+v", got.Watches[0].Hits)
+	}
+}
+
 func TestAnInvalidRuleIsRefused(t *testing.T) {
 	h := newHarness(t)
 	token, _ := h.signUp("+306900000050", "Νίκη")

@@ -234,4 +234,15 @@ void main() {
     expect(a.detourKm, 2.13);
     expect(a.passengerName, 'Μαρία');
   });
+
+  test('a photo is read with the session', () async {
+    final api = Api(
+      baseUrl: 'http://api',
+      tokens: MemoryTokenStore(access: 'a', refresh: 'r'),
+      client: MockClient((req) async => req.headers['authorization'] == 'Bearer a'
+          ? http.Response.bytes([1, 2, 3], 200)
+          : json({}, 401)),
+    );
+    expect(await api.bytes('/v1/places/points/photo?point=p1&v=x'), [1, 2, 3]);
+  });
 }

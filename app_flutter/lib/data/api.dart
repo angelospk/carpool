@@ -302,8 +302,17 @@ class Api {
     return ApiException(response.statusCode, 'unknown', 'the request failed');
   }
 
-  /// Sends a request, refreshing the session once if the server says 401.
   Future<Object?> _call(
+    String method,
+    String path, {
+    Object? body,
+    bool anonymous = false,
+  }) async => _decode(
+    await _exchange(method, path, body: body, anonymous: anonymous),
+  );
+
+  /// Sends a request, refreshing the session once if the server says 401.
+  Future<http.Response> _exchange(
     String method,
     String path, {
     Object? body,
@@ -326,8 +335,12 @@ class Api {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _exception(response);
     }
-    return _decode(response);
+    return response;
   }
+
+  /// A file behind the session, such as a photo.
+  Future<Uint8List> bytes(String path) async =>
+      (await _exchange('GET', path)).bodyBytes;
 
   /// The same call, for the reads and writes kept in their own files.
   Future<Object?> request(String method, String path, {Object? body}) =>
@@ -989,10 +1002,6 @@ class Api {
 
   /// The page a group's link and QR open.
   String groupLink(String code) => '$_base/j/$code';
-
-  /// A path the server gave, as an address that can be fetched.
-  String absolute(String url) => url.startsWith('/') ? '$_base$url' : url;
-
   Future<Privacy> privacy() async =>
       Privacy.fromJson(_map(await _call('GET', '/v1/me/privacy')));
 

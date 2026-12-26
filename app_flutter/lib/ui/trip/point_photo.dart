@@ -41,6 +41,7 @@ class PointPhoto extends StatefulWidget {
 
 class _PointPhotoState extends State<PointPhoto> {
   MeetingSpot? _spot;
+  Uint8List? _photo;
   bool _busy = false;
 
   @override
@@ -62,7 +63,15 @@ class _PointPhotoState extends State<PointPhoto> {
                 metersBetween(LatLon(s.lat, s.lon), widget.point) <= 30,
           )
           .firstOrNull;
-      if (mounted) setState(() => _spot = spot);
+      final url = spot?.photoUrl;
+      // Not Image.network: the photo needs the session.
+      final photo = url == null ? null : await widget.api.bytes(url);
+      if (mounted) {
+        setState(() {
+          _spot = spot;
+          _photo = photo;
+        });
+      }
     } catch (_) {
       // The point is still there without its photo.
     }
@@ -88,8 +97,8 @@ class _PointPhotoState extends State<PointPhoto> {
   Widget build(BuildContext context) {
     final spot = _spot;
     if (spot == null) return const SizedBox.shrink();
-    final url = spot.photoUrl;
-    if (url == null) {
+    final photo = _photo;
+    if (photo == null) {
       return RoadRow(
         icon: 'Camera',
         title: 'Φωτογραφία του σημείου',
@@ -101,8 +110,8 @@ class _PointPhotoState extends State<PointPhoto> {
       padding: const EdgeInsets.only(top: 8),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: Image.network(
-          widget.api.absolute(url),
+        child: Image.memory(
+          photo,
           height: 140,
           fit: BoxFit.cover,
           semanticLabel: 'Φωτογραφία του σημείου',

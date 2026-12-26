@@ -104,6 +104,7 @@ var matchSQL = `
 	   AND NOT EXISTS (SELECT 1 FROM blocks b
 	                    WHERE (b.blocker_id = t.driver_id AND b.blocked_id = w.user_id)
 	                       OR (b.blocker_id = w.user_id AND b.blocked_id = t.driver_id))
+	   AND NOT ` + match.PassengerHolds("o", "w.user_id", "$1", "NULL") + `
 	   -- ride_allowed is the costly check. CASE is the one order PostgreSQL keeps,
 	   -- so it is asked only about cars inside the driver's radius.
 	   AND CASE WHEN ST_DWithin(o.route_geom::geography, w.origin::geography, dp.notify_radius_km * 1000)
