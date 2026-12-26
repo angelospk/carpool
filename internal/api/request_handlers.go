@@ -484,16 +484,6 @@ func (d Deps) inZone(t time.Time) time.Time {
 // requestStatusJSON is the request object of the contract, as GET
 // /v1/requests/{id} answers it and as the home screen embeds it.
 func (d Deps) requestStatusJSON(got store.RequestStatus) map[string]any {
-	var askExpires *time.Time
-	if got.AskExpiresAt != nil {
-		t := d.inZone(*got.AskExpiresAt)
-		askExpires = &t
-	}
-	var departEarliest *time.Time
-	if got.DepartEarliest != nil {
-		t := d.inZone(*got.DepartEarliest)
-		departEarliest = &t
-	}
 	return map[string]any{
 		"id":                got.ID,
 		"status":            got.Status,
@@ -506,12 +496,20 @@ func (d Deps) requestStatusJSON(got store.RequestStatus) map[string]any {
 		"window_start":      d.inZone(got.WindowStart),
 		"window_end":        d.inZone(got.WindowEnd),
 		"seats":             got.Seats,
-		"ask_expires_at":    askExpires,
+		"ask_expires_at":    d.inZonePtr(got.AskExpiresAt),
 		"driver_name":       got.DriverName,
-		"depart_earliest":   departEarliest,
+		"depart_earliest":   d.inZonePtr(got.DepartEarliest),
 		"booking_id":        got.BookingID,
 		"occurrence_id":     got.OccurrenceID,
 	}
+}
+
+func (d Deps) inZonePtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	zoned := d.inZone(*t)
+	return &zoned
 }
 
 func (d Deps) handleCancelRequest(w http.ResponseWriter, r *http.Request) {
