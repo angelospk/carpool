@@ -18,6 +18,12 @@ import (
 // costs OSRM calls in the fine stage, so this bound is what keeps fan-out sane.
 const maxCandidates = 20
 
+// MaxNotifyRadiusM is the widest a driver's notify radius can be, in metres:
+// the CHECK on driver_profiles.notify_radius_km. A search filters on this
+// constant first, so the spatial index is read once, and on the driver's own
+// radius after. A radius read from the joined row probes the index per driver.
+const MaxNotifyRadiusM = "3000"
+
 // Point is a WGS84 coordinate.
 type Point struct {
 	Lon float64
@@ -106,19 +112,20 @@ type Candidate struct {
 // exceptAsk leaves one offer out (the one being accepted); "NULL" for none.
 func PassengerHolds(occurrence, passenger, now, exceptAsk string) string {
 	o := occurrence
+	// Start from what the passenger holds, not from every occurrence: asked
+	// once per candidate, the other direction reads the whole table each time.
 	return `EXISTS (
-	        SELECT 1 FROM trip_occurrences ho
+	        SELECT 1 FROM (
+	          SELECT hb.occurrence_id FROM bookings hb
+	           WHERE hb.passenger_id = ` + passenger + ` AND hb.status = 'confirmed'
+	          UNION ALL
+	          SELECT ha.occurrence_id FROM ride_requests hr JOIN asks ha ON ha.request_id = hr.id
+	           WHERE hr.passenger_id = ` + passenger + `
+	             AND ha.status = 'pending' AND ha.expires_at > ` + now + `
+	             AND ha.id IS DISTINCT FROM ` + exceptAsk + `) held
+	        JOIN trip_occurrences ho ON ho.id = held.occurrence_id
 	        WHERE ho.depart_earliest < ` + o + `.depart_latest + ` + o + `.route_min * interval '1 minute'
-	          AND ` + o + `.depart_earliest < ho.depart_latest + ho.route_min * interval '1 minute'
-	          AND (EXISTS (
-	                 SELECT 1 FROM bookings hb
-	                 WHERE hb.occurrence_id = ho.id AND hb.passenger_id = ` + passenger + `
-	                   AND hb.status = 'confirmed')
-	               OR EXISTS (
-	                 SELECT 1 FROM asks ha JOIN ride_requests hr ON hr.id = ha.request_id
-	                 WHERE ha.occurrence_id = ho.id AND hr.passenger_id = ` + passenger + `
-	                   AND ha.status = 'pending' AND ha.expires_at > ` + now + `
-	                   AND ha.id IS DISTINCT FROM ` + exceptAsk + `)))`
+	          AND ` + o + `.depart_earliest < ho.depart_latest + ho.route_min * interval '1 minute')`
 }
 
 // PassengerLockSQL serialises everything that gives one passenger a seat or an
@@ -280,7 +287,12 @@ var driveFromAt, driveFromF = DriveFrom("o", "$13")
 // explicit ordering predicate stays because it states the intent directly and
 // survives any future reformulation of the floor.
 var grossSQL = `
-WITH cand AS (
+WITH near AS MATERIALIZED (
+	SELECT id FROM trip_occurrences
+	 WHERE status = 'scheduled'
+	   AND ST_DWithin(route_geom::geography, $1::geography, ` + MaxNotifyRadiusM + `)
+	   AND ST_DWithin(route_geom::geography, $2::geography, ` + MaxNotifyRadiusM + `)
+), cand AS (
 	SELECT o.id                AS occurrence_id,
 	       t.driver_id         AS driver_id,
 	       o.route_geom        AS route_geom,
@@ -297,7 +309,8 @@ WITH cand AS (
 	       o.drive_detour_min  AS drive_detour_min,
 	       ` + driveFromAt + ` AS from_at,
 	       ` + driveFromF + ` AS from_f
-	FROM trip_occurrences o
+	FROM near
+	JOIN trip_occurrences o ON o.id = near.id
 	JOIN route_templates  t ON t.id = o.template_id
 	JOIN driver_profiles  d ON d.user_id = t.driver_id
 	-- Somebody who is suspended or gone is not a driver anybody can be sent to.

@@ -65,6 +65,8 @@ func Supply(
 		  AND (t.group_id IS NULL OR EXISTS (
 		        SELECT 1 FROM group_members gm
 		        WHERE gm.group_id = t.group_id AND gm.user_id = $1 AND gm.left_at IS NULL))
+		  AND ST_DWithin(o.route_geom::geography, p.o::geography, `+match.MaxNotifyRadiusM+`)
+		  AND ST_DWithin(o.route_geom::geography, p.d::geography, `+match.MaxNotifyRadiusM+`)
 		  AND ST_DWithin(o.route_geom::geography, p.o::geography, dp.notify_radius_km * 1000)
 		  AND ST_DWithin(o.route_geom::geography, p.d::geography, dp.notify_radius_km * 1000)
 		  AND (ST_LineLocatePoint(o.route_geom, ST_ClosestPoint(o.route_geom, p.d))

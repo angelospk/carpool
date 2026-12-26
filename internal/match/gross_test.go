@@ -563,3 +563,15 @@ func TestGrossMatchAcceptsARouteThatCrossesItself(t *testing.T) {
 		t.Errorf("shared %v km, want %v", got[0].SharedKm, want)
 	}
 }
+
+// The searches filter on MaxNotifyRadiusM before the driver's own radius. A
+// schema that allowed a wider one would silently drop those drivers.
+func TestNoDriverCanAskForARadiusWiderThanTheSearchReads(t *testing.T) {
+	f := setup(t)
+	f.addOccurrence(t, "LINESTRING(22.90 40.60, 23.00 40.60)")
+	_, err := f.pool.Exec(context.Background(),
+		`UPDATE driver_profiles SET notify_radius_km = $1::numeric / 1000 + 0.1`, match.MaxNotifyRadiusM)
+	if err == nil {
+		t.Fatal("a radius wider than MaxNotifyRadiusM was accepted")
+	}
+}
