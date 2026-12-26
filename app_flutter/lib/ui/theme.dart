@@ -114,7 +114,12 @@ ThemeData carpoolTheme() {
     outlineVariant: Ink.line,
   );
 
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: Ink.sans);
+  final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      fontFamily: Ink.sans,
+      // The Sofia faces have no prime (′), which every minute count uses.
+      fontFamilyFallback: const ['Commissioner']);
   final text = base.textTheme.apply(bodyColor: Ink.ink, displayColor: Ink.ink);
 
   const buttonShape = RoundedRectangleBorder(
