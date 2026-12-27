@@ -800,7 +800,11 @@ test('the chat opens at the newest message', async () => {
     },
   });
   grow(7700);
-  await new Promise((r) => setTimeout(r, 50));
+  // VirtualizedList batches cell updates on a 50ms timer; let it run inside
+  // act so the scroll's update does not land after the test's act scope.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 60));
+  });
   expect(scrollEnd).toHaveBeenCalledTimes(2);
   scrollEnd.mockRestore();
 });

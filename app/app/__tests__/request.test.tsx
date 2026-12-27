@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -240,7 +240,7 @@ test('there is nothing to share for a request that is no longer open', async () 
 });
 
 describe('what the screen promises about being told', () => {
-  afterEach(() => usePushReach.setState({ on: false }));
+  afterEach(() => act(() => void usePushReach.setState({ on: false })));
 
   // Push is off on every build until the Expo and Firebase projects exist, and
   // always off on the web. «Θα σου έρθει ειδοποίηση» then sends somebody away
@@ -255,7 +255,7 @@ describe('what the screen promises about being told', () => {
   });
 
   it('says it may be closed once notifications reach this device', async () => {
-    usePushReach.setState({ on: true });
+    act(() => void usePushReach.setState({ on: true }));
     (api.myRequests as jest.Mock).mockResolvedValue({ requests: [asking] });
     render(wrap(<RequestScreen />));
 

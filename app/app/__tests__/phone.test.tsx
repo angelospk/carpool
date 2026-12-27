@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 
 import PhoneScreen from '../(auth)/phone';
 import { api } from '../../src/api/endpoints';
@@ -20,7 +20,9 @@ jest.mock('../../src/api/client', () => {
 const submit = async (phone: string) => {
   render(<PhoneScreen />);
   fireEvent.changeText(screen.getByTestId('phone-input'), phone);
-  fireEvent.press(screen.getByTestId('phone-submit'));
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('phone-submit'));
+  });
 };
 
 describe('the phone screen when the request fails', () => {

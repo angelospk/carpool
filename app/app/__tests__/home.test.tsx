@@ -61,6 +61,7 @@ beforeEach(() => {
   // The screen lists what is still being waited on as well as what is booked,
   // and an empty screen is only empty when both of them are.
   (api.myRequests as jest.Mock).mockResolvedValue({ requests: [] });
+  (api.pastTrips as jest.Mock).mockResolvedValue({ trips: [] });
   (api.trip as jest.Mock).mockResolvedValue({
     ...trip(),
     // A short encoded polyline: two points near Alexandroupoli.

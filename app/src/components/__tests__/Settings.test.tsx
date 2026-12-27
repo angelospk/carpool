@@ -31,9 +31,14 @@ jest.mock('../../state/session', () => {
   return { useSession };
 });
 
-function render(node: ReactElement) {
+async function render(node: ReactElement) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  return rtlRender(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  const view = rtlRender(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  // The card starts two small reads on mount (maps app and detection consent)
+  // whose answers land a tick later; flush them inside act so the test does not
+  // leave a state update outside it.
+  await act(async () => {});
+  return view;
 }
 
 beforeEach(() => {
@@ -42,13 +47,13 @@ beforeEach(() => {
   (api.updateMe as jest.Mock).mockImplementation(async (patch) => ({ ...mockMe, ...patch }));
 });
 
-afterEach(() => void i18n.changeLanguage('el'));
+afterEach(() => act(() => void i18n.changeLanguage('el')));
 
 // The setting was a row that said "off" and could not be changed, while the
 // server had honoured it for weeks.
 test('a woman can turn on women drivers only', async () => {
   mockMe = { id: 'me', gender: 'female', women_only: false };
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent(screen.getByTestId('women-only'), 'valueChange', true);
 
@@ -58,15 +63,15 @@ test('a woman can turn on women drivers only', async () => {
 
 // The server refuses it for anybody else, so the switch is not offered as if
 // it would work; it says what to set first.
-test('without a gender the switch is shut and says why', () => {
-  render(<Settings />);
+test('without a gender the switch is shut and says why', async () => {
+  await render(<Settings />);
 
   expect(screen.getByTestId('women-only').props.disabled).toBe(true);
   expect(screen.getByTestId('women-only-hint')).toBeTruthy();
 });
 
 test('choosing a gender saves it', async () => {
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent.press(screen.getByTestId('gender-female'));
 
@@ -78,7 +83,7 @@ test('a refusal is said in words and the switch goes back', async () => {
   (api.updateMe as jest.Mock).mockRejectedValue(
     new ApiError(400, 'women_only_needs_female', 'no'),
   );
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent(screen.getByTestId('women-only'), 'valueChange', true);
 
@@ -88,7 +93,7 @@ test('a refusal is said in words and the switch goes back', async () => {
 
 // The language row said "Ελληνικά" and did nothing when pressed.
 test('the language can be switched', async () => {
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent.press(screen.getByTestId('language-en'));
 
@@ -98,14 +103,14 @@ test('the language can be switched', async () => {
 // The matcher skips a paused driver; nothing could pause one.
 test('a driver can pause asks, and a passenger is not offered it', async () => {
   mockMe = { id: 'me', gender: null, women_only: false, asks_paused: false };
-  const { unmount } = render(<Settings />);
+  const { unmount } = await render(<Settings />);
 
   fireEvent(screen.getByTestId('asks-paused'), 'valueChange', true);
   await waitFor(() => expect(api.updateMe).toHaveBeenCalledWith({ asks_paused: true }));
   unmount();
 
   mockMe = { id: 'me', gender: null, women_only: false };
-  render(<Settings />);
+  await render(<Settings />);
   expect(screen.queryByTestId('asks-paused')).toBeNull();
 });
 
@@ -120,7 +125,7 @@ test.each([
     () => new Promise((resolve) => (answer = resolve)),
   );
   mockMe = { id: 'me', gender: 'female', women_only: false };
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent(screen.getByTestId('women-only'), 'valueChange', true);
   // The request has gone out before anything changes underneath it.
@@ -141,7 +146,7 @@ test('an answer for the account that asked is applied', async () => {
     () => new Promise((resolve) => (answer = resolve)),
   );
   mockMe = { id: 'me', gender: 'female', women_only: false };
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent(screen.getByTestId('women-only'), 'valueChange', true);
   await waitFor(() => expect(api.updateMe).toHaveBeenCalled());
@@ -157,7 +162,7 @@ test('an answer for the account that asked is applied', async () => {
 test('women drivers only follows the server when gender changes', async () => {
   mockMe = { id: 'me', gender: 'female', women_only: true };
   (api.updateMe as jest.Mock).mockResolvedValue({ id: 'me', gender: 'male', women_only: false });
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent.press(screen.getByTestId('gender-male'));
 
@@ -175,7 +180,7 @@ test("the answer does not undo a photo changed while it was in flight", async ()
     () => new Promise((resolve) => (answer = resolve)),
   );
   mockMe = { id: 'me', gender: null, women_only: false, photo_url: 'old.jpg' };
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent.press(screen.getByTestId('gender-female'));
   await waitFor(() => expect(api.updateMe).toHaveBeenCalled());
@@ -192,7 +197,7 @@ test("the answer does not undo a photo changed while it was in flight", async ()
 test('the other controls are shut while one change is saving', async () => {
   (api.updateMe as jest.Mock).mockImplementation(() => new Promise(() => {}));
   mockMe = { id: 'me', gender: 'female', women_only: false };
-  render(<Settings />);
+  await render(<Settings />);
 
   fireEvent.press(screen.getByTestId('gender-male'));
 
@@ -204,7 +209,7 @@ test('the other controls are shut while one change is saving', async () => {
 // what the phone agreed to.
 test('a driver turns on noticing when they drive', async () => {
   mockMe = { id: 'me', gender: null, women_only: false, asks_paused: false };
-  render(<Settings />);
+  await render(<Settings />);
   fireEvent(screen.getByTestId('detect-driving'), 'valueChange', true);
   await waitFor(() => expect(mockEnable).toHaveBeenCalledWith('me', expect.anything()));
   await waitFor(() => expect(screen.getByTestId('detect-driving').props.value).toBe(true));
@@ -213,13 +218,13 @@ test('a driver turns on noticing when they drive', async () => {
 test('a refused permission leaves it off and says why', async () => {
   mockMe = { id: 'me', gender: null, women_only: false, asks_paused: false };
   mockEnable.mockResolvedValueOnce(false);
-  render(<Settings />);
+  await render(<Settings />);
   fireEvent(screen.getByTestId('detect-driving'), 'valueChange', true);
   expect(await screen.findByTestId('settings-error')).toHaveTextContent(/δραστηριότητα/);
   expect(screen.getByTestId('detect-driving').props.value).toBe(false);
 });
 
-test('somebody with no car is not offered it', () => {
-  render(<Settings />);
+test('somebody with no car is not offered it', async () => {
+  await render(<Settings />);
   expect(screen.queryByTestId('detect-driving')).toBeNull();
 });

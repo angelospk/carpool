@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import DeleteAccountScreen from '../profile/deleteAccount';
@@ -26,12 +26,18 @@ jest.mock('../../src/state/session', () => {
   return { useSession };
 });
 
-const open = () =>
-  render(
+async function open() {
+  const view = render(
     <QueryClientProvider client={new QueryClient()}>
       <DeleteAccountScreen />
     </QueryClientProvider>,
   );
+  // The screen asks for the code on mount; let its answer land inside act.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  return view;
+}
 
 // QA A14: deleting the account needed only the access token. It now needs the
 // code the server texts to the account's own number.
@@ -42,14 +48,14 @@ describe('deleting the account', () => {
   });
 
   test('asks for a code on arrival and says it was sent', async () => {
-    open();
+    await open();
     await waitFor(() => expect(api.requestDeleteCode).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Σου στείλαμε κωδικό με SMS')).toBeTruthy();
     expect(api.deleteAccount).not.toHaveBeenCalled();
   });
 
   test('cannot be sent without six digits', async () => {
-    open();
+    await open();
     fireEvent.changeText(screen.getByTestId('delete-code'), '123');
     fireEvent.press(screen.getByTestId('delete-confirm'));
     expect(api.deleteAccount).not.toHaveBeenCalled();
@@ -57,7 +63,7 @@ describe('deleting the account', () => {
 
   test('sends the code, then signs out', async () => {
     (api.deleteAccount as jest.Mock).mockResolvedValue(undefined);
-    open();
+    await open();
     fireEvent.changeText(screen.getByTestId('delete-code'), '123456');
     fireEvent.press(screen.getByTestId('delete-confirm'));
 
@@ -69,7 +75,7 @@ describe('deleting the account', () => {
     (api.deleteAccount as jest.Mock).mockRejectedValue(
       new ApiError(403, 'bad_code', 'that code is not valid or has expired'),
     );
-    open();
+    await open();
     fireEvent.changeText(screen.getByTestId('delete-code'), '000000');
     fireEvent.press(screen.getByTestId('delete-confirm'));
 
