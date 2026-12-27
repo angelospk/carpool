@@ -20,9 +20,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-ios:
-    runs-on: macos-latest
-    timeout-minutes: 45
+  validate-flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: app_flutter
@@ -45,6 +45,27 @@ jobs:
 
       - name: Run Flutter tests
         run: flutter test
+
+  build-ios:
+    needs: validate-flutter
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app_flutter
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
 
       - name: Firebase config for push
         env:
