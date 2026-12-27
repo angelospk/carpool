@@ -259,7 +259,7 @@ class _RequestScreenState extends State<RequestScreen>
                     : const CircularProgressIndicator(),
               )
             : ListView(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
                 children: switch (status.status) {
                   'expired' => _expired(status),
                   'cancelled' => _cancelled(status),
@@ -274,7 +274,7 @@ class _RequestScreenState extends State<RequestScreen>
   Widget _route(RequestStatus status) => Text(
         '${status.originLabel} → ${status.destinationLabel}',
         textAlign: TextAlign.center,
-        style: const TextStyle(color: Ink.ink, fontSize: 13.5, fontWeight: FontWeight.w700),
+        style: const TextStyle(color: Ink.ink, fontSize: 14, fontWeight: FontWeight.w600),
       );
 
   Widget _center(String title, String text) => Column(
@@ -282,7 +282,7 @@ class _RequestScreenState extends State<RequestScreen>
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.4),
           ),
           const SizedBox(height: 4),
           Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Ink.muted, fontSize: 13, height: 1.45)),
@@ -329,7 +329,7 @@ class _RequestScreenState extends State<RequestScreen>
             Flexible(
               child: Text(
                 'Απάντηση έως ${athensHm(expires)}',
-                style: const TextStyle(color: Ink.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: const TextStyle(color: Ink.muted, fontSize: 13, fontWeight: FontWeight.w500),
               ),
             ),
           ],
@@ -591,7 +591,7 @@ class _Progress extends StatelessWidget {
               Text(
                 label,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: on ? Ink.ink : Ink.muted),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? Ink.ink : Ink.muted),
               ),
             ],
           ),

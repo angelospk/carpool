@@ -5,6 +5,7 @@ import '../data/models.dart';
 import 'glyphs.dart';
 import 'place_search.dart';
 import 'theme.dart';
+import 'trip_ticket.dart';
 
 /// The fields both the driver and the passenger fill in: two places, a day, a
 /// departure window and seats.
@@ -31,7 +32,7 @@ class JourneyFields extends StatelessWidget {
     required this.seats,
     required this.maxSeats,
     required this.onSeatsChanged,
-    this.windowLabel = 'ΦΕΥΓΩ ΜΕΤΑΞΥ',
+    this.windowLabel = 'Φεύγω μεταξύ',
     this.betweenPlacesAndDay,
     this.dayOverride,
     this.enabled = true,
@@ -153,24 +154,6 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// A small upper-case label, like «ΘΕΣΕΙΣ».
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-        text,
-        style: const TextStyle(
-          color: Ink.muted,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.35,
-        ),
-      );
-}
-
 class _PlacesCard extends StatelessWidget {
   const _PlacesCard({
     required this.from,
@@ -197,35 +180,55 @@ class _PlacesCard extends StatelessWidget {
               _PlaceRow(
                 label: 'Από',
                 place: from,
-                icon: Icons.place_outlined,
-                amber: false,
+                icon: const CustomPaint(painter: RouteLinePainter(RoutePart.origin)),
                 onTap: onPickFrom,
                 top: true,
               ),
-              const Divider(height: 1),
+              // From the text on, so the road between the two ends stays whole.
+              const Divider(height: 1, indent: 46),
               _PlaceRow(
                 label: 'Προς',
                 place: to,
-                icon: Icons.flag_outlined,
-                amber: true,
+                icon: const PinGlyph(size: 18, color: Ink.amber, dot: Ink.night),
                 onTap: onPickTo,
                 top: false,
               ),
             ],
           ),
+          // The same dashed road as on the ticket, from one end to the other.
+          const Positioned(
+            left: 16,
+            top: 0,
+            bottom: 0,
+            width: 18,
+            child: IgnorePointer(
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 24,
+                  child: CustomPaint(
+                    painter: RouteLinePainter(RoutePart.connector, lineEnd: Ink.seatOff),
+                  ),
+                ),
+              ),
+            ),
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.only(right: 16),
             child: Tooltip(
               message: 'Αντιστροφή',
               child: Material(
-                color: Ink.night,
-                shape: const CircleBorder(side: BorderSide(color: Ink.paper, width: 4)),
+                color: Ink.paper,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: Ink.line),
+                ),
                 child: InkWell(
-                  customBorder: const CircleBorder(),
+                  borderRadius: BorderRadius.circular(10),
                   onTap: onSwap,
                   child: const SizedBox.square(
-                    dimension: 42,
-                    child: Icon(Icons.swap_vert_rounded, color: Ink.amber, size: 18),
+                    dimension: 40,
+                    child: Icon(Icons.swap_vert_rounded, color: Ink.night, size: 18),
                   ),
                 ),
               ),
@@ -242,15 +245,14 @@ class _PlaceRow extends StatelessWidget {
     required this.label,
     required this.place,
     required this.icon,
-    required this.amber,
     required this.onTap,
     required this.top,
   });
 
   final String label;
   final Place? place;
-  final IconData icon;
-  final bool amber;
+  /// The mark of this end of the road, 18 px.
+  final Widget icon;
   final VoidCallback? onTap;
   final bool top;
 
@@ -263,18 +265,10 @@ class _PlaceRow extends StatelessWidget {
       borderRadius: top ? BorderRadius.vertical(top: radius) : BorderRadius.vertical(bottom: radius),
       child: Padding(
         // Room on the right for the swap button.
-        padding: const EdgeInsets.fromLTRB(14, 11, 64, 11),
+        padding: const EdgeInsets.fromLTRB(16, 8, 64, 8),
         child: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: amber ? Ink.amberSoft : Ink.cream,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 17, color: amber ? Ink.amberIcon : Ink.night2),
-            ),
+            SizedBox.square(dimension: 18, child: icon),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -282,7 +276,7 @@ class _PlaceRow extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(color: Ink.muted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                    style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w500),
                   ),
                   Text(
                     p == null
@@ -292,7 +286,7 @@ class _PlaceRow extends StatelessWidget {
                             : '${p.name} · ${p.area}',
                     style: p == null
                         ? const TextStyle(color: Ink.muted, fontSize: 14, fontWeight: FontWeight.w500)
-                        : const TextStyle(color: Ink.ink, fontSize: 14, fontWeight: FontWeight.w700),
+                        : const TextStyle(color: Ink.ink, fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
@@ -408,8 +402,8 @@ class _Segment extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                   color: on ? Ink.night : Ink.muted,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -553,7 +547,7 @@ class _WindowAxisState extends State<WindowAxis> {
     final hours = (last - first) ~/ 60;
     return _Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -562,7 +556,7 @@ class _WindowAxisState extends State<WindowAxis> {
               crossAxisAlignment: WrapCrossAlignment.center,
               runSpacing: 4,
               children: [
-                _Label(widget.label),
+                SectionLabel(widget.label),
                 InkWell(
                   key: const Key('journey-window-times'),
                   onTap: widget.onChanged == null ? null : () => _type(context),
@@ -623,7 +617,7 @@ class _WindowAxisState extends State<WindowAxis> {
                   if (hours <= 8 || h % (hours / 6).ceil() == 0 || h == hours)
                     Text(
                       ((first ~/ 60 + h) % 24).toString().padLeft(2, '0'),
-                      style: monoStyle(size: 9.5, color: Ink.muted, weight: FontWeight.w500),
+                      style: monoStyle(size: 11, color: Ink.muted, weight: FontWeight.w500),
                     ),
               ],
             ),
@@ -645,7 +639,7 @@ class _Bar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Ink.amber,
         borderRadius: BorderRadius.circular(10),
-        boxShadow: [BoxShadow(color: Ink.amberSoft, spreadRadius: active ? 5 : 3)],
+        boxShadow: active ? const [BoxShadow(color: Ink.amberSoft, spreadRadius: 4)] : null,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -712,10 +706,10 @@ class SeatStepper extends StatelessWidget {
     final shown = seats > 4 ? seats : (max < 4 ? max : 4);
     final change = onChanged;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          const _Label('ΘΕΣΕΙΣ'),
+          const SectionLabel('Θέσεις'),
           const SizedBox(width: 12),
           Expanded(
             child: Wrap(

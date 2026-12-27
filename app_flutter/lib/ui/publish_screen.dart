@@ -384,7 +384,7 @@ class _PublishScreenState extends State<PublishScreen> {
               child: ListView(
                 controller: controller,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
                   Center(
                     child: Container(
@@ -404,8 +404,7 @@ class _PublishScreenState extends State<PublishScreen> {
                     style: const TextStyle(
                       color: Ink.ink,
                       fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -530,15 +529,15 @@ class _PublishScreenState extends State<PublishScreen> {
                       'Αυτοκίνητο',
                       style: TextStyle(
                         color: Ink.muted,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
                       description ?? 'Πρόσθεσε το αυτοκίνητό σου',
                       style: const TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (car?.plate != null) ...[
@@ -554,7 +553,7 @@ class _PublishScreenState extends State<PublishScreen> {
                 style: const TextStyle(
                   color: Ink.night,
                   fontSize: 13,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -632,7 +631,7 @@ class _PublishScreenState extends State<PublishScreen> {
                     style: const TextStyle(
                       color: Ink.ink,
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 2),

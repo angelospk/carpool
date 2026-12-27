@@ -24,7 +24,7 @@ class ChatScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Μηνύματα')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
           children: [TripChat(api: api, tripId: tripId, myId: myId, poll: poll)],
         ),
       ),

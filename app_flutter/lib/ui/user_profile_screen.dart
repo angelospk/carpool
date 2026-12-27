@@ -159,7 +159,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                   name,
                                   style: const TextStyle(
                                     fontSize: 20,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -179,11 +179,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                   const SizedBox(height: 22),
                   const Text(
-                    'ΕΝΕΡΓΕΙΕΣ',
+                    'Ενέργειες',
                     style: TextStyle(
                       color: Ink.muted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: 0.6,
                     ),
                   ),
@@ -232,7 +232,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               'κλείσει δεν ακυρώνεται: αυτό γίνεται από το ίδιο το ταξίδι.',
                               style: TextStyle(
                                 color: Ink.muted,
-                                fontSize: 12.5,
+                                fontSize: 13,
                               ),
                             ),
                           ],
@@ -269,7 +269,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ),
     child: Text(
       text,
-      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+      style: TextStyle(color: textColor, fontWeight: FontWeight.w500),
     ),
   );
 }

@@ -47,7 +47,7 @@ void main() {
 
     await waitFor(t, find.text('Πού πάμε αύριο;'));
     await openTab(t, 'Διαδρομές μου');
-    await waitFor(t, find.text('ΙΣΤΟΡΙΚΟ'));
+    await waitFor(t, find.text('Ιστορικό'));
     await waitFor(t, find.text('Ολοκληρώσαμε'));
     await scrollAndTap(t, find.text('Ολοκληρώσαμε'));
     await waitFor(t, find.text('Ξανά'));
@@ -70,7 +70,7 @@ void main() {
     await waitFor(t, find.text('Ξανά'));
     await tapOn(t, find.text('Ξανά'));
     await waitFor(t, find.text('Ζητήθηκε από τον οδηγό'));
-    await waitFor(t, find.text('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ'));
+    await waitFor(t, find.text('Αιτήματα σε αναμονή'));
     expect(e.backend.requests, hasLength(1));
     expect(e.backend.requests.single.status, 'asking');
     final againAsks = e.backend.asks.values.where(

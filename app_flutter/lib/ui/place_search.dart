@@ -217,7 +217,7 @@ class _PlaceRow extends StatelessWidget {
                     place.name,
                     style: const TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   if (place.area.isNotEmpty) ...[
@@ -271,7 +271,7 @@ class _SearchStatePanel extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              style: TextStyle(color: color, fontWeight: FontWeight.w500),
             ),
           ),
         ],

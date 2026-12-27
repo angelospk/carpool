@@ -127,14 +127,18 @@ class _JourneysScreenState extends State<JourneysScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Διαδρομές μου'), automaticallyImplyLeading: false),
+      appBar: AppBar(
+        title: const Text('Διαδρομές μου'),
+        titleSpacing: pageGutter(context),
+        automaticallyImplyLeading: false,
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
               color: Ink.night,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+                padding: EdgeInsets.fromLTRB(pageGutter(context), 0, pageGutter(context), 24),
                 children: _rows(),
               ),
             ),
@@ -152,7 +156,7 @@ class _JourneysScreenState extends State<JourneysScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(color: Ink.amberSoft, borderRadius: BorderRadius.circular(Ink.radiusControl)),
-          child: Text(notice, style: const TextStyle(color: Ink.ink, fontSize: 13.5)),
+          child: Text(notice, style: const TextStyle(color: Ink.ink, fontSize: 14)),
         ),
         const SizedBox(height: 12),
       ],
@@ -160,30 +164,27 @@ class _JourneysScreenState extends State<JourneysScreen> {
         const Padding(
           padding: EdgeInsets.only(top: 24),
           child: Text(
-            'Δεν έχεις διαδρομές ακόμα.',
+            'Δεν έχεις διαδρομές ακόμα',
             textAlign: TextAlign.center,
             style: TextStyle(color: Ink.muted, fontSize: 15),
           ),
         ),
-      ..._section('ΕΠΟΜΕΝΕΣ', upcoming, _upcomingRow),
-      ..._section('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ', requests, _requestRow),
-      ..._section('ΙΣΤΟΡΙΚΟ', past, _pastRow),
+      ..._section('Επόμενες', upcoming, _upcomingRow),
+      ..._section('Αιτήματα σε αναμονή', requests, _requestRow),
+      ..._section('Ιστορικό', past, _pastRow),
     ];
   }
 
   List<Widget> _section<T>(String title, List<T>? items, Widget Function(T) row) {
     if (items != null && items.isEmpty) return const [];
     return [
-      const SizedBox(height: 10),
-      Text(
-        title,
-        style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-      ),
+      const SizedBox(height: 16),
+      SectionLabel(title),
       const SizedBox(height: 8),
       if (items == null)
         Row(
           children: [
-            const Expanded(child: Text('Δεν φόρτωσε.', style: TextStyle(color: Ink.muted))),
+            const Expanded(child: Text('Δεν φόρτωσε', style: TextStyle(color: Ink.muted))),
             TextButton(onPressed: _load, child: const Text('Δοκίμασε ξανά')),
           ],
         )
@@ -196,20 +197,20 @@ class _JourneysScreenState extends State<JourneysScreen> {
   Widget _card({required Widget child, VoidCallback? onTap}) => Material(
         color: Ink.paper,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(Ink.radiusCard),
           side: const BorderSide(color: Ink.line),
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 12, 12, 12), child: child),
+          borderRadius: BorderRadius.circular(Ink.radiusCard),
+          child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 12, 12), child: child),
         ),
       );
 
   Widget _lines(String title, String subtitle) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
           Text(subtitle, style: const TextStyle(color: Ink.muted, fontSize: 12)),
         ],
@@ -262,14 +263,12 @@ class _JourneysScreenState extends State<JourneysScreen> {
       _ => past.confirmedByMe ? ' · Επιβεβαίωσες' : '',
     };
     final Widget? action = switch (trip.status) {
-      'completed' => FilledButton(
+      'completed' => OutlinedButton(
           onPressed: _busy ? null : () => _again(past),
-          style: FilledButton.styleFrom(
-            backgroundColor: Ink.amberSoft,
-            foregroundColor: Ink.night,
+          style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 36),
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
+            textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 13, fontWeight: FontWeight.w600),
           ),
           child: const IconLabel(icon: Icon(Icons.repeat_rounded, size: 16), label: 'Ξανά'),
         ),
@@ -280,7 +279,7 @@ class _JourneysScreenState extends State<JourneysScreen> {
               style: ButtonStyle(
                 minimumSize: WidgetStatePropertyAll(Size(0, 36)),
                 padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
-                textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: Ink.sans, fontSize: 13, fontWeight: FontWeight.w600)),
               ),
               child: Text('Επιβεβαίωσες'),
             )
@@ -289,7 +288,7 @@ class _JourneysScreenState extends State<JourneysScreen> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 36),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 12.5, fontWeight: FontWeight.w700),
+                textStyle: const TextStyle(fontFamily: Ink.sans, fontSize: 13, fontWeight: FontWeight.w600),
               ),
               child: const Text('Ολοκληρώσαμε'),
             ),
@@ -304,7 +303,7 @@ class _JourneysScreenState extends State<JourneysScreen> {
               '${athensDay(trip.departEarliest)} · ${past.driverName}$status',
             ),
           ),
-          if (action != null) ...[const SizedBox(width: 8), Flexible(child: action)],
+          if (action != null) ...[const SizedBox(width: 8), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 152), child: action)],
         ],
       ),
     );

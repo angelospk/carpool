@@ -500,7 +500,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         child: trip == null
             ? Center(child: _loading ? const CircularProgressIndicator() : _errorBox())
             : ListView(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: driver ? _driverBody(trip) : _passengerBody(trip),
               ),
       ),
@@ -590,7 +590,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         const Text(
           'Έχεις θέση!',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.4),
         ),
         const SizedBox(height: 4),
         Text(
@@ -620,8 +620,8 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'ΠΑΡΑΛΑΒΗ · ${(relativeDay(when) ?? athensDay(when)).toUpperCase()}',
-                          style: const TextStyle(color: Ink.muted, fontSize: 11, fontWeight: FontWeight.w600),
+                          'Παραλαβή · ${relativeDay(when) ?? athensDay(when)}',
+                          style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w500),
                         ),
                         const SizedBox(height: 4),
                         Text(athensHm(when), style: monoStyle(size: 30, color: Ink.night, letterSpacing: -0.9)),
@@ -712,9 +712,9 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
   Widget _twoLines(String title, String? subtitle) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
           if (subtitle != null && subtitle.isNotEmpty)
-            Text(subtitle, style: const TextStyle(color: Ink.muted, fontSize: 11, fontWeight: FontWeight.w500)),
+            Text(subtitle, style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w500)),
         ],
       );
 
@@ -722,7 +722,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         children: [
           Icon(icon, size: 16, color: Ink.green),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(color: Ink.ink, fontSize: 13, fontWeight: FontWeight.w600))),
+          Expanded(child: Text(text, style: const TextStyle(color: Ink.ink, fontSize: 13, fontWeight: FontWeight.w500))),
         ],
       );
 
@@ -753,7 +753,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
             alignment: Alignment.centerLeft,
             child: Text(
               'Βαθμολόγησε',
-              style: TextStyle(color: Ink.ink, fontSize: 18, fontWeight: FontWeight.w700),
+              style: TextStyle(color: Ink.ink, fontSize: 18, fontWeight: FontWeight.w600),
             ),
           ),
           const SizedBox(height: 10),
@@ -772,7 +772,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
             Expanded(
               child: Text(
                 person.name,
-                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
+                style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w500),
               ),
             ),
             const Text('Βαθμολογήθηκε', style: TextStyle(color: Ink.muted, fontSize: 13)),
@@ -788,7 +788,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
         children: [
           Text(
             person.name,
-            style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w600),
+            style: const TextStyle(color: Ink.ink, fontSize: 15, fontWeight: FontWeight.w500),
           ),
           Wrap(
             children: [
@@ -865,8 +865,8 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
                 const SizedBox(height: 8),
                 Text(athensHm(trip.departEarliest), style: monoStyle(size: 40, color: Ink.night, letterSpacing: -1.2)),
                 const SizedBox(height: 4),
-                Text(dayLine(trip.departEarliest).toUpperCase(),
-                    style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                Text(dayLine(trip.departEarliest),
+                    style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w600)),
               ],
             ),
           ),
@@ -879,8 +879,8 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
                 children: [for (var i = 0; i < total.clamp(0, 8); i++) SeatGlyph(filled: i < taken)],
               ),
               const SizedBox(height: 4),
-              Text('$taken / $total ΘΕΣΕΙΣ',
-                  style: const TextStyle(color: Ink.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+              Text('$taken / $total θέσεις',
+                  style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w600)),
             ],
           ),
         ],
@@ -924,7 +924,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 step.time,
-                style: monoStyle(size: 12.5, color: step.pickup ? Ink.amberIcon : Ink.ink),
+                style: monoStyle(size: 13, color: step.pickup ? Ink.amberIcon : Ink.ink),
               ),
             ),
           ),
@@ -953,9 +953,9 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(step.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  Text(step.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   if (step.place.isNotEmpty)
-                    Text(step.place, style: const TextStyle(color: Ink.muted, fontSize: 11.5)),
+                    Text(step.place, style: const TextStyle(color: Ink.muted, fontSize: 12)),
                   if (passenger != null) ...[
                     const SizedBox(height: 8),
                     _passengerChip(trip, passenger),
@@ -990,7 +990,7 @@ class _TripScreenState extends State<TripScreen> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   '${passenger.name} · ${seats == 1 ? '1 θέση' : '$seats θέσεις'}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
               IconButton.filled(
@@ -1057,7 +1057,7 @@ class _Locked extends StatelessWidget {
         children: [
           Icon(Icons.verified_user_outlined, size: 15, color: Ink.green),
           SizedBox(width: 5),
-          Text('Κλειδωμένη', style: TextStyle(color: Ink.green, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          Text('Κλειδωμένη', style: TextStyle(color: Ink.green, fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       ),
     );
