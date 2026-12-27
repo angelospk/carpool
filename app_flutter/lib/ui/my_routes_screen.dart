@@ -247,7 +247,7 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
                   '${route.originLabel} → ${route.destinationLabel}',
                   style: const TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -320,7 +320,7 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
                     children: [
                       Text(
                         'Πες μου όταν κάποιος στον δρόμο μου περιμένει',
-                        style: TextStyle(fontSize: 13.5),
+                        style: TextStyle(fontSize: 14),
                       ),
                       SizedBox(height: 3),
                       Text(
@@ -374,13 +374,13 @@ class _MyRoutesScreenState extends State<MyRoutesScreen> {
       style: const TextStyle(
         color: Ink.amberInk,
         fontSize: 12,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
       ),
     ),
   );
 
   Widget _infoLine(String label, Color color) => Text(
     label,
-    style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+    style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w500),
   );
 }

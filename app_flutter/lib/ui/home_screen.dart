@@ -293,7 +293,12 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
               onRefresh: _load,
               color: Ink.night,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+                padding: EdgeInsets.fromLTRB(
+                  pageGutter(context),
+                  12,
+                  pageGutter(context),
+                  24,
+                ),
                 children: _home(),
               ),
             ),
@@ -334,16 +339,15 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         const Text(
           'Πού πάμε αύριο;',
           style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-            height: 1.1,
+            fontSize: 28,
+            fontWeight: FontWeight.w600,
+            height: 1.15,
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _RoleTiles(onSearch: widget.onSearch, onPublish: widget.onPublish),
         if (snapshot.isEmpty && snapshot.recentRoutes.isEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           const ClipRRect(
             borderRadius: BorderRadius.all(Radius.circular(Ink.radiusTile)),
             child: RoadScene(mood: SceneMood.night, car: true),
@@ -373,13 +377,13 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
 
     final request = snapshot.openRequest;
     if (request != null) {
-      rows.add(const SizedBox(height: 14));
+      rows.add(const SizedBox(height: 16));
       rows.add(_requestTicket(request));
     }
 
     rows.addAll([
-      const SizedBox(height: 22),
-      const _Label('ΚΙ ΑΛΛΗ ΔΙΑΔΡΟΜΗ;'),
+      const SizedBox(height: 24),
+      const SectionLabel('Κι άλλη διαδρομή;'),
       const SizedBox(height: 8),
       _RoleButtons(onSearch: widget.onSearch, onPublish: widget.onPublish),
       ..._recentRoutesSection(snapshot.recentRoutes),
@@ -390,8 +394,8 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
   List<Widget> _recentRoutesSection(List<RecentRoute> routes) {
     if (routes.isEmpty) return const [];
     return [
-      const SizedBox(height: 22),
-      const _Label('ΣΥΧΝΕΣ ΔΙΑΔΡΟΜΕΣ'),
+      const SizedBox(height: 24),
+      const SectionLabel('Συχνές διαδρομές'),
       const SizedBox(height: 8),
       for (final route in routes)
         Padding(
@@ -399,14 +403,14 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
           child: Material(
             color: Ink.paper,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(Ink.radiusCard),
               side: const BorderSide(color: Ink.line),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(Ink.radiusCard),
               onTap: () => _searchRecent(route),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
                 child: Row(
                   children: [
                     Expanded(
@@ -417,7 +421,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
                             '${route.originLabel} → ${route.destinationLabel}',
                             style: const TextStyle(
                               fontSize: 14,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -432,17 +436,15 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton(
+                    OutlinedButton(
                       onPressed: _busy ? null : () => _againRecent(route),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Ink.amberSoft,
-                        foregroundColor: Ink.night,
-                        minimumSize: const Size(0, 34),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         textStyle: const TextStyle(
                           fontFamily: Ink.sans,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       child: const IconLabel(
@@ -562,7 +564,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
                   : () => widget.onOpenTrip!(trip.id)),
       ),
       if (stale != null && matched) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         _Note(
           icon: Icons.verified_user_outlined,
           text: passenger
@@ -571,7 +573,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
         ),
       ],
       if (cancellable) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(
           children: [
             if (matched) ...[
@@ -584,7 +586,7 @@ class HomeScreenState extends State<HomeScreen> with RouteAware {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
             ],
             Expanded(
               child: OutlinedButton(
@@ -663,7 +665,7 @@ class _TopBar extends StatelessWidget {
       children: [
         if (name.isNotEmpty) ...[
           Avatar(initials: TicketParty(name: name).shownInitials),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
         ],
         Expanded(
           child: Column(
@@ -671,7 +673,7 @@ class _TopBar extends StatelessWidget {
             children: [
               Text(
                 greeting,
-                style: const TextStyle(color: Ink.muted, fontSize: 11.5),
+                style: const TextStyle(color: Ink.muted, fontSize: 12),
               ),
               if (name.isNotEmpty)
                 Text(
@@ -680,7 +682,7 @@ class _TopBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
@@ -744,11 +746,11 @@ class _FirstFailure extends StatelessWidget {
     return Column(
       children: [
         const Icon(Icons.wifi_off_rounded, color: Ink.amberIcon, size: 30),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         const Text(
           'Δεν ενημερώθηκε',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
         const Text(
@@ -767,23 +769,6 @@ class _FirstFailure extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      color: Ink.muted,
-      fontSize: 11.5,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.4,
-    ),
-  );
 }
 
 class _Note extends StatelessWidget {
@@ -833,19 +818,22 @@ class _RoleTiles extends StatelessWidget {
           Expanded(
             child: _RoleTile(
               amber: true,
-              icon: const SeatGlyph(size: 30, color: Ink.night),
-              watermark: const SeatGlyph(size: 120, color: Color(0x1C0F1B2D)),
+              // The seat is drawn off the left edge of its box; line it up with
+              // the words under it.
+              icon: Transform.translate(
+                offset: const Offset(-8, 0),
+                child: const SeatGlyph(size: 40, color: Ink.night),
+              ),
               title: 'Θέλω θέση',
               subtitle: 'Βρες οδηγό',
               onTap: onSearch,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: _RoleTile(
               amber: false,
-              icon: const WheelGlyph(size: 30),
-              watermark: const WheelGlyph(size: 120, color: Color(0x1FF5A524)),
+              icon: const WheelGlyph(size: 40),
               title: 'Έχω θέση',
               subtitle: 'Πάρε κάποιον μαζί',
               onTap: onPublish,
@@ -861,7 +849,6 @@ class _RoleTile extends StatelessWidget {
   const _RoleTile({
     required this.amber,
     required this.icon,
-    required this.watermark,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -870,8 +857,6 @@ class _RoleTile extends StatelessWidget {
   final bool amber;
   final Widget icon;
 
-  /// The same glyph, large and faint, cut off in the bottom right corner.
-  final Widget watermark;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
@@ -887,31 +872,15 @@ class _RoleTile extends StatelessWidget {
         onTap: onTap,
         child: Stack(
           children: [
-            Positioned(
-              right: -26,
-              bottom: -30,
-              child: IgnorePointer(child: ExcludeSemantics(child: watermark)),
-            ),
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 150),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: amber
-                            ? const Color(0x59FFFFFF)
-                            : const Color(0x1AFFFFFF),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: icon,
-                    ),
+                    icon,
                     const SizedBox(height: 16),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -921,14 +890,14 @@ class _RoleTile extends StatelessWidget {
                           style: TextStyle(
                             color: fg,
                             fontSize: 17,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
                           subtitle,
                           style: TextStyle(
                             color: fg.withValues(alpha: 0.75),
-                            fontSize: 11.5,
+                            fontSize: 12,
                           ),
                         ),
                       ],
@@ -962,8 +931,8 @@ class _RoleButtons extends StatelessWidget {
     ),
     textStyle: const TextStyle(
       fontFamily: Ink.sans,
-      fontSize: 13.5,
-      fontWeight: FontWeight.w700,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
     ),
   );
 
@@ -981,7 +950,7 @@ class _RoleButtons extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
           child: OutlinedButton(
             onPressed: onPublish,
@@ -1008,7 +977,7 @@ class _AskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final seats = action.seats == 1 ? '1 θέση' : '${action.seats} θέσεις';
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Ink.amberSoft,
         borderRadius: BorderRadius.circular(Ink.radiusCard),
@@ -1022,7 +991,7 @@ class _AskCard extends StatelessWidget {
               Avatar(
                 initials: TicketParty(name: action.passengerName).shownInitials,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1031,7 +1000,7 @@ class _AskCard extends StatelessWidget {
                       '${action.passengerName} ζητά θέση',
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
@@ -1039,7 +1008,7 @@ class _AskCard extends StatelessWidget {
                       style: const TextStyle(
                         color: Ink.amberInk,
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -1076,13 +1045,13 @@ class _NavBar extends StatelessWidget {
     return NavigationBarTheme(
       data: NavigationBarThemeData(
         backgroundColor: Ink.paper,
-        indicatorColor: Ink.amberSoft,
+        indicatorColor: Ink.segment,
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontFamily: Ink.sans,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
             color: states.contains(WidgetState.selected)
                 ? Ink.night
                 : Ink.muted,
@@ -1093,27 +1062,33 @@ class _NavBar extends StatelessWidget {
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: Ink.line)),
         ),
-        child: NavigationBar(
-          height: 64,
-          selectedIndex: selected,
-          onDestinationSelected: onSelected,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined, color: Ink.muted),
-              selectedIcon: Icon(Icons.home_rounded, color: Ink.night),
-              label: 'Αρχική',
+        child: ColoredBox(
+          color: Ink.paper,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: pageGutter(context) - 16),
+            child: NavigationBar(
+              height: 64,
+              selectedIndex: selected,
+              onDestinationSelected: onSelected,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined, color: Ink.muted),
+                  selectedIcon: Icon(Icons.home_rounded, color: Ink.night),
+                  label: 'Αρχική',
+                ),
+                NavigationDestination(
+                  icon: RouteGlyph(color: Ink.muted),
+                  selectedIcon: RouteGlyph(color: Ink.night, filled: true),
+                  label: 'Διαδρομές μου',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline_rounded, color: Ink.muted),
+                  selectedIcon: Icon(Icons.person_rounded, color: Ink.night),
+                  label: 'Προφίλ',
+                ),
+              ],
             ),
-            NavigationDestination(
-              icon: RouteGlyph(color: Ink.muted),
-              selectedIcon: RouteGlyph(color: Ink.night, filled: true),
-              label: 'Διαδρομές μου',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded, color: Ink.muted),
-              selectedIcon: Icon(Icons.person_rounded, color: Ink.night),
-              label: 'Προφίλ',
-            ),
-          ],
+          ),
         ),
       ),
     );

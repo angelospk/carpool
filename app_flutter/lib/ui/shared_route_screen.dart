@@ -126,7 +126,7 @@ class _SharedRouteScreenState extends State<SharedRouteScreen> {
       appBar: AppBar(title: const Text('Διαδρομή')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
             if (_loading) const Center(child: CircularProgressIndicator()),
             if (!_loading && error != null) ...[
@@ -174,7 +174,7 @@ class _SharedRouteScreenState extends State<SharedRouteScreen> {
 
   Widget _routeCard(SharedRoute route) => Card(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -193,7 +193,7 @@ class _SharedRouteScreenState extends State<SharedRouteScreen> {
                   route.originLabel,
                   style: const TextStyle(
                     fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -216,7 +216,7 @@ class _SharedRouteScreenState extends State<SharedRouteScreen> {
                   route.destinationLabel,
                   style: const TextStyle(
                     fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

@@ -186,7 +186,7 @@ class _Ticket extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
+        borderRadius: BorderRadius.all(Radius.circular(Ink.radiusTile)),
         gradient: LinearGradient(
           // 155° in CSS: from the top left, a little past the vertical.
           begin: Alignment(-0.42, -1),
@@ -209,22 +209,6 @@ class _Ticket extends StatelessWidget {
                 ),
               ),
             ),
-          // The amber glow in the top right corner.
-          const Positioned(
-            right: -40,
-            top: -40,
-            width: 150,
-            height: 150,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [Color(0x59F5A524), Color(0x00F5A524)],
-                  stops: [0, 0.7],
-                ),
-              ),
-            ),
-          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -235,7 +219,7 @@ class _Ticket extends StatelessWidget {
               if (hasBottom) ...[
                 const _Perforation(),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   child: _Bottom(party: party, amount: t.amountText, caption: t.amountCaption),
                 ),
               ],
@@ -258,20 +242,23 @@ class _Top extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            StatusPill(role: t.role, state: t.state, onDark: true),
-            Text(
-              t.dayText,
-              style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-          ],
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              StatusPill(role: t.role, state: t.state, onDark: true),
+              Text(
+                t.dayText,
+                style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.end,
           spacing: 6,
@@ -282,12 +269,12 @@ class _Top extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   t.timeCaption!,
-                  style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _Stops(
           fromName: t.fromName,
           fromArea: t.fromArea,
@@ -322,14 +309,14 @@ class _Stops extends StatelessWidget {
         children: [
           Text(
             name,
-            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
           ),
           if (area != null && area.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 1),
               child: Text(
                 area,
-                style: const TextStyle(fontSize: 11, color: Color(0x99FFFFFF), fontWeight: FontWeight.w500),
+                style: const TextStyle(fontSize: 12, color: Color(0x99FFFFFF), fontWeight: FontWeight.w500),
               ),
             ),
         ],
@@ -344,27 +331,27 @@ class _Stops extends StatelessWidget {
           const SizedBox(
             width: 18,
             height: 18,
-            child: CustomPaint(painter: _RouteLinePainter(_RoutePart.origin)),
+            child: CustomPaint(painter: RouteLinePainter(RoutePart.origin)),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(child: _place(fromName, fromArea)),
         ]),
         Row(children: [
           const SizedBox(
             width: 18,
             height: 24,
-            child: CustomPaint(painter: _RouteLinePainter(_RoutePart.connector)),
+            child: CustomPaint(painter: RouteLinePainter(RoutePart.connector)),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           if (duration != null)
-            Text(duration!, style: monoStyle(size: 11, color: const Color(0x99FFFFFF), weight: FontWeight.w500)),
+            Text(duration!, style: monoStyle(size: 12, color: const Color(0x99FFFFFF), weight: FontWeight.w500)),
         ]),
         Row(children: [
           const SizedBox(
             width: 18,
             child: PinGlyph(size: 18, color: Ink.amber, dot: Ink.night),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(child: _place(toName, toArea)),
         ]),
       ],
@@ -372,20 +359,23 @@ class _Stops extends StatelessWidget {
   }
 }
 
-enum _RoutePart { origin, connector }
+enum RoutePart { origin, connector }
 
 /// The gutter of the stops: an amber ring where the trip starts, then a
 /// dashed road fading down towards the pin where it ends.
-class _RouteLinePainter extends CustomPainter {
-  const _RouteLinePainter(this.part);
+class RouteLinePainter extends CustomPainter {
+  const RouteLinePainter(this.part, {this.lineEnd = const Color(0x59FFFFFF)});
 
-  final _RoutePart part;
+  final RoutePart part;
+
+  /// What the dashes fade to: white on the ticket, darker on paper.
+  final Color lineEnd;
 
   @override
   void paint(Canvas canvas, Size size) {
     final x = size.width / 2;
     switch (part) {
-      case _RoutePart.origin:
+      case RoutePart.origin:
         final c = size.center(Offset.zero);
         canvas.drawCircle(c, 8, Paint()..color = const Color(0x26F5A524));
         canvas.drawCircle(
@@ -397,7 +387,7 @@ class _RouteLinePainter extends CustomPainter {
             ..color = Ink.amber,
         );
         canvas.drawCircle(c, 1.6, Paint()..color = Ink.amber);
-      case _RoutePart.connector:
+      case RoutePart.connector:
         final dash = Paint()
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round;
@@ -405,14 +395,14 @@ class _RouteLinePainter extends CustomPainter {
         const gap = 4.0;
         for (var y = 2.0; y < size.height - 1; y += length + gap) {
           final share = y / size.height;
-          dash.color = Color.lerp(const Color(0xB3F5A524), const Color(0x59FFFFFF), share)!;
+          dash.color = Color.lerp(const Color(0xB3F5A524), lineEnd, share)!;
           canvas.drawLine(Offset(x, y), Offset(x, math.min(y + length, size.height - 1)), dash);
         }
     }
   }
 
   @override
-  bool shouldRepaint(_RouteLinePainter old) => old.part != part;
+  bool shouldRepaint(RouteLinePainter old) => old.part != part || old.lineEnd != lineEnd;
 }
 
 /// The big time, in mono with the colon and dash pulled in: '07:35' at 44,
@@ -459,7 +449,7 @@ class _Clock extends StatelessWidget {
   }
 }
 
-/// Contour lines round a hill in the top right, under the amber glow.
+/// Contour lines round a hill in the top right.
 class _TopoPainter extends CustomPainter {
   const _TopoPainter();
 
@@ -547,7 +537,7 @@ class _Bottom extends StatelessWidget {
       children: [
         if (p != null) ...[
           Avatar(initials: p.shownInitials, amber: true),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,14 +546,14 @@ class _Bottom extends StatelessWidget {
                   p.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700),
+                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
                 ),
                 if (p.car != null)
                   Text(
                     p.car!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 11, fontWeight: FontWeight.w500),
+                    style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 12, fontWeight: FontWeight.w500),
                   ),
                 if (p.plate != null) ...[
                   const SizedBox(height: 5),
@@ -579,7 +569,7 @@ class _Bottom extends StatelessWidget {
         ] else
           const Spacer(),
         if (amount != null) ...[
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -588,7 +578,7 @@ class _Bottom extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   caption!,
-                  style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 10, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 11, fontWeight: FontWeight.w500),
                 ),
               ],
             ],
@@ -634,7 +624,7 @@ class StatusPill extends StatelessWidget {
           Flexible(
             child: Text(
               tripStatusText(role, state),
-              style: TextStyle(color: fg, fontSize: 11.5, fontWeight: FontWeight.w700),
+              style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -664,7 +654,7 @@ class Avatar extends StatelessWidget {
         style: TextStyle(
           color: amber ? Ink.night : Colors.white,
           fontSize: size / 3,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -697,7 +687,7 @@ class PlateChip extends StatelessWidget {
               alignment: Alignment.bottomCenter,
               child: const Text(
                 'GR',
-                style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700, height: 1),
+                style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w600, height: 1),
               ),
             ),
             Padding(
@@ -727,18 +717,18 @@ class StaleBanner extends StatelessWidget {
       child: Row(
         children: [
           const Icon(Icons.wifi_off_rounded, color: Ink.amber, size: 20),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Δεν ενημερώθηκε',
-                  style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 Text(
                   'Τελευταία ενημέρωση $since',
-                  style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 11, fontWeight: FontWeight.w500),
+                  style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
@@ -758,7 +748,7 @@ class StaleBanner extends StatelessWidget {
                     children: [
                       Icon(Icons.refresh_rounded, size: 16, color: Ink.night),
                       SizedBox(width: 4),
-                      Text('Ξανά', style: TextStyle(color: Ink.night, fontSize: 12, fontWeight: FontWeight.w800)),
+                      Text('Ξανά', style: TextStyle(color: Ink.night, fontSize: 12, fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),

@@ -130,6 +130,8 @@ void main() {
 
     final publish = find.text('Πρόσφερε θέση');
     await tester.scrollUntilVisible(publish, 200, scrollable: find.byType(Scrollable).last);
+    await tester.ensureVisible(publish);
+    await tester.pumpAndSettle();
     await tester.tap(publish);
     await tester.pumpAndSettle();
 

@@ -88,7 +88,7 @@ void main() {
     expect(find.text('Δες το σημείο'), findsOneWidget);
     expect(find.text('Μήνυμα'), findsOneWidget);
     expect(find.text('Ακύρωση'), findsOneWidget);
-    expect(find.text('ΚΙ ΑΛΛΗ ΔΙΑΔΡΟΜΗ;'), findsOneWidget);
+    expect(find.text('Κι άλλη διαδρομή;'), findsOneWidget);
     expect(find.text('Πού πάμε αύριο;'), findsNothing);
   });
 

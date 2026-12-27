@@ -157,10 +157,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final me = _me;
     return Scaffold(
-      appBar: AppBar(title: const Text('Το προφίλ σου')),
+      appBar: AppBar(
+        title: const Text('Το προφίλ σου'),
+        titleSpacing: pageGutter(context),
+      ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            pageGutter(context),
+            8,
+            pageGutter(context),
+            24,
+          ),
           children: [
             if (_error != null)
               _messageCard(_error!, color: Ink.redSoft, textColor: Ink.red)
@@ -172,7 +180,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             else ...[
               _profileHeader(me),
               const SizedBox(height: 22),
-              const _SectionLabel('ΡΥΘΜΙΣΕΙΣ'),
+              const SectionLabel('Ρυθμίσεις'),
               const SizedBox(height: 8),
               _menuCard(
                 icon: const WheelGlyph(size: 22),
@@ -193,7 +201,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: _openBlocked,
               ),
               const SizedBox(height: 22),
-              const _SectionLabel('ΛΟΓΑΡΙΑΣΜΟΣ'),
+              const SectionLabel('Λογαριασμός'),
               const SizedBox(height: 8),
               Card(
                 child: Padding(
@@ -250,7 +258,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     displayName,
                     style: const TextStyle(
                       fontSize: 20,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -312,7 +320,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     if (subtitle != null) ...[
                       const SizedBox(height: 3),
@@ -345,24 +353,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
     child: Text(
       message,
-      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
-    ),
-  );
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    label,
-    style: const TextStyle(
-      color: Ink.muted,
-      fontSize: 11.5,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 0.6,
+      style: TextStyle(color: textColor, fontWeight: FontWeight.w500),
     ),
   );
 }
