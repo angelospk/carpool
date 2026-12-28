@@ -171,11 +171,12 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
-          script: |
-            set -o pipefail
-            (adb logcat > "$RUNNER_TEMP/e2e-logs/logcat.txt" 2>&1 &)
-            cd app_flutter
-            E2E_SHARD=${{ matrix.shard }}/3 ./tool/e2e.sh 2>&1 | tee "$RUNNER_TEMP/e2e-logs/e2e.txt"
+          script: >-
+            cd app_flutter &&
+            set -o pipefail &&
+            (adb logcat > "$RUNNER_TEMP/e2e-logs/logcat.txt" 2>&1 &) &&
+            E2E_SHARD=${{ matrix.shard }}/3 ./tool/e2e.sh 2>&1 |
+            tee "$RUNNER_TEMP/e2e-logs/e2e.txt"
 
       - name: Classify E2E result
         if: always()
@@ -185,6 +186,13 @@ jobs:
           if [ "$E2E_OUTCOME" = success ]; then
             echo "E2E passed"
             exit 0
+          fi
+
+          # An application failure must stay red even when a later scenario
+          # also loses the emulator.
+          if grep -Rqi 'e2e: application failure:' "$RUNNER_TEMP/e2e-logs" 2>/dev/null; then
+            echo "E2E reported an application failure."
+            exit 1
           fi
 
           # The runner can tear down the emulator before this step. A missing
@@ -201,11 +209,11 @@ jobs:
           exit 1
 
       - name: Kernel log
-        if: steps.e2e.outcome == 'failure'
+        if: always() && steps.e2e.outcome == 'failure'
         run: sudo dmesg -T | tail -200 | tee "$RUNNER_TEMP/e2e-logs/dmesg.txt"
 
       - uses: actions/upload-artifact@v4
-        if: steps.e2e.outcome == 'failure'
+        if: always() && steps.e2e.outcome == 'failure'
         with:
           name: e2e-logs-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e-logs
