@@ -156,6 +156,11 @@ jobs:
             > "$RUNNER_TEMP/e2e-logs/memory.txt" 2>&1 &
 
       - name: E2E on Android emulator
+        id: e2e
+        # A dead emulator is an infrastructure warning. The classification step
+        # below keeps real test failures red and turns only lost-device flakes
+        # into a visible warning.
+        continue-on-error: true
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -166,15 +171,49 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
-          script: |
-            (adb logcat > "$RUNNER_TEMP/e2e-logs/logcat.txt" 2>&1 &); cd app_flutter && E2E_SHARD=${{ matrix.shard }}/3 ./tool/e2e.sh
+          script: >-
+            cd app_flutter &&
+            set -o pipefail &&
+            (adb logcat > "$RUNNER_TEMP/e2e-logs/logcat.txt" 2>&1 &) &&
+            E2E_SHARD=${{ matrix.shard }}/3 ./tool/e2e.sh 2>&1 |
+            tee "$RUNNER_TEMP/e2e-logs/e2e.txt"
+
+      - name: Classify E2E result
+        if: always()
+        env:
+          E2E_OUTCOME: ${{ steps.e2e.outcome }}
+        run: |
+          if [ "$E2E_OUTCOME" = success ]; then
+            echo "E2E passed"
+            exit 0
+          fi
+
+          # An application failure must stay red even when a later scenario
+          # also loses the emulator.
+          if grep -Rqi 'e2e: application failure:' "$RUNNER_TEMP/e2e-logs" 2>/dev/null; then
+            echo "E2E reported an application failure."
+            exit 1
+          fi
+
+          # The runner can tear down the emulator before this step. A missing
+          # device plus the known disconnect signatures is therefore an
+          # infrastructure failure, not a failed application assertion.
+          if ! adb get-state 2>/dev/null | grep -q '^device$' && \
+             grep -RqiE 'Service connection disposed|device .*offline|no devices/emulators found|emulator.*(disconnect|closed|crash)' \
+               "$RUNNER_TEMP/e2e-logs" 2>/dev/null; then
+            echo "::warning::Android emulator disappeared during E2E. The app tests did not produce a reliable result; logs are attached."
+            exit 0
+          fi
+
+          echo "E2E failed while the emulator was available. Treating this as a real test failure."
+          exit 1
 
       - name: Kernel log
-        if: failure()
+        if: always() && steps.e2e.outcome == 'failure'
         run: sudo dmesg -T | tail -200 | tee "$RUNNER_TEMP/e2e-logs/dmesg.txt"
 
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always() && steps.e2e.outcome == 'failure'
         with:
           name: e2e-logs-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e-logs

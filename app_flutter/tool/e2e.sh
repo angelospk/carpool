@@ -116,6 +116,11 @@ if [ "${E2E_VIDEO:-}" != 1 ]; then
       for _ in $(seq 1 30); do [ -n "$(device)" ] && break; sleep 2; done
       run_file "$f" && continue
     fi
+    if grep -qE 'Service connection disposed|device .*offline|no devices/emulators found|emulator.*(disconnect|closed|crash)' "$log" || [ -z "$(device)" ]; then
+      echo "e2e: infrastructure failure: $f" >&2
+    else
+      echo "e2e: application failure: $f" >&2
+    fi
     failed+=("$f")
   done
   rm -f "$log"
