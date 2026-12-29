@@ -153,15 +153,15 @@ class _SearchScreenState extends State<SearchScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
+          padding: EdgeInsets.fromLTRB(pageGutter(context), 8, pageGutter(context), 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
                 'Πού θες να πας;',
-                style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.7, height: 1.1),
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600, height: 1.15),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               JourneyFields(
                 api: widget.api,
                 from: _from,
@@ -191,7 +191,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.notifications_none_rounded, size: 16, color: Ink.green),
+                    Icon(Icons.notifications_none_rounded, size: 16, color: Ink.muted),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(

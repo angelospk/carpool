@@ -217,7 +217,7 @@ class _AskScreenState extends State<AskScreen> {
           )
         : widget.mapBuilder(context, spec);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
       children: [
         Row(
           children: [
@@ -227,7 +227,7 @@ class _AskScreenState extends State<AskScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(ask.passengerName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  Text(ask.passengerName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                   Text.rich(
                     TextSpan(
                       text: 'ζητά $seats · $day',
@@ -310,7 +310,7 @@ class _AskScreenState extends State<AskScreen> {
         const SizedBox(height: 10),
         Text(
           '${ask.originLabel} → ${ask.destinationLabel}',
-          style: const TextStyle(color: Ink.muted, fontSize: 12.5),
+          style: const TextStyle(color: Ink.muted, fontSize: 13),
         ),
         const SizedBox(height: 20),
         if (_closedText != null)
@@ -407,7 +407,7 @@ class _CountdownState extends State<_Countdown> {
           'για απάντηση',
           textScaler: TextScaler.noScaling,
           maxLines: 1,
-          style: TextStyle(fontSize: 10, color: Ink.muted, fontWeight: FontWeight.w600, height: 1.1),
+          style: TextStyle(fontSize: 11, color: Ink.muted, fontWeight: FontWeight.w500, height: 1.1),
         ),
       ],
     );
@@ -461,7 +461,7 @@ class _Tag extends StatelessWidget {
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -489,7 +489,7 @@ class _Stat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Ink.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+          Text(label, style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w500)),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,

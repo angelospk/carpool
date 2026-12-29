@@ -117,7 +117,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Έχεις επιβάτη'), findsOneWidget);
     expect(find.text('07:30'), findsWidgets);
-    expect(find.text('1 / 3 ΘΕΣΕΙΣ'), findsOneWidget);
+    expect(find.text('1 / 3 θέσεις'), findsOneWidget);
     expect(find.text('Παραλαβή'), findsOneWidget);
     expect(find.text('Πλ. Δημαρχείου'), findsOneWidget);
     expect(find.text('07:38'), findsOneWidget);

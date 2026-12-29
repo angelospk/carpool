@@ -154,7 +154,7 @@ class _PointCard extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -170,7 +170,7 @@ class _PointCard extends StatelessWidget {
                     child: Text(
                       stop.label ?? 'Σημείο παραλαβής',
                       key: const Key('meeting-label'),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -180,7 +180,7 @@ class _PointCard extends StatelessWidget {
                 Text(
                   'Περίπου ${athensHm(at)} · ${dayLine(at)}',
                   key: const Key('meeting-time'),
-                  style: const TextStyle(color: Ink.muted, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: Ink.muted, fontSize: 14, fontWeight: FontWeight.w500),
                 ),
               ],
               const SizedBox(height: 14),

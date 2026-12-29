@@ -169,7 +169,7 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
                 style: TextStyle(
                   color: Ink.ink,
                   fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -280,7 +280,7 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
                 style: const TextStyle(
                   color: Ink.night2,
                   fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 2),
@@ -297,9 +297,9 @@ class _TripChatState extends State<TripChat> with WidgetsBindingObserver {
             Text(
               athensHm(message.createdAt),
               style: monoStyle(
-                size: 10,
+                size: 11,
                 color: mine ? const Color(0xB3FFFFFF) : Ink.muted,
-                weight: FontWeight.w600,
+                weight: FontWeight.w500,
               ),
             ),
           ],
@@ -351,7 +351,7 @@ class _ChatError extends StatelessWidget {
               style: const TextStyle(
                 color: Ink.red,
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),

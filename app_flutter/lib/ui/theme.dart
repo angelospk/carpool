@@ -93,10 +93,10 @@ class Ink {
 
   // Shape.
 
-  static const double radiusTile = 22;
-  static const double radiusCard = 18;
-  static const double radiusButton = 16;
-  static const double radiusControl = 14;
+  static const double radiusTile = 20;
+  static const double radiusCard = 16;
+  static const double radiusButton = 12;
+  static const double radiusControl = 12;
 }
 
 /// The one theme of the app.
@@ -123,7 +123,7 @@ ThemeData carpoolTheme() {
   const controlShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(Ink.radiusControl)),
   );
-  const buttonText = TextStyle(fontFamily: Ink.sans, fontSize: 15, fontWeight: FontWeight.w800);
+  const buttonText = TextStyle(fontFamily: Ink.sans, fontSize: 15, fontWeight: FontWeight.w600);
 
   return base.copyWith(
     scaffoldBackgroundColor: Ink.cream,
@@ -140,7 +140,7 @@ ThemeData carpoolTheme() {
         fontFamily: Ink.sans,
         color: Ink.ink,
         fontSize: 17,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
       ),
     ),
     dividerTheme: const DividerThemeData(color: Ink.line, thickness: 1, space: 1),
@@ -179,13 +179,13 @@ ThemeData carpoolTheme() {
         minimumSize: const Size(0, 46),
         side: const BorderSide(color: Ink.line),
         shape: controlShape,
-        textStyle: buttonText.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
+        textStyle: buttonText.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: Ink.night,
-        textStyle: buttonText.copyWith(fontSize: 14, fontWeight: FontWeight.w700),
+        textStyle: buttonText.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -202,7 +202,7 @@ ThemeData carpoolTheme() {
           (states) => states.contains(WidgetState.selected) ? Ink.onAccent : Ink.ink,
         ),
         textStyle: const WidgetStatePropertyAll(
-          TextStyle(fontFamily: Ink.sans, fontSize: 14, fontWeight: FontWeight.w700),
+          TextStyle(fontFamily: Ink.sans, fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
     ),
@@ -251,11 +251,34 @@ ThemeData carpoolTheme() {
   );
 }
 
+/// The widest a column of content gets. A phone is narrower than this; on a
+/// tablet or a wide window the column stays readable, in the middle.
+const double _maxContentWidth = 640;
+
+/// The space beside the content column.
+double pageGutter(BuildContext context) {
+  final side = (MediaQuery.sizeOf(context).width - _maxContentWidth) / 2;
+  return side > 16 ? side : 16;
+}
+
+/// The title over a group of rows or cards.
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(color: Ink.muted, fontSize: 13, fontWeight: FontWeight.w500),
+  );
+}
+
 /// Text in the mono face: times, prices, plates.
 TextStyle monoStyle({
   double size = 14,
   Color color = Ink.ink,
-  FontWeight weight = FontWeight.w700,
+  FontWeight weight = FontWeight.w500,
   double? letterSpacing,
 }) =>
     TextStyle(

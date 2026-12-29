@@ -120,7 +120,7 @@ class _BlockedScreenState extends State<BlockedScreen> {
                                   child: Text(
                                     user.name.isEmpty ? 'Χρήστης' : user.name,
                                     style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w600,
                                       fontSize: 16,
                                     ),
                                   ),
@@ -171,7 +171,7 @@ class _BlockedScreenState extends State<BlockedScreen> {
     ),
     child: Text(
       text,
-      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+      style: TextStyle(color: textColor, fontWeight: FontWeight.w500),
     ),
   );
 }

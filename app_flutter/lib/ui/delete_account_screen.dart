@@ -124,7 +124,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                                   'Η διαγραφή είναι οριστική',
                                   style: TextStyle(
                                     color: Ink.red,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -184,7 +184,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                           _error!,
                           style: const TextStyle(
                             color: Ink.red,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),

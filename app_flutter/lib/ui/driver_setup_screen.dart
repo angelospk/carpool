@@ -141,7 +141,7 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
                               'Στοιχεία αυτοκινήτου',
                               style: TextStyle(
                                 fontSize: 17,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -182,7 +182,7 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
               const SizedBox(height: 16),
               const Text(
                 'Καύσιμο',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -253,7 +253,7 @@ class _DriverSetupScreenState extends State<DriverSetupScreen> {
                     _error!,
                     style: const TextStyle(
                       color: Ink.red,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),

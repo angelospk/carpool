@@ -48,9 +48,9 @@ void main() {
     await tester.pumpWidget(scaledApp(JourneysScreen(api: f.api, onOpenTrip: (_) {}, onOpenRequest: (_) {})));
     await tester.pumpAndSettle();
 
-    expect(find.text('ΕΠΟΜΕΝΕΣ'), findsOneWidget);
+    expect(find.text('Επόμενες'), findsOneWidget);
     expect(find.text('Κομοτηνή → Ξάνθη'), findsOneWidget);
-    expect(find.text('ΙΣΤΟΡΙΚΟ'), findsOneWidget);
+    expect(find.text('Ιστορικό'), findsOneWidget);
     expect(find.text('Ξανά'), findsNothing, reason: 'not until the ride is completed');
 
     // This passenger says it happened; the driver already had.
@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.calls.where((c) => c == 'POST /v1/bookings/b9/again'), hasLength(1));
     expect(find.text('Ζητήθηκε από τον οδηγό'), findsOneWidget);
-    expect(find.text('ΑΙΤΗΜΑΤΑ ΣΕ ΑΝΑΜΟΝΗ'), findsOneWidget);
+    expect(find.text('Αιτήματα σε αναμονή'), findsOneWidget);
     expect(find.textContaining('Περιμένεις απάντηση'), findsOneWidget);
     expect(find.textContaining('Ολοκληρώθηκε'), findsOneWidget);
   });
@@ -80,8 +80,8 @@ void main() {
     });
     await tester.pumpWidget(scaledApp(JourneysScreen(api: f.api)));
     await tester.pumpAndSettle();
-    expect(find.text('Δεν φόρτωσε.'), findsOneWidget);
-    expect(find.text('Δεν έχεις διαδρομές ακόμα.'), findsNothing);
+    expect(find.text('Δεν φόρτωσε'), findsOneWidget);
+    expect(find.text('Δεν έχεις διαδρομές ακόμα'), findsNothing);
   });
 
   for (final width in [320.0, 390.0, 430.0]) {
