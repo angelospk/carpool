@@ -1,0 +1,161 @@
+{
+  "metadata": {
+    "run_utc": "2026-12-29T08:27:38Z",
+    "engine_urls": {
+      "osrm": "http://127.0.0.1:5000"
+    },
+    "engines": [
+      "osrm"
+    ],
+    "repeats": 3,
+    "pause_seconds": 0.1,
+    "timeout_seconds": 30,
+    "scenario_file": "/home/harold/.t3/worktrees/carpool/overnight-astra-routing-0d063639d2a7c451/docs/routing-benchmarks/scenarios.csv"
+  },
+  "rows": [
+    {
+      "engine": "osrm",
+      "scenario": "alex-komotini",
+      "repeat": 1,
+      "ok": true,
+      "latency_s": 0.017187901306897402,
+      "distance_km": 57.881800000000005,
+      "duration_min": 45.57,
+      "distance_delta_pct_vs_repo_osrm": -0.7173241852487022,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-komotini",
+      "repeat": 2,
+      "ok": true,
+      "latency_s": 0.0040923068299889565,
+      "distance_km": 57.881800000000005,
+      "duration_min": 45.57,
+      "distance_delta_pct_vs_repo_osrm": -0.7173241852487022,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-komotini",
+      "repeat": 3,
+      "ok": true,
+      "latency_s": 0.003591849934309721,
+      "distance_km": 57.881800000000005,
+      "duration_min": 45.57,
+      "distance_delta_pct_vs_repo_osrm": -0.7173241852487022,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-orestiada",
+      "repeat": 1,
+      "ok": true,
+      "latency_s": 0.004158772993832827,
+      "distance_km": 114.4932,
+      "duration_min": 89.10666666666665,
+      "distance_delta_pct_vs_repo_osrm": 0.0814685314685315,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-orestiada",
+      "repeat": 2,
+      "ok": true,
+      "latency_s": 0.003920347895473242,
+      "distance_km": 114.4932,
+      "duration_min": 89.10666666666665,
+      "distance_delta_pct_vs_repo_osrm": 0.0814685314685315,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-orestiada",
+      "repeat": 3,
+      "ok": true,
+      "latency_s": 0.004127904772758484,
+      "distance_km": 114.4932,
+      "duration_min": 89.10666666666665,
+      "distance_delta_pct_vs_repo_osrm": 0.0814685314685315,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-xanthi",
+      "repeat": 1,
+      "ok": true,
+      "latency_s": 0.004317888058722019,
+      "distance_km": 102.7824,
+      "duration_min": 75.62166666666667,
+      "distance_delta_pct_vs_repo_osrm": 2.885285285285266,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-xanthi",
+      "repeat": 2,
+      "ok": true,
+      "latency_s": 0.003091361839324236,
+      "distance_km": 102.7824,
+      "duration_min": 75.62166666666667,
+      "distance_delta_pct_vs_repo_osrm": 2.885285285285266,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-xanthi",
+      "repeat": 3,
+      "ok": true,
+      "latency_s": 0.0040645720437169075,
+      "distance_km": 102.7824,
+      "duration_min": 75.62166666666667,
+      "distance_delta_pct_vs_repo_osrm": 2.885285285285266,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-kavala",
+      "repeat": 1,
+      "ok": true,
+      "latency_s": 0.004397359676659107,
+      "distance_km": 148.912,
+      "duration_min": 107.49,
+      "distance_delta_pct_vs_repo_osrm": 42.90978886756238,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-kavala",
+      "repeat": 2,
+      "ok": true,
+      "latency_s": 0.004344609100371599,
+      "distance_km": 148.912,
+      "duration_min": 107.49,
+      "distance_delta_pct_vs_repo_osrm": 42.90978886756238,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    },
+    {
+      "engine": "osrm",
+      "scenario": "alex-kavala",
+      "repeat": 3,
+      "ok": true,
+      "latency_s": 0.004139095079153776,
+      "distance_km": 148.912,
+      "duration_min": 107.49,
+      "distance_delta_pct_vs_repo_osrm": 42.90978886756238,
+      "duration_delta_pct_vs_repo_osrm": null,
+      "error": null
+    }
+  ]
+}
