@@ -1,0 +1,94 @@
+{
+  "run_utc": "2026-12-29T08:35:30Z",
+  "osrm_url": "http://127.0.0.1:5000",
+  "continue_straight": "false",
+  "repeats": 30,
+  "candidate_orders": 6,
+  "current_route_calls_per_batch": 8,
+  "table_calls_per_batch": 1,
+  "route_latency_p50_ms": 5.8986719232052565,
+  "route_latency_p95_ms": 9.53808594495058,
+  "route_batch_latency_p50_ms": 47.74496844038367,
+  "route_batch_latency_p95_ms": 61.16084465757011,
+  "table_latency_p50_ms": 15.618151985108852,
+  "table_latency_p95_ms": 25.24821562692523,
+  "best_order_agreement": 1.0,
+  "best_duration_gap_p50_seconds": 8.526512829121202e-13,
+  "best_duration_gap_p95_seconds": 8.526512829121202e-13,
+  "points": {
+    "origin": [
+      25.8743,
+      40.8476
+    ],
+    "old_pickup": [
+      25.82,
+      40.85
+    ],
+    "old_dropoff": [
+      25.7,
+      40.92
+    ],
+    "new_pickup": [
+      25.62,
+      40.97
+    ],
+    "new_dropoff": [
+      25.5288,
+      41.0172
+    ],
+    "destination": [
+      25.4048,
+      41.1224
+    ]
+  },
+  "orders": [
+    [
+      "origin",
+      "new_pickup",
+      "new_dropoff",
+      "old_pickup",
+      "old_dropoff",
+      "destination"
+    ],
+    [
+      "origin",
+      "new_pickup",
+      "old_pickup",
+      "new_dropoff",
+      "old_dropoff",
+      "destination"
+    ],
+    [
+      "origin",
+      "new_pickup",
+      "old_pickup",
+      "old_dropoff",
+      "new_dropoff",
+      "destination"
+    ],
+    [
+      "origin",
+      "old_pickup",
+      "new_pickup",
+      "new_dropoff",
+      "old_dropoff",
+      "destination"
+    ],
+    [
+      "origin",
+      "old_pickup",
+      "new_pickup",
+      "old_dropoff",
+      "new_dropoff",
+      "destination"
+    ],
+    [
+      "origin",
+      "old_pickup",
+      "old_dropoff",
+      "new_pickup",
+      "new_dropoff",
+      "destination"
+    ]
+  ]
+}

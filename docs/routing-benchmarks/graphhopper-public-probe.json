@@ -1,0 +1,8 @@
+{
+  "run_utc": "2026-12-29T08:09:00Z",
+  "url": "https://graphhopper.com/api/1/route",
+  "request": "Alexandroupoli to Komotini, profile=car, no key",
+  "http_status": 401,
+  "response": "No API key specified. Please register and see documentation: https://www.graphhopper.com/developers/",
+  "meaning": "The public API was not used for the benchmark. Self-hosted GraphHopper was not built because this worktree has no OSM PBF."
+}

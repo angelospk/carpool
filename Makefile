@@ -13,10 +13,16 @@
 # which Go builds the product.
 STATICCHECK := go run honnef.co/go/tools/cmd/staticcheck@v0.8.1
 
-.PHONY: check vet staticcheck test test-race test-routed build clean
+.PHONY: check check-app vet staticcheck test test-race test-routed build clean
 
 ## check: the full gate — everything CI runs
 check: vet staticcheck test
+
+## check-app: the mobile gates for both clients. The Expo lockfile is checked
+## by npm ci, so a missing package cannot hide behind an old node_modules.
+check-app:
+	cd app && npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund && npm run check
+	cd app_flutter && flutter pub get && flutter analyze --no-fatal-infos && flutter test
 
 vet:
 	go vet ./...
