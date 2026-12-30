@@ -131,9 +131,18 @@ class JourneyFields extends StatelessWidget {
   }
 }
 
-String _hm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+String _hm(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-const List<String> _weekdays = ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ'];
+const List<String> _weekdays = [
+  'Δευ',
+  'Τρί',
+  'Τετ',
+  'Πέμ',
+  'Παρ',
+  'Σάβ',
+  'Κυρ',
+];
 
 /// A white card with a hairline border.
 class _Card extends StatelessWidget {
@@ -177,21 +186,61 @@ class _PlacesCard extends StatelessWidget {
         children: [
           Column(
             children: [
-              _PlaceRow(
-                label: 'Από',
-                place: from,
-                icon: const CustomPaint(painter: RouteLinePainter(RoutePart.origin)),
-                onTap: onPickFrom,
-                top: true,
+              AnimatedSwitcher(
+                duration: _motionDuration(context),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.025, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: _PlaceRow(
+                  key: ValueKey<String>(
+                    'from:${from?.id ?? ''}:${from?.name ?? ''}',
+                  ),
+                  label: 'Από',
+                  place: from,
+                  icon: const CustomPaint(
+                    painter: RouteLinePainter(RoutePart.origin),
+                  ),
+                  onTap: onPickFrom,
+                  top: true,
+                ),
               ),
               // From the text on, so the road between the two ends stays whole.
               const Divider(height: 1, indent: 46),
-              _PlaceRow(
-                label: 'Προς',
-                place: to,
-                icon: const PinGlyph(size: 18, color: Ink.amber, dot: Ink.night),
-                onTap: onPickTo,
-                top: false,
+              AnimatedSwitcher(
+                duration: _motionDuration(context),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.025, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: _PlaceRow(
+                  key: ValueKey<String>('to:${to?.id ?? ''}:${to?.name ?? ''}'),
+                  label: 'Προς',
+                  place: to,
+                  icon: const PinGlyph(
+                    size: 18,
+                    color: Ink.amber,
+                    dot: Ink.night,
+                  ),
+                  onTap: onPickTo,
+                  top: false,
+                ),
               ),
             ],
           ),
@@ -207,7 +256,10 @@ class _PlacesCard extends StatelessWidget {
                   width: 18,
                   height: 24,
                   child: CustomPaint(
-                    painter: RouteLinePainter(RoutePart.connector, lineEnd: Ink.seatOff),
+                    painter: RouteLinePainter(
+                      RoutePart.connector,
+                      lineEnd: Ink.seatOff,
+                    ),
                   ),
                 ),
               ),
@@ -228,7 +280,11 @@ class _PlacesCard extends StatelessWidget {
                   onTap: onSwap,
                   child: const SizedBox.square(
                     dimension: 40,
-                    child: Icon(Icons.swap_vert_rounded, color: Ink.night, size: 18),
+                    child: Icon(
+                      Icons.swap_vert_rounded,
+                      color: Ink.night,
+                      size: 18,
+                    ),
                   ),
                 ),
               ),
@@ -242,6 +298,7 @@ class _PlacesCard extends StatelessWidget {
 
 class _PlaceRow extends StatelessWidget {
   const _PlaceRow({
+    super.key,
     required this.label,
     required this.place,
     required this.icon,
@@ -251,6 +308,7 @@ class _PlaceRow extends StatelessWidget {
 
   final String label;
   final Place? place;
+
   /// The mark of this end of the road, 18 px.
   final Widget icon;
   final VoidCallback? onTap;
@@ -262,7 +320,9 @@ class _PlaceRow extends StatelessWidget {
     final radius = Radius.circular(Ink.radiusCard);
     return InkWell(
       onTap: onTap,
-      borderRadius: top ? BorderRadius.vertical(top: radius) : BorderRadius.vertical(bottom: radius),
+      borderRadius: top
+          ? BorderRadius.vertical(top: radius)
+          : BorderRadius.vertical(bottom: radius),
       child: Padding(
         // Room on the right for the swap button.
         padding: const EdgeInsets.fromLTRB(16, 8, 64, 8),
@@ -276,17 +336,29 @@ class _PlaceRow extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(color: Ink.muted, fontSize: 12, fontWeight: FontWeight.w500),
+                    style: const TextStyle(
+                      color: Ink.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   Text(
                     p == null
                         ? 'Γράψε μια πόλη ή χωριό'
                         : p.area.isEmpty
-                            ? p.name
-                            : '${p.name} · ${p.area}',
+                        ? p.name
+                        : '${p.name} · ${p.area}',
                     style: p == null
-                        ? const TextStyle(color: Ink.muted, fontSize: 14, fontWeight: FontWeight.w500)
-                        : const TextStyle(color: Ink.ink, fontSize: 14, fontWeight: FontWeight.w600),
+                        ? const TextStyle(
+                            color: Ink.muted,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          )
+                        : const TextStyle(
+                            color: Ink.ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                   ),
                 ],
               ),
@@ -297,6 +369,11 @@ class _PlaceRow extends StatelessWidget {
     );
   }
 }
+
+Duration _motionDuration(BuildContext context) =>
+    (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+    ? Duration.zero
+    : const Duration(milliseconds: 220);
 
 /// Σήμερα / Αύριο / Άλλη μέρα, as one segmented control.
 class DayChips extends StatelessWidget {
@@ -342,7 +419,10 @@ class DayChips extends StatelessWidget {
     final change = onChanged;
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: Ink.segment, borderRadius: BorderRadius.circular(Ink.radiusControl)),
+      decoration: BoxDecoration(
+        color: Ink.segment,
+        borderRadius: BorderRadius.circular(Ink.radiusControl),
+      ),
       child: Row(
         children: [
           _Segment(
@@ -355,7 +435,9 @@ class DayChips extends StatelessWidget {
             key: const Key('journey-day-tomorrow'),
             label: 'Αύριο',
             on: isTomorrow,
-            onTap: change == null || tomorrow.isAfter(_date(lastDay)) ? null : () => change(tomorrow),
+            onTap: change == null || tomorrow.isAfter(_date(lastDay))
+                ? null
+                : () => change(tomorrow),
           ),
           _Segment(
             key: const Key('journey-day-other'),
@@ -372,7 +454,12 @@ class DayChips extends StatelessWidget {
 }
 
 class _Segment extends StatelessWidget {
-  const _Segment({super.key, required this.label, required this.on, required this.onTap});
+  const _Segment({
+    super.key,
+    required this.label,
+    required this.on,
+    required this.onTap,
+  });
 
   final String label;
   final bool on;
@@ -393,7 +480,15 @@ class _Segment extends StatelessWidget {
             decoration: BoxDecoration(
               color: on ? Ink.paper : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
-              boxShadow: on ? const [BoxShadow(color: Color(0x14000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+              boxShadow: on
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 3,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -521,23 +616,34 @@ class _WindowAxisState extends State<WindowAxis> {
       case _Drag.start:
         start = (_dragStart + delta).clamp(0, end - _step);
       case _Drag.end:
-        end = (end + delta).clamp(start + _step, latest < start + _step ? start + _step : latest);
+        end = (end + delta).clamp(
+          start + _step,
+          latest < start + _step ? start + _step : latest,
+        );
     }
     if (start == _start && end - start == _length) return;
     onChanged(_time(start), _time(end));
   }
 
   void _finish() => setState(() {
-        _drag = null;
-        _frozenAxis = null;
-      });
+    _drag = null;
+    _frozenAxis = null;
+  });
 
   Future<void> _type(BuildContext context) async {
     final onChanged = widget.onChanged;
     if (onChanged == null) return;
-    final start = await showTimePicker(context: context, initialTime: widget.start, helpText: 'Από');
+    final start = await showTimePicker(
+      context: context,
+      initialTime: widget.start,
+      helpText: 'Από',
+    );
     if (start == null || !context.mounted) return;
-    final end = await showTimePicker(context: context, initialTime: widget.end, helpText: 'Έως');
+    final end = await showTimePicker(
+      context: context,
+      initialTime: widget.end,
+      helpText: 'Έως',
+    );
     onChanged(start, end ?? widget.end);
   }
 
@@ -562,10 +668,31 @@ class _WindowAxisState extends State<WindowAxis> {
                   onTap: widget.onChanged == null ? null : () => _type(context),
                   borderRadius: BorderRadius.circular(8),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    child: Text(
-                      '${_hm(widget.start)}–${_hm(widget.end)}',
-                      style: monoStyle(size: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: _motionDuration(context),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeIn,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.18),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: Text(
+                        '${_hm(widget.start)}–${_hm(widget.end)}',
+                        key: ValueKey<String>(
+                          '${_hm(widget.start)}–${_hm(widget.end)}',
+                        ),
+                        style: monoStyle(size: 16),
+                      ),
                     ),
                   ),
                 ),
@@ -577,7 +704,10 @@ class _WindowAxisState extends State<WindowAxis> {
                 final width = constraints.maxWidth;
                 final perPx = (last - first) / width;
                 final left = ((_start - first) / perPx).clamp(0.0, width);
-                final right = ((_start + _length - first) / perPx).clamp(0.0, width);
+                final right = ((_start + _length - first) / perPx).clamp(
+                  0.0,
+                  width,
+                );
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onHorizontalDragStart: widget.onChanged == null
@@ -594,14 +724,19 @@ class _WindowAxisState extends State<WindowAxis> {
                       clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
-                          child: CustomPaint(painter: _TrackPainter(halfHours: hours * 2)),
+                          child: CustomPaint(
+                            painter: _TrackPainter(halfHours: hours * 2),
+                          ),
                         ),
                         Positioned(
                           left: left,
                           width: (right - left).clamp(6.0, width),
                           top: 0,
                           bottom: 0,
-                          child: _Bar(key: const Key('journey-window-bar'), active: _drag != null),
+                          child: _Bar(
+                            key: const Key('journey-window-bar'),
+                            active: _drag != null,
+                          ),
                         ),
                       ],
                     ),
@@ -617,7 +752,11 @@ class _WindowAxisState extends State<WindowAxis> {
                   if (hours <= 8 || h % (hours / 6).ceil() == 0 || h == hours)
                     Text(
                       ((first ~/ 60 + h) % 24).toString().padLeft(2, '0'),
-                      style: monoStyle(size: 11, color: Ink.muted, weight: FontWeight.w500),
+                      style: monoStyle(
+                        size: 11,
+                        color: Ink.muted,
+                        weight: FontWeight.w500,
+                      ),
                     ),
               ],
             ),
@@ -639,7 +778,9 @@ class _Bar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Ink.amber,
         borderRadius: BorderRadius.circular(10),
-        boxShadow: active ? const [BoxShadow(color: Ink.amberSoft, spreadRadius: 4)] : null,
+        boxShadow: active
+            ? const [BoxShadow(color: Ink.amberSoft, spreadRadius: 4)]
+            : null,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -662,9 +803,12 @@ class _Grip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 3,
-        decoration: BoxDecoration(color: Ink.night, borderRadius: BorderRadius.circular(2)),
-      );
+    width: 3,
+    decoration: BoxDecoration(
+      color: Ink.night,
+      borderRadius: BorderRadius.circular(2),
+    ),
+  );
 }
 
 /// Cream track with a faint line every half hour.
@@ -675,7 +819,10 @@ class _TrackPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rrect = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(10));
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(10),
+    );
     canvas.drawRRect(rrect, Paint()..color = Ink.cream);
     canvas.save();
     canvas.clipRRect(rrect);
@@ -695,7 +842,12 @@ class _TrackPainter extends CustomPainter {
 
 /// Seats as seat icons that fill, with − and + steppers.
 class SeatStepper extends StatelessWidget {
-  const SeatStepper({super.key, required this.seats, required this.max, required this.onChanged});
+  const SeatStepper({
+    super.key,
+    required this.seats,
+    required this.max,
+    required this.onChanged,
+  });
 
   final int seats;
   final int max;
@@ -727,12 +879,18 @@ class SeatStepper extends StatelessWidget {
           ),
           SizedBox(
             width: 26,
-            child: Text('$seats', textAlign: TextAlign.center, style: monoStyle(size: 15)),
+            child: Text(
+              '$seats',
+              textAlign: TextAlign.center,
+              style: monoStyle(size: 15),
+            ),
           ),
           _Step(
             tooltip: 'Μία περισσότερη',
             icon: Icons.add_rounded,
-            onTap: change != null && seats < max ? () => change(seats + 1) : null,
+            onTap: change != null && seats < max
+                ? () => change(seats + 1)
+                : null,
           ),
         ],
       ),

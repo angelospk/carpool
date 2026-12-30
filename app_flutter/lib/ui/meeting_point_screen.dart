@@ -133,7 +133,28 @@ class _MeetingPointScreenState extends State<MeetingPointScreen> {
                         MapSpec(pins: [MapPin(stop.point!, PinKind.pickup, label: stop.label)]),
                       ),
                     ),
-                    _PointCard(stop: stop, onDirections: () => _open(stop, trip.role)),
+                    AnimatedSwitcher(
+                      duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeIn,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.04),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: _PointCard(
+                        key: ValueKey<String>('${stop.label}|${stop.at}'),
+                        stop: stop,
+                        onDirections: () => _open(stop, trip.role),
+                      ),
+                    ),
                   ],
                 ),
     );
@@ -141,7 +162,7 @@ class _MeetingPointScreenState extends State<MeetingPointScreen> {
 }
 
 class _PointCard extends StatelessWidget {
-  const _PointCard({required this.stop, required this.onDirections});
+  const _PointCard({super.key, required this.stop, required this.onDirections});
 
   final TripStop stop;
   final VoidCallback onDirections;

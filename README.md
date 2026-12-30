@@ -21,6 +21,35 @@ publish a recurring route → passenger request → driver ask → accept
 See [PROGRESS.md](PROGRESS.md) for milestone state and
 [specs/RISKS.md](specs/RISKS.md) for measured numbers and open decisions.
 
+## Try it on one phone
+
+For the easiest test, run one command from this folder:
+
+```bash
+scripts/demo-one-phone.sh
+```
+
+Open the printed link on your phone. The command starts the app and creates
+three ready-made people and two routes. Start as Νίκος (`+306900000103`), ask
+for the Αλεξανδρούπολη → Κομοτηνή ride, then switch to Γιώργος
+(`+306900000101`) and accept it. The sign-in code fills itself in. A second
+phone is not needed.
+
+Stop it later with:
+
+```bash
+scripts/stop-demo.sh
+```
+
+For the Flutter app, use the Android demo instead:
+
+```bash
+scripts/demo-flutter-one-phone.sh
+```
+
+Open the printed APK link on the Android phone, install the APK, and use the
+same three demo accounts. The APK already contains the demo server address.
+
 ## Running it
 
 One command brings the whole thing up and prints where to open it:

@@ -56,10 +56,12 @@ disown
 # listens, and a run that gave up at 20 seconds was declared failed nine seconds
 # before the API answered.
 for _ in $(seq 60); do
-  curl -fs -o /dev/null "http://$IP:$API_PORT/v1/regions" 2>/dev/null && break
+  # Any HTTP response means the listener is ready. This stays useful while
+  # booting an older checkout whose health endpoint has a different path.
+  curl -sS -o /dev/null "http://$IP:$API_PORT/" 2>/dev/null && break
   sleep 1
 done
-curl -fsS -o /dev/null "http://$IP:$API_PORT/v1/regions" ||
+curl -sS -o /dev/null "http://$IP:$API_PORT/" ||
   { echo "the API did not come up; see /tmp/api-lan.log" >&2; exit 1; }
 echo "   up, DEV_MODE, log at /tmp/api-lan.log"
 

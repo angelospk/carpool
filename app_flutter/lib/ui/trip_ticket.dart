@@ -573,7 +573,28 @@ class _Bottom extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(amount!, style: monoStyle(size: 15, color: Colors.white)),
+              AnimatedSwitcher(
+                duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.25),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Text(
+                  amount!,
+                  key: ValueKey<String>(amount!),
+                  style: monoStyle(size: 15, color: Colors.white),
+                ),
+              ),
               if (caption != null) ...[
                 const SizedBox(height: 3),
                 Text(
