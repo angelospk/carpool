@@ -1,5 +1,7 @@
 # Carpool — local carpooling, open source
 
+<a href="https://deepwiki.com/angelospk/carpool"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+
 Working name: **carpool**. A local-first carpooling app scoped to a region
 (νομός): drivers publish recurring or one-off routes, passengers request trips,
 the backend matches by route overlap plus a detour budget and asks drivers via
