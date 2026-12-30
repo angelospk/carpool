@@ -11,9 +11,7 @@ push. Cost sharing is a suggestion (fuel formula), never a payment.
 
 ## Status
 
-The backend MVP and the Expo app are built. `make check` is green, the app's
-test suite is green, and the full scenario runs end to end against real
-PostGIS and real OSRM:
+The backend MVP, the Expo app, and the Flutter rewrite (`app_flutter/`) are built. `make check` is green, the app test suites are green, and the full scenario runs end to end against real PostGIS and real OSRM:
 
 ```
 publish a recurring route → passenger request → driver ask → accept
@@ -217,9 +215,10 @@ number would be enough to take an account.
 ### Type a town name instead of a coordinate
 
 Both ends of a route were typed as `25.8743, 40.8476 Αλεξανδρούπολη`, which is
-not something a person does twice. 153 settlements harvested from OSM against
-the Evros relation rather than a bounding box, since a box around this
-prefecture reaches into Turkey and Bulgaria.
+not something a person does twice. Initially 153 settlements were harvested from OSM against
+the Evros relation rather than a bounding box (since a box around this
+prefecture reaches into Turkey and Bulgaria), and the dataset has since expanded to all
+12,442 settlements in Greece (`internal/places/national_test.go`).
 
 The matching is the substance. Greek romanisation has an ISO standard, a UN
 standard, the spelling on the road signs and the spelling people actually use,
@@ -264,22 +263,18 @@ The trip screen also stopped asking everybody the same two questions. A
 driver looking at tomorrow's empty car was asked whether the trip had
 happened and invited to rate a passenger who did not exist.
 
-### Half the pilot's main corridor cannot be published
+### Non-simple corridor geometries (resolved)
 
-The `route_templates_geom_simple` constraint rejects a route whose road geometry
-crosses itself, and the matcher depends on that being true. Measured:
-Αλεξανδρούπολη → Ορεστιάδα passes, Ορεστιάδα → Αλεξανδρούπολη does not. Φέρες →
-Αλεξανδρούπολη passes, Διδυμότειχο → Αλεξανδρούπολη does not. So a driver can
-publish the morning commute but not the evening return. It is not fixed, because
-both ways out (simplifying the geometry before storing it, or ending the
-matcher's dependence on `ST_LineLocatePoint`) are decisions rather than patches.
-RISKS.md has the numbers.
+The `route_templates_geom_simple` constraint originally rejected routes whose road geometry
+crossed itself (e.g. Ορεστιάδα → Αλεξανδρούπολη and Διδυμότειχο → Αλεξανδρούπολη), so a driver
+could publish the morning commute but not the evening return. Migration 31 dropped that
+constraint; the residual edge cases on self-crossing lines are documented in [specs/RISKS.md](specs/RISKS.md).
 
 ## Stack
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Mobile | React Native **Expo** (expo-router) | Must be an app; fastest solo iteration |
+| Mobile | React Native **Expo** (`app/`) & **Flutter** (`app_flutter/`) | Native mobile apps sharing the same Go API |
 | Backend | **Go**, single binary (chi, pgx, coder/websocket) | Tiny footprint — measured at 7 MiB resident |
 | Datastore | **PostgreSQL + PostGIS** (only datastore) | Geo matching, outbox and everything else; no Redis/H3/Kafka at this scale |
 | Routing | Self-hosted **OSRM**, region-clipped extract | Lightest and fastest for car-only; BSD |
