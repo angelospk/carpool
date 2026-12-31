@@ -202,6 +202,8 @@ type Basis struct {
 // that the two cannot drift: there is one multiplication, and the record is
 // made of the same values that produced the answer.
 func SuggestedPrice(in PricingInputs) (int, Basis) {
+	tolls := max(in.TollShareCents, 0)
+	in.TollShareCents = tolls
 	basis := Basis{
 		Version:              BasisVersion,
 		ConsumptionLPer100Km: in.FuelConsumptionLPer100Km,
